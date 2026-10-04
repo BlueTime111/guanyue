@@ -5,7 +5,7 @@ import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { readBootQuery } from '@/lib/bootQuery';
@@ -22,6 +22,19 @@ import { ThemeProvider, useTheme } from '@/theme/Theme';
 import { TimezoneProvider } from '@/time/Timezone';
 
 void SplashScreen.preventAutoHideAsync();
+
+function WebOutlineReset() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const style = document.createElement('style');
+    style.textContent = "input, textarea, button, [role='button'] { outline: none !important; box-shadow: none !important; }";
+    document.head.appendChild(style);
+    return () => {
+      style.remove();
+    };
+  }, []);
+  return null;
+}
 
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const { palette } = useTheme();
@@ -87,6 +100,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      <WebOutlineReset />
       <FontProvider serif={serif}>
         <FontScaleProvider forced={boot.fontScale}>
           <ThemeProvider forced={boot.scheme}>

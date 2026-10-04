@@ -390,7 +390,7 @@ describe('qa10 对话框按钮（UI设计 新 diff 行）', () => {
       expect(btn).toBeDefined();
       expect(flat(btn.props.style).backgroundColor).toBe(STYLE[name].bg);
       expect(flat(btn.props.stylePressed).backgroundColor).toBe(STYLE[name].pressed);
-      const textNode = btn.findAll((n: any) => n.type === 'Text').find((n: any) => [].concat(n.props.children).includes(label));
+      const textNode = btn.findAll((n: any) => n.type === 'Text').find((n: any) => ([] as unknown[]).concat(n.props.children).includes(label));
       expect(flat(textNode.props.style).color).toBe(STYLE[name].fg);
       if (danger) expect(flat(textNode.props.style).fontWeight).toBe('700');
     });

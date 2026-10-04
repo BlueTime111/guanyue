@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, Modal, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, BackHandler, Modal, Pressable, ScrollView, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
@@ -101,7 +101,8 @@ export function PrimaryButton({
   const { palette } = useTheme();
   const type = useType(16, 22);
   const locked = Boolean(busy || disabled);
-  const height = compact ? 44 : 52;
+  const minHeight = compact ? 44 : 52;
+  const ink = disabled ? palette.text4 : danger ? palette.dangerInk : palette.accentInk;
   return (
     <Pressable
       accessibilityRole="button"
@@ -110,23 +111,26 @@ export function PrimaryButton({
       disabled={locked}
       onPress={onPress}
       style={({ pressed }) => ({
-        height,
-        minHeight: height,
+        minHeight,
         borderRadius: 14,
         paddingHorizontal: 16,
         backgroundColor: disabled ? palette.surfaceDisabled : danger ? (pressed ? palette.dangerPress : palette.danger) : pressed ? palette.accentPress : palette.accent,
         alignItems: 'center',
         justifyContent: 'center',
         flexDirection: 'row',
+        flexWrap: 'wrap',
         gap: 6,
         transform: [{ scale: pressed && !locked ? 0.96 : 1 }],
       })}>
       {busy ? (
-        <Text style={{ color: danger ? palette.dangerInk : palette.accentInk, fontSize: type.fontSize, fontWeight: '700' }}>{busyLabel ?? '正在保存…'}</Text>
+        <>
+          <ActivityIndicator color={ink} />
+          <Text style={{ flexShrink: 1, color: ink, fontSize: type.fontSize, fontWeight: '700' }}>{busyLabel ?? '正在保存…'}</Text>
+        </>
       ) : (
         <>
-          {icon ? <Icon name={icon} size={20} color={disabled ? palette.text4 : danger ? palette.dangerInk : palette.accentInk} /> : null}
-          <Text style={{ color: disabled ? palette.text4 : danger ? palette.dangerInk : palette.accentInk, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: '700' }}>
+          {icon ? <Icon name={icon} size={20} color={ink} /> : null}
+          <Text style={{ flexShrink: 1, color: ink, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: '700' }}>
             {label}
           </Text>
         </>
@@ -153,14 +157,13 @@ export function QuietButton({
       onPress={onPress}
       style={({ pressed }) => ({
         flex: 1,
-        height: 44,
         minHeight: 44,
         borderRadius: 14,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: pressed ? palette.surfacePressed : palette.surface2,
       })}>
-      <Text style={{ color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ flexShrink: 1, textAlign: 'center', color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, fontWeight: '600' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -368,6 +371,33 @@ export interface MenuItem {
   onPress: () => void;
 }
 
+type MenuAnchor = { x: number; y: number; width: number; height: number };
+
+/** 菜单放在触发框下沿再往下 4；下方放不下就翻到上沿再往上 4。量不到时用 insets.top + 52。 */
+function placeAnchoredMenu(
+  anchor: MenuAnchor | null,
+  itemCount: number,
+  contentHeight: number,
+  windowHeight: number,
+  insets: { top: number; bottom: number },
+): { top: number; maxHeight: number } {
+  const margin = 16;
+  const gap = 4;
+  const screenMax = Math.max(48, windowHeight - insets.top - insets.bottom - margin * 2);
+  const measured = anchor != null && anchor.width > 0 && anchor.height > 0;
+  const needed = Math.max(48, contentHeight > 0 ? contentHeight : itemCount * 48 + 12);
+  const belowTop = measured ? anchor.y + anchor.height + gap : insets.top + 52;
+  if (!measured) return { top: belowTop, maxHeight: screenMax };
+  const spaceBelow = windowHeight - insets.bottom - margin - belowTop;
+  const spaceAbove = anchor.y - gap - (insets.top + margin);
+  const want = Math.min(needed, screenMax);
+  if (spaceBelow < want && spaceAbove > spaceBelow && spaceAbove > 0) {
+    const maxHeight = Math.max(0, Math.min(want, spaceAbove, screenMax));
+    return { top: anchor.y - gap - maxHeight, maxHeight };
+  }
+  return { top: belowTop, maxHeight: Math.max(48, Math.min(screenMax, spaceBelow)) };
+}
+
 export function AnchoredMenu({
   visible,
   anchor,
@@ -376,46 +406,69 @@ export function AnchoredMenu({
   pin = 'anchor',
 }: {
   visible: boolean;
-  anchor: { x: number; y: number; width: number; height: number } | null;
+  anchor: MenuAnchor | null;
   onClose: () => void;
   items: MenuItem[];
-  /** anchor：跟触发框左对齐、同宽、上距 4。end：「更多」菜单固定 top 88、right 16。 */
+  /** anchor：跟触发框左对齐、同宽。end：「更多」菜单靠右 16。垂直位置都按实测。 */
   pin?: 'anchor' | 'end';
 }) {
-  const { palette } = useTheme();
+  const { palette, scheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
   const type = useType(15, 20);
-  const top = pin === 'end' ? 88 : anchor ? anchor.y + anchor.height + 4 : 88;
+  const [contentHeight, setContentHeight] = useState(0);
+  useEffect(() => {
+    setContentHeight(0);
+  }, [visible, items.length, anchor?.x, anchor?.y, anchor?.width, anchor?.height]);
+  const placed = placeAnchoredMenu(anchor, items.length, contentHeight, window.height, insets);
   const frame =
     pin === 'end'
-      ? { position: 'absolute' as const, top, right: 16, minWidth: 176 }
-      : { position: 'absolute' as const, top, left: anchor?.x ?? 16, width: anchor?.width };
+      ? { position: 'absolute' as const, top: placed.top, right: 16, minWidth: 176, maxHeight: placed.maxHeight }
+      : { position: 'absolute' as const, top: placed.top, left: anchor?.x ?? 16, width: anchor?.width, maxHeight: placed.maxHeight };
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1 }}>
-        <View style={{ ...frame, borderRadius: 14, backgroundColor: palette.surface, paddingVertical: 6, elevation: 8, borderWidth: 1, borderColor: palette.cardLine }}>
-          {items.map((item) => (
-            <Pressable
-              key={item.label}
-              accessibilityRole="button"
-              onPress={() => {
-                onClose();
-                item.onPress();
-              }}
-              style={({ pressed }) => ({
-                minHeight: 48,
-                paddingHorizontal: 16,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
-                backgroundColor: pressed ? palette.surfacePressed : 'transparent',
-              })}>
-              {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} /> : null}
-              <Text style={{ flex: 1, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, fontWeight: item.selected ? '600' : '400' }}>
-                {item.label}
-              </Text>
-              {item.selected ? <Icon name="check" size={18} color={palette.accent} /> : null}
-            </Pressable>
-          ))}
+        <View
+          style={{
+            ...frame,
+            borderRadius: 14,
+            backgroundColor: scheme === 'dark' ? palette.surface2 : palette.surface,
+            paddingVertical: 6,
+            elevation: 8,
+            borderWidth: 1,
+            borderColor: palette.cardLine,
+          }}>
+          <ScrollView style={{ maxHeight: Math.max(0, placed.maxHeight - 12) }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+            <View
+              onLayout={(event) => {
+                const next = Math.ceil(event.nativeEvent.layout.height + 12);
+                setContentHeight((prev) => (prev === next ? prev : next));
+              }}>
+              {items.map((item) => (
+                <Pressable
+                  key={item.label}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    onClose();
+                    item.onPress();
+                  }}
+                  style={({ pressed }) => ({
+                    minHeight: 48,
+                    paddingHorizontal: 16,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    backgroundColor: pressed ? palette.surfacePressed : 'transparent',
+                  })}>
+                  {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} /> : null}
+                  <Text style={{ flex: 1, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, fontWeight: item.selected ? '600' : '400' }}>
+                    {item.label}
+                  </Text>
+                  {item.selected ? <Icon name="check" size={18} color={palette.accent} /> : null}
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
         </View>
       </Pressable>
     </Modal>
@@ -424,11 +477,18 @@ export function AnchoredMenu({
 
 export function useAnchor() {
   const ref = useRef<View>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const [open, setOpen] = useState(false);
   const measure = () => {
-    ref.current?.measureInWindow((x, y, width, height) => {
-      setAnchor({ x, y, width, height });
+    const node = ref.current;
+    if (!node?.measureInWindow) {
+      setAnchor(null);
+      setOpen(true);
+      return;
+    }
+    node.measureInWindow((x, y, width, height) => {
+      if (width > 0 && height > 0) setAnchor({ x, y, width, height });
+      else setAnchor(null);
       setOpen(true);
     });
   };

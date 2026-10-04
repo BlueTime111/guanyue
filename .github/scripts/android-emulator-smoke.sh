@@ -265,6 +265,35 @@ main() {
   adb shell settings put system font_scale 1.3 || true
   cold_start light || true
   shot "home-light-fontmax"
+  if open_path "work/new" || tap "添加作品"; then
+    if wait_for "作品类型" 20; then
+      tap "作品类型" || mark_fail "最大字号点不开类型"
+      wait_for "漫画" 10 || mark_fail "最大字号下拉没出现"
+      shot "add-light-fontmax-dropdown"
+    else
+      mark_fail "最大字号没进添加页"
+    fi
+    adb shell input keyevent 4 >/dev/null || true
+    sleep 0.5
+    if wait_for "放弃修改" 4; then
+      tap "放弃" || true
+    else
+      press_back_until "部作品" || press_back_until "Frieren" || true
+    fi
+  else
+    mark_fail "最大字号打不开添加作品"
+  fi
+  sleep 0.6
+  if open_detail; then
+    wait_for "作品操作" 20 || wait_for "记录足迹" 8 || true
+    tap "作品操作" || mark_fail "最大字号点不开作品操作"
+    tap "删除作品" || mark_fail "最大字号点不开删除作品"
+    wait_for "删除后无法恢复" 8 || true
+    shot "confirm-delete-light-fontmax"
+    tap "取消" || true
+  else
+    mark_fail "最大字号进不了详情"
+  fi
   adb shell settings put system font_scale 1.0 || true
 
   finish_logcat
