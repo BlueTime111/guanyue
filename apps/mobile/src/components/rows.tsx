@@ -14,6 +14,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
+import { foldingDisplay } from '@/list/foldYield';
 import { INLINE_DOT, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
@@ -147,7 +148,8 @@ export function FoldingNote({
   const foldType = useType(13, 20);
   const [width, setWidth] = useState(0);
   const [lines, setLines] = useState(0);
-  const [head, setHead] = useState(text.length);
+  const [measured, setMeasured] = useState({ text, display: text });
+  const display = measured.text === text ? measured.display : text;
   const overflow = lines > 3;
   const style = {
     color: palette.text,
@@ -158,7 +160,6 @@ export function FoldingNote({
     includeFontPadding: false as const,
   };
   const narrow = Math.max(1, width - avoidRight);
-  const display = avoidRight > 0 && head > 0 && head < text.length ? `${text.slice(0, head)}\n${text.slice(head)}` : text;
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width > 0 && avoidRight > 0 ? (
@@ -167,8 +168,8 @@ export function FoldingNote({
           width={narrow}
           style={style}
           onLines={(next) => {
-            const chars = next[0]?.chars ?? text.length;
-            setHead((current) => (current === chars ? current : chars));
+            const yielded = foldingDisplay(text, next);
+            setMeasured((current) => (current.text === text && current.display === yielded ? current : { text, display: yielded }));
           }}
         />
       ) : null}
