@@ -51,7 +51,7 @@ function ErrorFallback({ error, retry }: ErrorBoundaryProps) {
     void SplashScreen.hideAsync();
   }, []);
   return (
-    <View style={{ flex: 1, backgroundColor: palette.bg, paddingHorizontal: 24, paddingBottom: insets.bottom + 24 }}>
+    <View style={{ flex: 1, backgroundColor: palette.bg, paddingHorizontal: 24, paddingBottom: insets.bottom + 16 }}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ textAlign: 'center', fontSize: 16, fontWeight: '700', color: palette.text }}>观阅遇到问题，没能打开</Text>
         <View style={{ marginTop: 20 }}>

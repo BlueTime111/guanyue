@@ -171,8 +171,7 @@ export function QuietButton({
         justifyContent: 'center',
         backgroundColor: pressed ? palette.surfacePressed : palette.surface2,
       })}>
-      {/* 次按钮字重先保持 700，等 UI 设计确认后再改。 */}
-      <Text style={{ flexShrink: 1, textAlign: 'center', color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, fontWeight: '700' }}>{label}</Text>
+      <Text style={{ flexShrink: 1, textAlign: 'center', color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, fontWeight: '600' }}>{label}</Text>
     </Pressable>
   );
 }
