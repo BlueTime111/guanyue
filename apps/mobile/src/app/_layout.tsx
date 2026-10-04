@@ -1,6 +1,7 @@
 import '../global.css';
 
 import { Stack } from 'expo-router';
+import * as SystemUI from 'expo-system-ui';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
@@ -90,6 +91,9 @@ export default function RootLayout() {
 
 function Chrome() {
   const { scheme, palette } = useTheme();
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(palette.bg);
+  }, [palette.bg]);
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
