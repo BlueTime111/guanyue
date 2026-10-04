@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+dist/
+web-build/
+.DS_Store
+*.tsbuildinfo
+npm-debug.log*
+apps/mobile/ios/
+apps/mobile/android/
+__pycache__/
+*.pyc
+.expo-shared/
+.env*.local
