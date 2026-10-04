@@ -222,6 +222,7 @@ export default function SettingsScreen() {
         visible={pending != null}
         title="用这份备份恢复？"
         icon="upload"
+        inset={28}
         body={pending ? `导出于 ${formatDateTime(pending.exportedAt, now, timeZone)}` : ''}
         cancelLabel="取消"
         confirmLabel="替换并恢复"

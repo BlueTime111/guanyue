@@ -194,6 +194,7 @@ export function Dialog({
   onBackdrop,
   backdropCloses = true,
   iconTone,
+  inset = 36,
 }: {
   visible: boolean;
   title: string;
@@ -211,6 +212,8 @@ export function Dialog({
   onConfirm: () => void;
   onBackdrop?: () => void;
   backdropCloses?: boolean;
+  /** 左右外边距。SPEC §2.10 一般是 36，恢复备份确认是 28。 */
+  inset?: number;
 }) {
   const { palette } = useTheme();
   const titleType = useType(17, 24);
@@ -235,7 +238,7 @@ export function Dialog({
         accessibilityViewIsModal
         accessibilityLabel={busy && busyLabel ? busyLabel : undefined}
         onPress={() => { if (!busy && backdropCloses) (onBackdrop ?? onCancel)?.(); }}
-        style={{ flex: 1, backgroundColor: palette.scrim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36 }}>
+        style={{ flex: 1, backgroundColor: palette.scrim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: inset }}>
         <Pressable
           onPress={() => {}}
           style={{ width: '100%', maxWidth: 360, borderRadius: 20, backgroundColor: palette.surface, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 18 }}>
