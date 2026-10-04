@@ -136,7 +136,7 @@ export default function TimelineScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
-      <View style={{ minHeight: structuralSize(APP_BAR_BASE, fontScale) + 20, paddingLeft: 24, paddingRight: 8, flexDirection: 'row', alignItems: 'flex-start' }}>
+      <View style={{ minHeight: structuralSize(APP_BAR_BASE + 20, fontScale), paddingTop: structuralSize(8, fontScale), paddingLeft: 24, paddingRight: 8, flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ flex: 1, paddingTop: 8 }}>
           <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>时间线</Text>
           <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>把看过的日子，慢慢串起来。</Text>

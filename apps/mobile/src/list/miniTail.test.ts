@@ -1,4 +1,4 @@
-import { tailFitsInline, unbreakable } from './miniTail';
+import { INLINE_DOT, tailFitsInline, unbreakable } from './miniTail';
 
 describe('迷你票根后段换行', () => {
   it('剩余宽度不够时整组换行', () => {
@@ -8,5 +8,10 @@ describe('迷你票根后段换行', () => {
 
   it('组内插入词连接符', () => {
     expect(unbreakable('记录了一次')).toBe('记\u2060录\u2060了\u2060一\u2060次');
+  });
+
+  it('间隔点两侧是不换行空格', () => {
+    expect(INLINE_DOT).toBe('\u00A0·\u00A0');
+    expect(INLINE_DOT.includes(' ')).toBe(false);
   });
 });

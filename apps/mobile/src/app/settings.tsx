@@ -197,7 +197,6 @@ export default function SettingsScreen() {
           <View key={notice.name} style={{ marginTop: 12 }}>
             <Text style={{ color: palette.text, fontSize: px(14), lineHeight: px(20) }}>{notice.name} · {notice.license}</Text>
             <Text style={{ marginTop: 4, color: palette.text2, fontSize: px(13), lineHeight: px(18) }}>{notice.summary}</Text>
-            <Text style={{ marginTop: 2, color: palette.text3, fontSize: px(12) }}>{notice.path}</Text>
           </View>
         ))}
         <Pressable accessibilityRole="button" onPress={() => setLicenseOpen((value) => !value)} style={{ marginTop: 8, minHeight: 44, justifyContent: 'center' }}>

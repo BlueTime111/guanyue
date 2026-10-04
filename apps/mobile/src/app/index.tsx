@@ -85,7 +85,7 @@ export default function WorksScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
-      <View style={{ paddingLeft: 24, paddingRight: 8, paddingTop: 8, minHeight: structuralSize(APP_BAR_BASE, fontScale) + 28, flexDirection: 'row', alignItems: 'flex-start' }}>
+      <View style={{ paddingLeft: 24, paddingRight: 8, paddingTop: structuralSize(8, fontScale), minHeight: structuralSize(APP_BAR_BASE + 28, fontScale), flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ flex: 1, paddingTop: 4 }}>
           <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>我的作品</Text>
           <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>每一个故事，都留一点痕迹。</Text>
