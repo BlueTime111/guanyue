@@ -7,7 +7,7 @@ import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Image, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BottomNav } from '@/components/BottomNav';
@@ -16,7 +16,8 @@ import { initDatabase } from '@/db/migrate';
 import { seedShowcase } from '@/dev/seed';
 import { FONT_LOAD_TIMEOUT_MS, fontGateReady, resolveSerifFamily } from '@/theme/fontGate';
 import { FontProvider } from '@/theme/font';
-import { FontScaleProvider } from '@/theme/scale';
+import { FontScaleProvider, useFontScale } from '@/theme/scale';
+import { bootCaptionMetrics, splashMarkOffset } from '@/theme/splashMark';
 import { ThemeProvider, useTheme } from '@/theme/Theme';
 import type { ColorScheme } from '@/theme/palette';
 import { TimezoneProvider } from '@/time/Timezone';
@@ -69,7 +70,7 @@ export default function RootLayout() {
           <ThemeProvider forced={boot.scheme}>
             <TimezoneProvider>
               <DbErrorBoundary>
-                <Suspense fallback={<Boot label="正在打开观阅…" />}>
+                <Suspense fallback={<Boot label="正在打开…" />}>
                   <SQLiteProvider databaseName="guanyue.db" onInit={initDatabase} useSuspense>
                     <Ready>
                       <Seed enabled={boot.seed}>
@@ -130,10 +131,44 @@ function Ready({ children }: { children: ReactNode }) {
 }
 
 function Boot({ label }: { label: string }) {
-  const { palette } = useTheme();
+  const { scheme, palette } = useTheme();
+  const caption = bootCaptionMetrics(useFontScale());
+  const window = useWindowDimensions();
+  const [box, setBox] = useState({ width: window.width, height: window.height });
+  const mark = splashMarkOffset(box.width, box.height, 0, 0);
+  const source =
+    scheme === 'dark'
+      ? require('../../assets/images/splash-icon-dark.png')
+      : require('../../assets/images/splash-icon.png');
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.bg, paddingHorizontal: 24 }}>
-      <Text style={{ fontSize: 14, color: palette.accent }}>{label}</Text>
+    <View
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
+      }}
+      style={{ flex: 1, backgroundColor: palette.bg }}
+    >
+      {/* 启动标志是字号规则的例外：固定 132dp，不随系统字号放大。相对整块窗口居中（含状态栏覆盖区），不用安全区域。 */}
+      <Image
+        accessibilityLabel="观阅"
+        source={source}
+        resizeMode="stretch"
+        style={{ position: 'absolute', width: mark.width, height: mark.height, left: mark.left, top: mark.top }}
+      />
+      <Text
+        maxFontSizeMultiplier={1}
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: mark.top + mark.height + caption.gap,
+          textAlign: 'center',
+          fontSize: caption.fontSize,
+          color: palette.text3,
+        }}
+      >
+        {label}
+      </Text>
     </View>
   );
 }
