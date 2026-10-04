@@ -1,19 +1,23 @@
-import { Ionicons } from '@expo/vector-icons';
+import { TAB_ROW_BASE, structuralSize } from '@guanyue/shared';
 import { router, usePathname } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Icon } from '@/components/Icon';
+import { useFontScale, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 
 const TABS = [
-  { href: '/' as const, label: '作品', icon: 'book-outline' as const },
-  { href: '/timeline' as const, label: '时间线', icon: 'time-outline' as const },
+  { href: '/' as const, label: '作品', icon: 'book' as const },
+  { href: '/timeline' as const, label: '时间线', icon: 'history' as const },
 ];
 
 export function BottomNav() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { palette } = useTheme();
+  const fontScale = useFontScale();
+  const labelType = useType(11, 16);
   if (pathname !== '/' && pathname !== '/timeline') return null;
 
   return (
@@ -25,6 +29,7 @@ export function BottomNav() {
         bottom: 0,
         paddingBottom: Math.max(insets.bottom, 12),
         paddingTop: 8,
+        minHeight: structuralSize(TAB_ROW_BASE, fontScale) + Math.max(insets.bottom, 12),
         flexDirection: 'row',
         backgroundColor: palette.bg,
         borderTopWidth: 1,
@@ -39,12 +44,14 @@ export function BottomNav() {
             onPress={() => {
               if (!selected) router.replace(tab.href);
             }}
-            accessibilityRole="button"
+            accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={tab.label}
             style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name={tab.icon} size={22} color={color} />
-            <Text style={{ marginTop: 2, fontSize: 11, lineHeight: 16, fontWeight: selected ? '700' : '500', color }}>{tab.label}</Text>
+            <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? palette.accentSoft : 'transparent' }}>
+              <Icon name={tab.icon} size={22} color={color} />
+            </View>
+            <Text style={{ marginTop: 2, fontSize: labelType.fontSize, lineHeight: labelType.lineHeight, fontWeight: selected ? '700' : '500', color }}>{tab.label}</Text>
           </Pressable>
         );
       })}

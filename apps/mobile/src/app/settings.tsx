@@ -1,31 +1,260 @@
+import {
+  BACKUP_SCHEMA_VERSION,
+  exportFileName,
+  formatDateTime,
+  parseBackup,
+  type BackupFile,
+} from '@guanyue/shared';
 import Constants from 'expo-constants';
-import { Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PlaceholderPage } from '@/components/PlaceholderPage';
+import { listAutoBackups, writeAutoBackup, type AutoBackupRow } from '@/backup/auto';
+import { backupDirectory } from '@/backup/directory';
+import { pickBackupText, saveBackupFile } from '@/backup/transfer';
+import { Icon } from '@/components/Icon';
+import { Dialog, useToast } from '@/components/ui';
+import { countEntries, countWorks, getMeta, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
+import { useDataSignal } from '@/db/signal';
+import { nowMs } from '@/lib/id';
 import { OPEN_SOURCE_NOTICES } from '@/legal/notices';
+import { useFontScale, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
+import { usePhoneTime } from '@/time/Timezone';
+import { APP_BAR_BASE, structuralSize } from '@guanyue/shared';
 
 export default function SettingsScreen() {
+  const db = useSQLiteContext();
+  const versionSignal = useDataSignal();
   const { palette } = useTheme();
+  const { now, timeZone } = usePhoneTime();
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+  const fontScale = useFontScale();
+  const titleType = useType(29, 38);
+  const subType = useType(14, 20);
+  const [works, setWorks] = useState(0);
+  const [entries, setEntries] = useState(0);
+  const [lastExport, setLastExport] = useState<number | null>(null);
+  const [autos, setAutos] = useState<AutoBackupRow[]>([]);
+  const [pending, setPending] = useState<BackupFile | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState<string | null>(null);
+  const [watchlog, setWatchlog] = useState(false);
+  const [licenseOpen, setLicenseOpen] = useState(false);
   const version = Constants.expoConfig?.version ?? '0.1.0';
+
+  const refresh = useCallback(async () => {
+    setWorks(await countWorks(db));
+    setEntries(await countEntries(db));
+    const exported = await getMeta(db, 'lastExportAt');
+    setLastExport(exported ? Number(exported) : null);
+    setAutos(await listAutoBackups(backupDirectory()));
+  }, [db]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh, versionSignal]);
+
+  async function exportCurrent() {
+    const library = await readLibrary(db);
+    const stamp = nowMs();
+    const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: library.entries };
+    const filename = exportFileName(stamp, timeZone);
+    const result = await saveBackupFile(filename, JSON.stringify(file, null, 2));
+    if (!result.ok) {
+      if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
+      return;
+    }
+    await setMeta(db, 'lastExportAt', String(stamp), stamp);
+    toast({ tone: 'ok', message: '备份已导出', detail: filename });
+  }
+
+  async function exportOne(row: AutoBackupRow) {
+    const raw = await backupDirectory().read(row.name);
+    if (!raw) {
+      toast({ tone: 'err', message: '没有导出：这份备份无法读取' });
+      return;
+    }
+    const filename = exportFileName(row.at, timeZone);
+    const result = await saveBackupFile(filename, raw);
+    if (!result.ok) {
+      if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
+      return;
+    }
+    toast({ tone: 'ok', message: '备份已导出', detail: filename });
+  }
+
+  async function chooseFile() {
+    const picked = await pickBackupText();
+    if (!picked.ok) {
+      if (!picked.cancelled) setBad(picked.message);
+      return;
+    }
+    const parsed = parseBackup(picked.text);
+    if (!parsed.ok) {
+      if (parsed.code === 'watchlog') setWatchlog(true);
+      else setBad(parsed.message);
+      return;
+    }
+    setPending(parsed.backup);
+  }
+
+  async function restore() {
+    if (!pending || busy) return;
+    setBusy(true);
+    try {
+      const localWorks = await countWorks(db);
+      const localEntries = await countEntries(db);
+      if (localWorks + localEntries > 0) {
+        const library = await readLibrary(db);
+        const file: BackupFile = {
+          app: 'guanyue',
+          schemaVersion: BACKUP_SCHEMA_VERSION,
+          exportedAt: nowMs(),
+          works: library.works,
+          entries: library.entries,
+        };
+        try {
+          await writeAutoBackup(backupDirectory(), file, new Date());
+        } catch {
+          setPending(null);
+          setBusy(false);
+          toast({ tone: 'err', message: '自动备份没成功，这次没有恢复，当前数据没有变' });
+          return;
+        }
+      }
+      await replaceLibrary(db, pending.works, pending.entries);
+      setPending(null);
+      toast({ tone: 'ok', message: '已恢复' });
+    } catch {
+      toast({ tone: 'err', message: '恢复失败，原有数据没有改动' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <PlaceholderPage title="数据与备份" subtitle="你的记录，由你保管。" back>
-      <View
-        accessibilityRole="text"
-        style={{ marginTop: 28, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ fontSize: 14, color: palette.text }}>关于 · 观阅</Text>
-        <Text style={{ fontSize: 14, color: palette.text2 }}>版本 {version}</Text>
+    <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
+      <View style={{ minHeight: structuralSize(APP_BAR_BASE, fontScale), justifyContent: 'center', paddingHorizontal: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="back" size={22} color={palette.accent} />
+        </Pressable>
       </View>
-      <Text style={{ marginTop: 28, fontSize: 13, fontWeight: '700', letterSpacing: 1, color: palette.accent }}>开源声明</Text>
-      {OPEN_SOURCE_NOTICES.map((notice) => (
-        <View key={notice.name} style={{ marginTop: 12 }}>
-          <Text style={{ fontSize: 14, lineHeight: 20, color: palette.text }}>
-            {notice.name} · {notice.license}
-          </Text>
-          <Text style={{ marginTop: 4, fontSize: 13, lineHeight: 18, color: palette.text2 }}>{notice.summary}</Text>
-          <Text style={{ marginTop: 2, fontSize: 12, lineHeight: 16, color: palette.text3 }}>{notice.path}</Text>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: insets.bottom + 32 }}>
+        <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>数据与备份</Text>
+        <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>你的记录，由你保管。</Text>
+        <View style={{ marginTop: 14, borderRadius: 14, borderWidth: 1, borderColor: palette.accentLine, backgroundColor: palette.accentSoft, padding: 16 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Icon name="phone" size={18} color={palette.accent} />
+            <Text style={{ color: palette.accent, fontSize: 15, fontWeight: '700' }}>保存在这台手机</Text>
+          </View>
+          <Text style={{ marginTop: 4, color: palette.text, fontSize: 13, lineHeight: 19 }}>无需登录，离线也能随时记录。</Text>
+          <View style={{ marginTop: 8, flexDirection: 'row', gap: 32 }}>
+            <Text style={{ color: palette.text, fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{works}<Text style={{ fontSize: 13, fontWeight: '400' }}> 部作品</Text></Text>
+            <Text style={{ color: palette.text, fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{entries}<Text style={{ fontSize: 13, fontWeight: '400' }}> 条记录</Text></Text>
+          </View>
         </View>
-      ))}
-    </PlaceholderPage>
+        <Group>
+          <Row icon="download" title="导出备份" subtitle={`保存全部作品和记录\n${lastExport ? `上次导出：${formatDateTime(lastExport, now, timeZone)}` : '还没有导出过'}`} onPress={() => void exportCurrent()} />
+          <Row icon="upload" title="从备份恢复" subtitle="换手机时，把记录一起带走" onPress={() => void chooseFile()} />
+        </Group>
+        <View style={{ marginTop: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '700', letterSpacing: 2 }}>恢复前的自动备份</Text>
+          <Text style={{ color: palette.text2, fontSize: 12 }}>最近 3 份</Text>
+        </View>
+        <Group>
+          {autos.length === 0 ? <Text style={{ padding: 16, color: palette.text3, fontSize: 13 }}>还没有自动备份</Text> : autos.map((row) => (
+            <View key={row.name} accessibilityLabel={row.readable ? undefined : `${formatDateTime(row.at, now, timeZone)} 的自动备份，这份备份无法读取`} style={{ minHeight: 56, paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: row.readable ? palette.text : palette.text2, fontSize: 15, fontWeight: '500' }}>{formatDateTime(row.at, now, timeZone)}</Text>
+                {row.readable ? (
+                  <Text style={{ color: palette.text3, fontSize: 12, lineHeight: 16 }}>{row.works} 部作品 · {row.entries} 条记录</Text>
+                ) : (
+                  <Text style={{ color: palette.danger, fontSize: 12 }}>这份备份无法读取</Text>
+                )}
+              </View>
+              {row.readable ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`导出 ${formatDateTime(row.at, now, timeZone)} 的自动备份`} onPress={() => void exportOne(row)} hitSlop={{ top: 2, bottom: 2 }} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
+                  <Text style={{ color: palette.accent, fontWeight: '600' }}>导出这份</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
+        </Group>
+        <Text style={{ marginTop: 10, color: palette.text3, fontSize: 12, lineHeight: 18 }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
+        <Text style={{ color: palette.text3, fontSize: 12, lineHeight: 18 }}>备份文件是可读的明文，请妥善保管。</Text>
+        <View style={{ marginTop: 16, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={{ color: palette.text3, fontSize: 12 }}>关于 · 观阅</Text>
+          <Text style={{ color: palette.text3, fontSize: 12 }}>版本 {version}</Text>
+        </View>
+        <Text style={{ marginTop: 12, color: palette.accent, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>开源声明</Text>
+        {OPEN_SOURCE_NOTICES.map((notice) => (
+          <View key={notice.name} style={{ marginTop: 12 }}>
+            <Text style={{ color: palette.text, fontSize: 14, lineHeight: 20 }}>{notice.name} · {notice.license}</Text>
+            <Text style={{ marginTop: 4, color: palette.text2, fontSize: 13, lineHeight: 18 }}>{notice.summary}</Text>
+            <Text style={{ marginTop: 2, color: palette.text3, fontSize: 12 }}>{notice.path}</Text>
+          </View>
+        ))}
+        <Pressable accessibilityRole="button" onPress={() => setLicenseOpen((value) => !value)} style={{ marginTop: 8, minHeight: 44, justifyContent: 'center' }}>
+          <Text style={{ color: palette.accent, fontSize: 13 }}>{licenseOpen ? '收起 OFL 全文' : '查看 SIL Open Font License 1.1 全文'}</Text>
+        </Pressable>
+        {licenseOpen ? <Text style={{ color: palette.text2, fontSize: 12, lineHeight: 18 }}>{OFL_TEXT}</Text> : null}
+      </ScrollView>
+      <Dialog
+        visible={pending != null}
+        title="用这份备份恢复？"
+        body={pending ? `导出于 ${formatDateTime(pending.exportedAt, now, timeZone)}` : ''}
+        cancelLabel="取消"
+        confirmLabel="替换并恢复"
+        danger
+        busy={busy}
+        busyLabel="正在恢复…"
+        backdropCloses={!busy}
+        onCancel={() => { if (!busy) setPending(null); }}
+        onConfirm={() => void restore()}>
+        {pending ? (
+          <View style={{ marginTop: 12 }}>
+            {pending.works.length === 0 ? <Text style={{ color: palette.danger, fontWeight: '600', textAlign: 'center', marginBottom: 6 }}>这份备份里没有作品，恢复后本机的数据会全部清空</Text> : null}
+            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: 13, lineHeight: 19 }}>备份文件　{pending.works.length} 部作品 · {pending.entries.length} 条记录</Text>
+            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: 13, lineHeight: 19 }}>这台手机　{works} 部作品 · {entries} 条记录</Text>
+            <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text2, fontSize: 13.5, lineHeight: 21 }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
+          </View>
+        ) : null}
+      </Dialog>
+      <Dialog visible={bad != null} title={bad ?? ''} body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setBad(null)} onConfirm={() => { setBad(null); void chooseFile(); }} />
+      <Dialog visible={watchlog} title="这是 WatchLog 的备份，观阅不能导入" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setWatchlog(false)} onConfirm={() => { setWatchlog(false); void chooseFile(); }} />
+    </View>
   );
 }
+
+function Group({ children }: { children: ReactNode }) {
+  const { palette } = useTheme();
+  return <View style={{ marginTop: 14, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.card, overflow: 'hidden' }}>{children}</View>;
+}
+
+function Row({ icon, title, subtitle, onPress }: { icon: 'download' | 'upload'; title: string; subtitle: string; onPress: () => void }) {
+  const { palette } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ minHeight: 64, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? palette.surfacePressed : 'transparent' })}>
+      <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icon} size={18} color={palette.accent} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: palette.text, fontSize: 16, fontWeight: '500' }}>{title}</Text>
+        <Text style={{ color: palette.text3, fontSize: 12, lineHeight: 16 }}>{subtitle}</Text>
+      </View>
+      <Icon name="arrow" size={18} color={palette.text3} />
+    </Pressable>
+  );
+}
+
+const OFL_TEXT = `Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+https://openfontlicense.org
+
+The OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. Noto Serif SC is bundled with 观阅 under this license.`;

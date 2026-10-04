@@ -1,0 +1,325 @@
+import {
+  APP_BAR_BASE,
+  POSTMARK_MAX_FONT_MULTIPLIER,
+  POSTMARK_MIN_FONT_SCALE,
+  POSTMARK_ROTATION_DEG,
+  WORK_TYPE_LABEL,
+  cappedTextLineHeight,
+  formatClock,
+  formatDate,
+  noteExceedsLimit,
+  noteLiveCount,
+  postmarkDiameter,
+  structuralSize,
+  validateNote,
+} from '@guanyue/shared';
+import { router, useNavigation } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
+
+import { Icon } from '@/components/Icon';
+import { Dialog, PrimaryButton, useToast } from '@/components/ui';
+import { entryExists, getEntry, getMeta, getWork, insertEntry, setMeta, updateEntryNote } from '@/db/repository';
+import { createId, nowMs } from '@/lib/id';
+import { useSerif } from '@/theme/font';
+import { useFontScale, useType } from '@/theme/scale';
+import { useTheme } from '@/theme/Theme';
+import { usePhoneTime } from '@/time/Timezone';
+import type { Work } from '@guanyue/shared';
+
+export function RecordForm({ workId, entryId }: { workId?: string; entryId?: string }) {
+  const editing = Boolean(entryId);
+  const db = useSQLiteContext();
+  const { palette } = useTheme();
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const toast = useToast();
+  const { timeZone, now } = usePhoneTime();
+  const fontScale = useFontScale();
+  const serif = useSerif();
+  const barType = useType(17, 24);
+  const timeType = useType(48, 54);
+  const timeCompact = useType(34, 40);
+  const paperType = useType(17);
+  const [keyboard, setKeyboard] = useState(false);
+  const [work, setWork] = useState<Work | null>(null);
+  const [ready, setReady] = useState(false);
+  const [note, setNote] = useState('');
+  const [initialNote, setInitialNote] = useState('');
+  const [formId, setFormId] = useState(() => entryId ?? createId());
+  const [recordedAt, setRecordedAt] = useState<number | null>(editing ? null : Date.now());
+  const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+  const [askLeave, setAskLeave] = useState(false);
+  const [focused, setFocused] = useState(!editing);
+  const [cursor, setCursor] = useState(0);
+  const [cursorLine, setCursorLine] = useState(0);
+  const [paperWidth, setPaperWidth] = useState(0);
+  const allowLeave = useRef(false);
+  const pending = useRef<Readonly<{ type: string }> | null>(null);
+  const draftKey = editing ? `draft:entry:${entryId}` : `draft:entry:new:${workId}`;
+  const lineHeight = cappedTextLineHeight(30, fontScale, Platform.OS !== 'web');
+  const rows = keyboard ? 3 : 7;
+
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      const entry = entryId ? await getEntry(db, entryId) : null;
+      const ownerId = entry?.workId ?? workId;
+      const owner = ownerId ? await getWork(db, ownerId) : null;
+      const draftRaw = await getMeta(db, draftKey);
+      if (cancel) return;
+      if (!owner || (editing && !entry)) {
+        router.back();
+        return;
+      }
+      setWork(owner);
+      if (entry) setRecordedAt(entry.recordedAt);
+      if (draftRaw) {
+        try {
+          const draft = JSON.parse(draftRaw) as { id?: string; note?: string };
+          if (!editing && draft.id) setFormId(draft.id);
+          setNote(draft.note ?? entry?.note ?? '');
+          setInitialNote(entry?.note ?? '');
+        } catch {
+          setNote(entry?.note ?? '');
+          setInitialNote(entry?.note ?? '');
+        }
+      } else {
+        setNote(entry?.note ?? '');
+        setInitialNote(entry?.note ?? '');
+      }
+      setReady(true);
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [db, draftKey, editing, entryId, workId]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void setMeta(db, draftKey, JSON.stringify({ id: formId, note }), nowMs(), false);
+  }, [ready, db, draftKey, formId, note]);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (editing) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      const current = Date.now();
+      setRecordedAt(current);
+      timer = setTimeout(arm, 60000 - (current % 60000));
+    };
+    arm();
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [editing, timeZone, now]);
+
+  const dirty = note !== initialNote;
+  useEffect(() => {
+    const sub = navigation.addListener('beforeRemove', (event) => {
+      if (allowLeave.current || !dirty) return;
+      event.preventDefault();
+      pending.current = event.data.action;
+      setAskLeave(true);
+    });
+    return sub;
+  }, [navigation, dirty]);
+
+  async function save() {
+    const savedAt = nowMs();
+    if (busy || !work) return;
+    const checked = validateNote(note);
+    if (!checked.ok) {
+      setOver(true);
+      return;
+    }
+    setOver(false);
+    setBusy(true);
+    try {
+      if (editing && entryId) {
+        await updateEntryNote(db, entryId, checked.note, savedAt);
+      } else if (!(await entryExists(db, formId))) {
+        await insertEntry(db, {
+          id: formId,
+          workId: work.id,
+          note: checked.note,
+          recordedAt: savedAt,
+          updatedAt: savedAt,
+        });
+      }
+      await setMeta(db, draftKey, '', savedAt);
+      allowLeave.current = true;
+      router.back();
+    } catch {
+      toast({ tone: 'err', message: '没有保存，请再试一次', detail: '文字还在' });
+      setBusy(false);
+    }
+  }
+
+  if (!ready || !work || recordedAt == null) return <View style={{ flex: 1, backgroundColor: palette.bg }} />;
+
+  const clock = formatClock(editing ? recordedAt : recordedAt, timeZone);
+  const date = formatDate(recordedAt, now, timeZone);
+  const count = noteLiveCount(note);
+  const tooLong = noteExceedsLimit(note);
+  const shownTime = keyboard ? timeCompact : timeType;
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ minHeight: structuralSize(APP_BAR_BASE, fontScale), flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="back" size={22} color={palette.accent} />
+        </Pressable>
+        <Text style={{ flex: 1, textAlign: 'center', color: palette.text, fontSize: barType.fontSize, fontWeight: '700' }}>{editing ? '编辑记录' : '记下这一刻'}</Text>
+        <View style={{ width: 48 }} />
+      </View>
+      <View style={{ marginHorizontal: 16, marginTop: 8, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.card, overflow: 'hidden' }}>
+        <View style={{ flexDirection: 'row', paddingTop: 16, paddingRight: 16, paddingBottom: 14, paddingLeft: 18 }}>
+          <View style={{ flex: 1 }}>
+            <Text
+              accessibilityLabel={editing ? `记录时间 ${date} ${clock}` : `当前时间 ${date} ${clock}`}
+              style={{ color: palette.text, fontSize: shownTime.fontSize, lineHeight: shownTime.lineHeight, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] }}>
+              {clock}
+            </Text>
+            <Text style={{ marginTop: 2, color: palette.text2, fontSize: 14, lineHeight: 20 }}>{date}</Text>
+            {keyboard ? null : (
+              <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <Icon name={editing ? 'lock' : 'clock'} size={13} color={palette.text2} />
+                <Text style={{ flex: 1, color: palette.text2, fontSize: 12, lineHeight: 17 }}>
+                  {editing ? `记录于 ${date} ${clock}，时间不可修改` : '点击保存时，自动记录当前时间'}
+                </Text>
+              </View>
+            )}
+          </View>
+          {keyboard ? null : <AdmissionStamp />}
+        </View>
+        <View style={{ height: 16, justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', left: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.cardLine }} />
+          <View style={{ position: 'absolute', right: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.cardLine }} />
+          <View style={{ marginHorizontal: 16, height: 2, backgroundColor: palette.perf, opacity: 0.8 }} />
+        </View>
+        <View style={{ paddingTop: 14, paddingHorizontal: 18, flexDirection: 'row', gap: 8 }}>
+          <Text style={{ color: work.type === 'MOVIE' ? palette.movie : work.type === 'SERIES' ? palette.series : palette.manga, fontSize: 12, fontWeight: '700' }}>{WORK_TYPE_LABEL[work.type]}</Text>
+          <Text style={{ flex: 1, color: palette.text, fontFamily: serif, fontSize: 17, lineHeight: 24, includeFontPadding: false }}>{work.title}</Text>
+        </View>
+        <View style={{ marginTop: 12, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ color: palette.text2, fontSize: 12 }}>写一句话</Text>
+          <Text style={{ color: palette.text2, fontSize: 12 }}>选填</Text>
+        </View>
+        <View onLayout={(event) => setPaperWidth(event.nativeEvent.layout.width - 36)} style={{ marginTop: 2, marginHorizontal: 18, height: lineHeight * rows }}>
+          {Array.from({ length: rows }).map((_, index) => (
+            <View
+              key={index}
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                top: lineHeight * (index + 1) - 1,
+                height: focused && index === cursorLine ? 1.5 : 1,
+                backgroundColor: focused && index === cursorLine ? (tooLong || over ? palette.danger : palette.guideOn) : palette.guide,
+              }}
+            />
+          ))}
+          <TextInput
+            accessibilityLabel="写一句话，选填，最多 1000 个字"
+            multiline
+            autoFocus={!editing}
+            value={note}
+            onChangeText={(value) => {
+              setNote(value);
+              setOver(false);
+            }}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onSelectionChange={(event) => setCursor(event.nativeEvent.selection.start)}
+            placeholder="写一句话吧（可不填）"
+            placeholderTextColor={palette.placeholder}
+            underlineColorAndroid="transparent"
+            style={{
+              color: palette.text,
+              fontFamily: serif,
+              fontSize: paperType.fontSize,
+              lineHeight,
+              height: lineHeight * rows,
+              padding: 0,
+              textAlignVertical: 'top',
+              backgroundColor: 'transparent',
+            }}
+          />
+          {paperWidth > 0 ? (
+            <Text
+              accessible={false}
+              importantForAccessibility="no"
+              onTextLayout={(event) => setCursorLine(Math.max(0, event.nativeEvent.lines.length - 1))}
+              style={{ position: 'absolute', opacity: 0, width: paperWidth, fontFamily: serif, fontSize: paperType.fontSize, lineHeight }}>
+              {note.slice(0, cursor) || ' '}
+            </Text>
+          ) : null}
+        </View>
+        <View style={{ paddingTop: 10, paddingBottom: 14, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={{ flex: 1, color: over ? palette.danger : palette.text2, fontSize: 12, lineHeight: 17 }}>
+            {over ? '最多 1000 个字，请删减后再保存' : '也可以不写，只留下一次记录。'}
+          </Text>
+          <Text style={{ color: tooLong || over ? palette.danger : palette.text2, fontWeight: tooLong || over ? '600' : '400', fontSize: 12 }}>{count} / 1000</Text>
+        </View>
+      </View>
+      <View style={{ flex: 1 }} />
+      <View style={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 12) }}>
+        <PrimaryButton label="保存记录" icon="check" busy={busy} busyLabel="正在保存…" onPress={() => void save()} />
+      </View>
+      <Dialog
+        visible={askLeave}
+        title="放弃修改？"
+        body="还没有保存，离开后不会留下这些文字。"
+        cancelLabel="继续编辑"
+        confirmLabel="放弃"
+        danger
+        onCancel={() => setAskLeave(false)}
+        onConfirm={() => {
+          allowLeave.current = true;
+          setAskLeave(false);
+          void setMeta(db, draftKey, '', nowMs());
+          const action = pending.current;
+          if (action) navigation.dispatch(action);
+          else router.back();
+        }}
+      />
+    </KeyboardAvoidingView>
+  );
+}
+
+function AdmissionStamp() {
+  const { palette } = useTheme();
+  const fontScale = useFontScale();
+  const diameter = postmarkDiameter(fontScale);
+  const center = diameter / 2;
+  const factor = Platform.OS === 'web' ? Math.min(fontScale, POSTMARK_MAX_FONT_MULTIPLIER) : 1;
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: diameter, height: diameter, transform: [{ rotate: `${POSTMARK_ROTATION_DEG}deg` }], alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={diameter} height={diameter} style={{ position: 'absolute' }}>
+        <Circle cx={center} cy={center} r={center - 1} stroke={palette.stamp} strokeWidth={1.5} fill="none" />
+        <Circle cx={center} cy={center} r={center - 4} stroke={palette.stamp} strokeWidth={1} strokeOpacity={0.75} fill="none" />
+      </Svg>
+      <Text maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER} adjustsFontSizeToFit minimumFontScale={POSTMARK_MIN_FONT_SCALE} numberOfLines={1} style={{ color: palette.stamp, fontSize: 12 * factor, lineHeight: 14 * factor, fontWeight: '700' }}>
+        观阅
+      </Text>
+      <Text maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER} adjustsFontSizeToFit minimumFontScale={POSTMARK_MIN_FONT_SCALE} numberOfLines={1} style={{ color: palette.stamp, fontSize: 9 * factor, lineHeight: 11 * factor, fontWeight: '700' }}>
+        入场券
+      </Text>
+    </View>
+  );
+}

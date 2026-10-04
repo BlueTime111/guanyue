@@ -1,8 +1,8 @@
-import { isEntryEdited } from '@guanyue/shared';
+import { TIMELINE_FETCH_SIZE, isEntryEdited, pageFromFetch } from '@guanyue/shared';
 
 import { initDatabase } from './migrate';
 import { openMemoryDatabase } from './memory-sqlite';
-import { countEntries, deleteWork, getEntry, insertEntry, insertWork, updateEntryNote } from './repository';
+import { countEntries, deleteWork, getEntry, insertEntry, insertWork, queryTimeline, updateEntryNote } from './repository';
 
 const work = {
   id: 'w1',
@@ -45,6 +45,24 @@ describe('作品和记录', () => {
     await deleteWork(db, 'w1');
     expect(await countEntries(db)).toBe(0);
     expect(sqlite.prepare('SELECT COUNT(*) AS count FROM works').get()).toEqual({ count: 0 });
+    sqlite.close();
+  });
+
+  it('时间线按游标取 51 条，第 51 条只用来判断还有更多', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    for (let index = 0; index < 51; index += 1) {
+      await insertEntry(db, { id: `e${String(index).padStart(2, '0')}`, workId: 'w1', note: '', recordedAt: 1000 - index, updatedAt: 1000 - index });
+    }
+    const fetched = await queryTimeline(db, { type: null, cursor: null, limit: TIMELINE_FETCH_SIZE });
+    const page = pageFromFetch(fetched);
+    expect(fetched).toHaveLength(51);
+    expect(page.items).toHaveLength(50);
+    expect(page.hasMore).toBe(true);
+    const next = await queryTimeline(db, { type: null, cursor: page.nextCursor, limit: TIMELINE_FETCH_SIZE });
+    expect(next).toHaveLength(1);
+    expect(next[0]?.id).toBe('e50');
     sqlite.close();
   });
 

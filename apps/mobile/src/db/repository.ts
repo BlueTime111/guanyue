@@ -96,3 +96,141 @@ export async function listWorks(db: SQLiteDatabase): Promise<Work[]> {
   const rows = await db.getAllAsync<WorkRow>('SELECT * FROM works ORDER BY created_at DESC, id DESC');
   return rows.map(toWork);
 }
+
+export async function getWork(db: SQLiteDatabase, id: string): Promise<Work | null> {
+  const row = await db.getFirstAsync<WorkRow>('SELECT * FROM works WHERE id = ?', [id]);
+  return row ? toWork(row) : null;
+}
+
+export interface WorkSummaryRow extends Work {
+  entryCount: number;
+  latestRecordedAt: number | null;
+  latestNote: string | null;
+}
+
+interface SummarySql extends WorkRow {
+  entry_count: number;
+  latest_recorded_at: number | null;
+  latest_note: string | null;
+}
+
+export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummaryRow[]> {
+  const rows = await db.getAllAsync<SummarySql>(`
+    SELECT
+      w.*,
+      (SELECT COUNT(*) FROM entries e WHERE e.work_id = w.id) AS entry_count,
+      (SELECT e.recorded_at FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS latest_recorded_at,
+      (SELECT e.note FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS latest_note
+    FROM works w
+  `);
+  return rows.map((row) => ({
+    ...toWork(row),
+    entryCount: row.entry_count,
+    latestRecordedAt: row.latest_recorded_at,
+    latestNote: row.latest_note,
+  }));
+}
+
+export async function updateWork(db: SQLiteDatabase, id: string, title: string, type: WorkType, updatedAt: number): Promise<void> {
+  await db.runAsync('UPDATE works SET title = ?, type = ?, updated_at = ? WHERE id = ?', [title, type, updatedAt, id]);
+  notifyChanged();
+}
+
+export async function deleteEntry(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.runAsync('DELETE FROM entries WHERE id = ?', [id]);
+  notifyChanged();
+}
+
+export async function entryExists(db: SQLiteDatabase, id: string): Promise<boolean> {
+  const row = await db.getFirstAsync<{ id: string }>('SELECT id FROM entries WHERE id = ?', [id]);
+  return row != null;
+}
+
+export interface TimelineItem extends Entry {
+  title: string;
+  type: WorkType;
+}
+
+interface TimelineSql extends EntryRow {
+  title: string;
+  type: WorkType;
+}
+
+export async function queryTimeline(
+  db: SQLiteDatabase,
+  options: { type: WorkType | null; cursor: { recordedAt: number; id: string } | null; limit: number },
+): Promise<TimelineItem[]> {
+  const type = options.type;
+  const cursor = options.cursor;
+  const rows = await db.getAllAsync<TimelineSql>(
+    `
+    SELECT e.*, w.title AS title, w.type AS type
+    FROM entries e
+    JOIN works w ON w.id = e.work_id
+    WHERE (? IS NULL OR w.type = ?)
+      AND (
+        ? IS NULL
+        OR e.recorded_at < ?
+        OR (e.recorded_at = ? AND e.id < ?)
+      )
+    ORDER BY e.recorded_at DESC, e.id DESC
+    LIMIT ?
+    `,
+    [
+      type,
+      type,
+      cursor ? 1 : null,
+      cursor?.recordedAt ?? 0,
+      cursor?.recordedAt ?? 0,
+      cursor?.id ?? '',
+      options.limit,
+    ],
+  );
+  return rows.map((row) => ({ ...toEntry(row), title: row.title, type: row.type }));
+}
+
+export async function readLibrary(db: SQLiteDatabase): Promise<{ works: Work[]; entries: Entry[] }> {
+  const works = await listWorks(db);
+  const rows = await db.getAllAsync<EntryRow>('SELECT * FROM entries ORDER BY recorded_at DESC, id DESC');
+  return { works, entries: rows.map(toEntry) };
+}
+
+/** 事务内清空并写入备份。失败时由调用方的事务回滚。 */
+export async function replaceLibrary(db: SQLiteDatabase, works: readonly Work[], entries: readonly Entry[]): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM entries');
+    await db.runAsync('DELETE FROM works');
+    for (const work of works) {
+      await db.runAsync('INSERT INTO works (id, title, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [
+        work.id,
+        work.title,
+        work.type,
+        work.createdAt,
+        work.updatedAt,
+      ]);
+    }
+    for (const entry of entries) {
+      await db.runAsync('INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES (?, ?, ?, ?, ?)', [
+        entry.id,
+        entry.workId,
+        entry.note,
+        entry.recordedAt,
+        entry.updatedAt,
+      ]);
+    }
+  });
+  notifyChanged();
+}
+
+export async function getMeta(db: SQLiteDatabase, key: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_meta WHERE key = ?', [key]);
+  return row?.value ?? null;
+}
+
+export async function setMeta(db: SQLiteDatabase, key: string, value: string, updatedAt: number, notify = true): Promise<void> {
+  await db.runAsync(
+    'INSERT INTO app_meta (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+    [key, value, updatedAt],
+  );
+  if (notify) notifyChanged();
+}

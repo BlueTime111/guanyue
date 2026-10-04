@@ -1,5 +1,8 @@
-import { PlaceholderPage } from '@/components/PlaceholderPage';
+import { useLocalSearchParams } from 'expo-router';
 
-export default function EditEntryScreen() {
-  return <PlaceholderPage title="编辑记录" back />;
+import { RecordForm } from '@/screens/RecordForm';
+
+export default function EditRecordScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <RecordForm entryId={id} />;
 }

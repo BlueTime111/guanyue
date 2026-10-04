@@ -2,45 +2,93 @@ import '../global.css';
 
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { SQLiteProvider } from 'expo-sqlite';
+import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { Component, Suspense, useEffect, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BottomNav } from '@/components/BottomNav';
+import { ToastProvider } from '@/components/ui';
 import { initDatabase } from '@/db/migrate';
-import { usePhoneTimeZone } from '@/hooks/usePhoneTimeZone';
+import { seedShowcase } from '@/dev/seed';
+import { FONT_LOAD_TIMEOUT_MS, fontGateReady, resolveSerifFamily } from '@/theme/fontGate';
+import { FontProvider } from '@/theme/font';
+import { FontScaleProvider } from '@/theme/scale';
 import { ThemeProvider, useTheme } from '@/theme/Theme';
+import type { ColorScheme } from '@/theme/palette';
+import { TimezoneProvider } from '@/time/Timezone';
 
 void SplashScreen.preventAutoHideAsync();
 
+interface BootQuery {
+  scheme?: ColorScheme;
+  fontScale?: number;
+  seed: boolean;
+}
+
+function readBootQuery(): BootQuery {
+  if (typeof window === 'undefined') return { seed: false };
+  const params = new URLSearchParams(window.location.search);
+  const schemeParam = params.get('scheme');
+  const scheme = schemeParam === 'dark' || schemeParam === 'light' ? schemeParam : undefined;
+  const rawScale = params.get('fontScale');
+  const fontScale = rawScale ? Number(rawScale) : undefined;
+  return {
+    scheme,
+    fontScale: fontScale != null && Number.isFinite(fontScale) ? fontScale : undefined,
+    seed: params.get('seed') === '1',
+  };
+}
+
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  const boot = useState(readBootQuery)[0];
+  const [fontsLoaded, fontError] = useFonts({
     GySerif: require('../../assets/fonts/NotoSerifSC-Regular.otf'),
   });
-  if (!fontsLoaded) return null;
+  const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setTimedOut(true), FONT_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const ready = fontGateReady(fontsLoaded, fontError, timedOut);
+  const serif = resolveSerifFamily(fontsLoaded, fontError);
+
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+
+  if (!ready) return null;
 
   return (
     <SafeAreaProvider>
-      <ThemeProvider>
-        <DbErrorBoundary>
-          <Suspense fallback={<Boot label="正在打开观阅…" />}>
-            <SQLiteProvider databaseName="guanyue.db" onInit={initDatabase} useSuspense>
-              <Ready>
-                <Chrome />
-              </Ready>
-            </SQLiteProvider>
-          </Suspense>
-        </DbErrorBoundary>
-      </ThemeProvider>
+      <FontProvider serif={serif}>
+        <FontScaleProvider forced={boot.fontScale}>
+          <ThemeProvider forced={boot.scheme}>
+            <TimezoneProvider>
+              <DbErrorBoundary>
+                <Suspense fallback={<Boot label="正在打开观阅…" />}>
+                  <SQLiteProvider databaseName="guanyue.db" onInit={initDatabase} useSuspense>
+                    <Ready>
+                      <Seed enabled={boot.seed}>
+                        <ToastProvider>
+                          <Chrome />
+                        </ToastProvider>
+                      </Seed>
+                    </Ready>
+                  </SQLiteProvider>
+                </Suspense>
+              </DbErrorBoundary>
+            </TimezoneProvider>
+          </ThemeProvider>
+        </FontScaleProvider>
+      </FontProvider>
     </SafeAreaProvider>
   );
 }
 
 function Chrome() {
-  usePhoneTimeZone();
   const { scheme, palette } = useTheme();
   return (
     <>
@@ -56,10 +104,24 @@ function Chrome() {
   );
 }
 
-function Ready({ children }: { children: ReactNode }) {
+function Seed({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  const db = useSQLiteContext();
+  const [done, setDone] = useState(!enabled);
   useEffect(() => {
-    void SplashScreen.hideAsync();
-  }, []);
+    if (!enabled) return;
+    let cancel = false;
+    seedShowcase(db).then(() => {
+      if (!cancel) setDone(true);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [db, enabled]);
+  if (!done) return <Boot label="正在准备示例…" />;
+  return children;
+}
+
+function Ready({ children }: { children: ReactNode }) {
   return children;
 }
 

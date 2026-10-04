@@ -1,5 +1,8 @@
-import { PlaceholderPage } from '@/components/PlaceholderPage';
+import { useLocalSearchParams } from 'expo-router';
 
-export default function RecordScreen() {
-  return <PlaceholderPage title="记下这一刻" back />;
+import { RecordForm } from '@/screens/RecordForm';
+
+export default function NewRecordScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <RecordForm workId={id} />;
 }
