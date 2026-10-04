@@ -37,7 +37,7 @@ export async function seedShowcase(db: SQLiteDatabase): Promise<void> {
     workId: 'seed-frieren',
     note: '',
     recordedAt: at(yesterdayParts.year, yesterdayParts.month, yesterdayParts.day, 20, 40),
-    updatedAt: at(yesterdayParts.year, yesterdayParts.month, yesterdayParts.day, 20, 40),
+    updatedAt: at(yesterdayParts.year, yesterdayParts.month, yesterdayParts.day, 20, 40) + 60_000,
   });
   await insertEntry(db, {
     id: 'seed-e3',

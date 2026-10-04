@@ -11,7 +11,7 @@ import { AnchoredMenu, Dialog, PrimaryButton, useAnchor, useToast } from '@/comp
 import { deleteEntry, deleteWork, getWork, listEntries } from '@/db/repository';
 import { useDataSignal } from '@/db/signal';
 import { useSerif } from '@/theme/font';
-import { useFontScale, useType } from '@/theme/scale';
+import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import { APP_BAR_BASE, structuralSize, type Entry, type Work } from '@guanyue/shared';
@@ -29,6 +29,7 @@ export default function WorkDetailScreen() {
   const nameSize = useType(29, 38);
   const smallName = useType(22, 30);
   const metaType = useType(14, 20);
+  const px = usePx();
   const [work, setWork] = useState<Work | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -134,7 +135,7 @@ export default function WorkDetailScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 100, paddingHorizontal: 24 }}
         ListHeaderComponent={
           <View>
-            <Text style={{ color: typeColor(palette, work.type), fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>{WORK_TYPE_LABEL[work.type]}</Text>
+            <Text style={{ color: typeColor(palette, work.type), fontSize: px(12), fontWeight: '700', letterSpacing: 1 }}>{WORK_TYPE_LABEL[work.type]}</Text>
             <Text style={{ marginTop: 6, color: palette.text, fontFamily: serif, fontSize: name.fontSize, lineHeight: name.lineHeight, includeFontPadding: false }}>{work.title}</Text>
             <Text style={{ marginTop: 6, color: palette.text2, fontSize: metaType.fontSize, lineHeight: metaType.lineHeight }}>{summary}</Text>
             <View style={{ marginTop: 18, height: 8, flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -145,9 +146,9 @@ export default function WorkDetailScreen() {
             <View style={{ minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Icon name="history" size={14} color={palette.accent} />
-                <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '700', letterSpacing: 2 }}>记录足迹</Text>
+                <Text style={{ color: palette.accent, fontSize: px(12), fontWeight: '700', letterSpacing: 2 }}>记录足迹</Text>
               </View>
-              <Text style={{ color: palette.text2, fontSize: 12 }}>最新在前</Text>
+              <Text style={{ color: palette.text2, fontSize: px(12) }}>最新在前</Text>
             </View>
             {entries.length === 0 ? <EmptyMark title="还没有记录，添加第一条吧" body="看完一话、一部或一集，就点「添加记录」。" /> : null}
           </View>

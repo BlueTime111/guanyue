@@ -21,7 +21,7 @@ import { countEntries, countWorks, getMeta, readLibrary, replaceLibrary, setMeta
 import { useDataSignal } from '@/db/signal';
 import { nowMs } from '@/lib/id';
 import { OPEN_SOURCE_NOTICES } from '@/legal/notices';
-import { useFontScale, useType } from '@/theme/scale';
+import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import { APP_BAR_BASE, structuralSize } from '@guanyue/shared';
@@ -36,6 +36,7 @@ export default function SettingsScreen() {
   const fontScale = useFontScale();
   const titleType = useType(29, 38);
   const subType = useType(14, 20);
+  const px = usePx();
   const [works, setWorks] = useState(0);
   const [entries, setEntries] = useState(0);
   const [lastExport, setLastExport] = useState<number | null>(null);
@@ -150,12 +151,12 @@ export default function SettingsScreen() {
         <View style={{ marginTop: 14, borderRadius: 14, borderWidth: 1, borderColor: palette.accentLine, backgroundColor: palette.accentSoft, padding: 16 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Icon name="phone" size={18} color={palette.accent} />
-            <Text style={{ color: palette.accent, fontSize: 15, fontWeight: '700' }}>保存在这台手机</Text>
+            <Text style={{ color: palette.accent, fontSize: px(15), fontWeight: '700' }}>保存在这台手机</Text>
           </View>
-          <Text style={{ marginTop: 4, color: palette.text, fontSize: 13, lineHeight: 19 }}>无需登录，离线也能随时记录。</Text>
+          <Text style={{ marginTop: 4, color: palette.text, fontSize: px(13), lineHeight: px(19) }}>无需登录，离线也能随时记录。</Text>
           <View style={{ marginTop: 8, flexDirection: 'row', gap: 32 }}>
-            <Text style={{ color: palette.text, fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{works}<Text style={{ fontSize: 13, fontWeight: '400' }}> 部作品</Text></Text>
-            <Text style={{ color: palette.text, fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{entries}<Text style={{ fontSize: 13, fontWeight: '400' }}> 条记录</Text></Text>
+            <Text style={{ color: palette.text, fontSize: px(24), fontWeight: '700', fontVariant: ['tabular-nums'] }}>{works}<Text style={{ fontSize: px(13), fontWeight: '400' }}> 部作品</Text></Text>
+            <Text style={{ color: palette.text, fontSize: px(24), fontWeight: '700', fontVariant: ['tabular-nums'] }}>{entries}<Text style={{ fontSize: px(13), fontWeight: '400' }}> 条记录</Text></Text>
           </View>
         </View>
         <Group>
@@ -163,18 +164,18 @@ export default function SettingsScreen() {
           <Row icon="upload" title="从备份恢复" subtitle="换手机时，把记录一起带走" onPress={() => void chooseFile()} />
         </Group>
         <View style={{ marginTop: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '700', letterSpacing: 2 }}>恢复前的自动备份</Text>
-          <Text style={{ color: palette.text2, fontSize: 12 }}>最近 3 份</Text>
+          <Text style={{ color: palette.accent, fontSize: px(12), fontWeight: '700', letterSpacing: 2 }}>恢复前的自动备份</Text>
+          <Text style={{ color: palette.text2, fontSize: px(12) }}>最近 3 份</Text>
         </View>
         <Group>
-          {autos.length === 0 ? <Text style={{ padding: 16, color: palette.text3, fontSize: 13 }}>还没有自动备份</Text> : autos.map((row) => (
+          {autos.length === 0 ? <Text style={{ padding: 16, color: palette.text3, fontSize: px(13) }}>还没有自动备份</Text> : autos.map((row) => (
             <View key={row.name} accessibilityLabel={row.readable ? undefined : `${formatDateTime(row.at, now, timeZone)} 的自动备份，这份备份无法读取`} style={{ minHeight: 56, paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: row.readable ? palette.text : palette.text2, fontSize: 15, fontWeight: '500' }}>{formatDateTime(row.at, now, timeZone)}</Text>
+                <Text style={{ color: row.readable ? palette.text : palette.text2, fontSize: px(15), fontWeight: '500' }}>{formatDateTime(row.at, now, timeZone)}</Text>
                 {row.readable ? (
-                  <Text style={{ color: palette.text3, fontSize: 12, lineHeight: 16 }}>{row.works} 部作品 · {row.entries} 条记录</Text>
+                  <Text style={{ color: palette.text3, fontSize: px(12), lineHeight: px(16) }}>{row.works} 部作品 · {row.entries} 条记录</Text>
                 ) : (
-                  <Text style={{ color: palette.danger, fontSize: 12 }}>这份备份无法读取</Text>
+                  <Text style={{ color: palette.danger, fontSize: px(12) }}>这份备份无法读取</Text>
                 )}
               </View>
               {row.readable ? (
@@ -185,24 +186,24 @@ export default function SettingsScreen() {
             </View>
           ))}
         </Group>
-        <Text style={{ marginTop: 10, color: palette.text3, fontSize: 12, lineHeight: 18 }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
-        <Text style={{ color: palette.text3, fontSize: 12, lineHeight: 18 }}>备份文件是可读的明文，请妥善保管。</Text>
+        <Text style={{ marginTop: 10, color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
+        <Text style={{ color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>备份文件是可读的明文，请妥善保管。</Text>
         <View style={{ marginTop: 16, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ color: palette.text3, fontSize: 12 }}>关于 · 观阅</Text>
-          <Text style={{ color: palette.text3, fontSize: 12 }}>版本 {version}</Text>
+          <Text style={{ color: palette.text3, fontSize: px(12) }}>关于 · 观阅</Text>
+          <Text style={{ color: palette.text3, fontSize: px(12) }}>版本 {version}</Text>
         </View>
-        <Text style={{ marginTop: 12, color: palette.accent, fontSize: 12, fontWeight: '700', letterSpacing: 1 }}>开源声明</Text>
+        <Text style={{ marginTop: 12, color: palette.accent, fontSize: px(12), fontWeight: '700', letterSpacing: 1 }}>开源声明</Text>
         {OPEN_SOURCE_NOTICES.map((notice) => (
           <View key={notice.name} style={{ marginTop: 12 }}>
-            <Text style={{ color: palette.text, fontSize: 14, lineHeight: 20 }}>{notice.name} · {notice.license}</Text>
-            <Text style={{ marginTop: 4, color: palette.text2, fontSize: 13, lineHeight: 18 }}>{notice.summary}</Text>
-            <Text style={{ marginTop: 2, color: palette.text3, fontSize: 12 }}>{notice.path}</Text>
+            <Text style={{ color: palette.text, fontSize: px(14), lineHeight: px(20) }}>{notice.name} · {notice.license}</Text>
+            <Text style={{ marginTop: 4, color: palette.text2, fontSize: px(13), lineHeight: px(18) }}>{notice.summary}</Text>
+            <Text style={{ marginTop: 2, color: palette.text3, fontSize: px(12) }}>{notice.path}</Text>
           </View>
         ))}
         <Pressable accessibilityRole="button" onPress={() => setLicenseOpen((value) => !value)} style={{ marginTop: 8, minHeight: 44, justifyContent: 'center' }}>
-          <Text style={{ color: palette.accent, fontSize: 13 }}>{licenseOpen ? '收起 OFL 全文' : '查看 SIL Open Font License 1.1 全文'}</Text>
+          <Text style={{ color: palette.accent, fontSize: px(13) }}>{licenseOpen ? '收起 OFL 全文' : '查看 SIL Open Font License 1.1 全文'}</Text>
         </Pressable>
-        {licenseOpen ? <Text style={{ color: palette.text2, fontSize: 12, lineHeight: 18 }}>{OFL_TEXT}</Text> : null}
+        {licenseOpen ? <Text style={{ color: palette.text2, fontSize: px(12), lineHeight: px(18) }}>{OFL_TEXT}</Text> : null}
       </ScrollView>
       <Dialog
         visible={pending != null}
@@ -219,9 +220,9 @@ export default function SettingsScreen() {
         {pending ? (
           <View style={{ marginTop: 12 }}>
             {pending.works.length === 0 ? <Text style={{ color: palette.danger, fontWeight: '600', textAlign: 'center', marginBottom: 6 }}>这份备份里没有作品，恢复后本机的数据会全部清空</Text> : null}
-            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: 13, lineHeight: 19 }}>备份文件　{pending.works.length} 部作品 · {pending.entries.length} 条记录</Text>
-            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: 13, lineHeight: 19 }}>这台手机　{works} 部作品 · {entries} 条记录</Text>
-            <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text2, fontSize: 13.5, lineHeight: 21 }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
+            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(19) }}>备份文件　{pending.works.length} 部作品 · {pending.entries.length} 条记录</Text>
+            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(19) }}>这台手机　{works} 部作品 · {entries} 条记录</Text>
+            <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text2, fontSize: px(13.5), lineHeight: px(21) }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
           </View>
         ) : null}
       </Dialog>
@@ -238,14 +239,15 @@ function Group({ children }: { children: ReactNode }) {
 
 function Row({ icon, title, subtitle, onPress }: { icon: 'download' | 'upload'; title: string; subtitle: string; onPress: () => void }) {
   const { palette } = useTheme();
+  const px = usePx();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ minHeight: 64, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? palette.surfacePressed : 'transparent' })}>
       <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={icon} size={18} color={palette.accent} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ color: palette.text, fontSize: 16, fontWeight: '500' }}>{title}</Text>
-        <Text style={{ color: palette.text3, fontSize: 12, lineHeight: 16 }}>{subtitle}</Text>
+        <Text style={{ color: palette.text, fontSize: px(16), fontWeight: '500' }}>{title}</Text>
+        <Text style={{ color: palette.text3, fontSize: px(12), lineHeight: px(16) }}>{subtitle}</Text>
       </View>
       <Icon name="arrow" size={18} color={palette.text3} />
     </Pressable>

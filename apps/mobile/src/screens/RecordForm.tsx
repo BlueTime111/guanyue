@@ -24,8 +24,9 @@ import { Icon } from '@/components/Icon';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getMeta, getWork, insertEntry, setMeta, updateEntryNote } from '@/db/repository';
 import { createId, nowMs } from '@/lib/id';
+import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
-import { useFontScale, useType } from '@/theme/scale';
+import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import type { Work } from '@guanyue/shared';
@@ -39,6 +40,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const toast = useToast();
   const { timeZone, now } = usePhoneTime();
   const fontScale = useFontScale();
+  const px = usePx();
   const serif = useSerif();
   const barType = useType(17, 24);
   const timeType = useType(48, 54);
@@ -194,11 +196,11 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
               style={{ color: palette.text, fontSize: shownTime.fontSize, lineHeight: shownTime.lineHeight, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] }}>
               {clock}
             </Text>
-            <Text style={{ marginTop: 2, color: palette.text2, fontSize: 14, lineHeight: 20 }}>{date}</Text>
+            <Text style={{ marginTop: 2, color: palette.text2, fontSize: px(14), lineHeight: px(20) }}>{date}</Text>
             {keyboard ? null : (
               <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                 <Icon name={editing ? 'lock' : 'clock'} size={13} color={palette.text2} />
-                <Text style={{ flex: 1, color: palette.text2, fontSize: 12, lineHeight: 17 }}>
+                <Text style={{ flex: 1, color: palette.text2, fontSize: px(12), lineHeight: px(17) }}>
                   {editing ? `记录于 ${date} ${clock}，时间不可修改` : '点击保存时，自动记录当前时间'}
                 </Text>
               </View>
@@ -206,18 +208,14 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           </View>
           {keyboard ? null : <AdmissionStamp />}
         </View>
-        <View style={{ height: 16, justifyContent: 'center' }}>
-          <View style={{ position: 'absolute', left: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.cardLine }} />
-          <View style={{ position: 'absolute', right: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.cardLine }} />
-          <View style={{ marginHorizontal: 16, height: 2, backgroundColor: palette.perf, opacity: 0.8 }} />
-        </View>
+        <AdmissionPerforation color={palette.perf} edge={palette.bg} line={palette.cardLine} />
         <View style={{ paddingTop: 14, paddingHorizontal: 18, flexDirection: 'row', gap: 8 }}>
-          <Text style={{ color: work.type === 'MOVIE' ? palette.movie : work.type === 'SERIES' ? palette.series : palette.manga, fontSize: 12, fontWeight: '700' }}>{WORK_TYPE_LABEL[work.type]}</Text>
-          <Text style={{ flex: 1, color: palette.text, fontFamily: serif, fontSize: 17, lineHeight: 24, includeFontPadding: false }}>{work.title}</Text>
+          <Text style={{ color: work.type === 'MOVIE' ? palette.movie : work.type === 'SERIES' ? palette.series : palette.manga, fontSize: px(12), fontWeight: '700' }}>{WORK_TYPE_LABEL[work.type]}</Text>
+          <Text style={{ flex: 1, color: palette.text, fontFamily: serif, fontSize: px(17), lineHeight: px(24), includeFontPadding: false }}>{work.title}</Text>
         </View>
         <View style={{ marginTop: 12, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: palette.text2, fontSize: 12 }}>写一句话</Text>
-          <Text style={{ color: palette.text2, fontSize: 12 }}>选填</Text>
+          <Text style={{ color: palette.text2, fontSize: px(12) }}>写一句话</Text>
+          <Text style={{ color: palette.text2, fontSize: px(12) }}>选填</Text>
         </View>
         <View onLayout={(event) => setPaperWidth(event.nativeEvent.layout.width - 36)} style={{ marginTop: 2, marginHorizontal: 18, height: lineHeight * rows }}>
           {Array.from({ length: rows }).map((_, index) => (
@@ -261,20 +259,22 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             }}
           />
           {paperWidth > 0 ? (
-            <Text
-              accessible={false}
-              importantForAccessibility="no"
-              onTextLayout={(event) => setCursorLine(Math.max(0, event.nativeEvent.lines.length - 1))}
-              style={{ position: 'absolute', opacity: 0, width: paperWidth, fontFamily: serif, fontSize: paperType.fontSize, lineHeight }}>
-              {note.slice(0, cursor) || ' '}
-            </Text>
+            <MeasureText
+              text={note.slice(0, cursor) || ' '}
+              width={paperWidth}
+              style={{ fontFamily: serif, fontSize: paperType.fontSize, lineHeight }}
+              onLines={(next) => {
+                const line = Math.max(0, next.length - 1);
+                setCursorLine((current) => (current === line ? current : line));
+              }}
+            />
           ) : null}
         </View>
         <View style={{ paddingTop: 10, paddingBottom: 14, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-          <Text style={{ flex: 1, color: over ? palette.danger : palette.text2, fontSize: 12, lineHeight: 17 }}>
+          <Text style={{ flex: 1, color: over ? palette.danger : palette.text2, fontSize: px(12), lineHeight: px(17) }}>
             {over ? '最多 1000 个字，请删减后再保存' : '也可以不写，只留下一次记录。'}
           </Text>
-          <Text style={{ color: tooLong || over ? palette.danger : palette.text2, fontWeight: tooLong || over ? '600' : '400', fontSize: 12 }}>{count} / 1000</Text>
+          <Text style={{ color: tooLong || over ? palette.danger : palette.text2, fontWeight: tooLong || over ? '600' : '400', fontSize: px(12) }}>{count} / 1000</Text>
         </View>
       </View>
       <View style={{ flex: 1 }} />
@@ -299,6 +299,25 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         }}
       />
     </KeyboardAvoidingView>
+  );
+}
+
+function AdmissionPerforation({ color, edge, line }: { color: string; edge: string; line: string }) {
+  const [width, setWidth] = useState(0);
+  const inner = Math.max(0, width - 32);
+  const dots = inner > 0 ? Math.floor(inner / 5) : 0;
+  return (
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ height: 16, justifyContent: 'center' }}>
+      <View style={{ position: 'absolute', left: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: edge, borderWidth: 1, borderColor: line }} />
+      <View style={{ position: 'absolute', right: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: edge, borderWidth: 1, borderColor: line }} />
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ marginHorizontal: 16, height: 2 }}>
+        <Svg width={inner} height={2}>
+          {Array.from({ length: dots }, (_, index) => (
+            <Circle key={index} cx={1 + index * 5} cy={1} r={1} fill={color} />
+          ))}
+        </Svg>
+      </View>
+    </View>
   );
 }
 

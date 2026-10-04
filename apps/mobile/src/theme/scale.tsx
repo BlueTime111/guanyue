@@ -39,3 +39,9 @@ export function useType(size: number, lineHeight?: number): { fontSize: number; 
   if (Platform.OS !== 'web') return { fontSize: size, lineHeight };
   return { fontSize: size * scale, lineHeight: lineHeight == null ? undefined : lineHeight * scale };
 }
+
+/** 没有走 useType 的字号。网页按系统倍数放大，原生保持 1× 值交给系统。 */
+export function usePx(): (size: number) => number {
+  const scale = useFontScale();
+  return (size: number) => (Platform.OS === 'web' ? size * scale : size);
+}

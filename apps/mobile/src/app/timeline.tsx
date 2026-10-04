@@ -10,7 +10,7 @@ import { DateHeader, EmptyMark, TimelineTicket } from '@/components/rows';
 import { AnchoredMenu, Sheet, useAnchor } from '@/components/ui';
 import { getMeta, queryTimeline, setMeta, type TimelineItem } from '@/db/repository';
 import { useDataSignal } from '@/db/signal';
-import { useFontScale, useType } from '@/theme/scale';
+import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import { APP_BAR_BASE, structuralSize } from '@guanyue/shared';
@@ -34,6 +34,7 @@ export default function TimelineScreen() {
   const fontScale = useFontScale();
   const titleType = useType(29, 38);
   const subType = useType(14, 20);
+  const px = usePx();
   const [filter, setFilter] = useState<Filter>('ALL');
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -152,7 +153,7 @@ export default function TimelineScreen() {
           ) : (
             <View style={{ height: 40, borderRadius: 20, paddingLeft: 10, paddingRight: 12, backgroundColor: palette.accent, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Icon name="filter" size={15} color={palette.accentInk} />
-              <Text style={{ color: palette.accentInk, fontSize: 13, fontWeight: '700' }}>{filterLabel}</Text>
+              <Text style={{ color: palette.accentInk, fontSize: px(13), fontWeight: '700' }}>{filterLabel}</Text>
             </View>
           )}
         </Pressable>
@@ -218,7 +219,7 @@ export default function TimelineScreen() {
                 style={{ marginHorizontal: 16, marginTop: 8, height: 48, borderRadius: 14, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
                 {loadingMore ? <ActivityIndicator color={palette.accent} /> : (
                   <>
-                    <Text style={{ color: palette.accent, fontSize: 15, fontWeight: '600' }}>更早的记录</Text>
+                    <Text style={{ color: palette.accent, fontSize: px(15), fontWeight: '600' }}>更早的记录</Text>
                     <Icon name="down" size={16} color={palette.accent} />
                   </>
                 )}
@@ -226,7 +227,7 @@ export default function TimelineScreen() {
             ) : (
               <View style={{ marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                 <View style={{ width: 36, height: 1, backgroundColor: palette.line }} />
-                <Text style={{ color: palette.text3, fontSize: 12 }}>没有更早的记录了</Text>
+                <Text style={{ color: palette.text3, fontSize: px(12) }}>没有更早的记录了</Text>
                 <View style={{ width: 36, height: 1, backgroundColor: palette.line }} />
               </View>
             )
@@ -241,7 +242,7 @@ export default function TimelineScreen() {
           return (
             <Pressable key={item} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => void choose(item)} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: selected ? 6 : 2, borderColor: selected ? palette.accent : palette.track }} />
-              <Text style={{ color: selected ? palette.accent : palette.text, fontSize: 16, fontWeight: selected ? '600' : '400' }}>{label}</Text>
+              <Text style={{ color: selected ? palette.accent : palette.text, fontSize: px(16), fontWeight: selected ? '600' : '400' }}>{label}</Text>
             </Pressable>
           );
         })}

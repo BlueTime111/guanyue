@@ -16,7 +16,8 @@ import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
-import { useFontScale, useType } from '@/theme/scale';
+import { MeasureText } from '@/text/lines';
+import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useSerif } from '@/theme/font';
 import { useTheme } from '@/theme/Theme';
 import type { Palette } from '@/theme/palette';
@@ -72,6 +73,7 @@ export function ListWorkRow({
 }) {
   const { palette, scheme } = useTheme();
   const serif = useSerif();
+  const px = usePx();
   const longName = countGraphemes(work.title) > 24;
   const nameType = useType(longName ? 14.5 : 16, longName ? 21 : 23);
   const metaType = useType(13, 20);
@@ -97,7 +99,7 @@ export function ListWorkRow({
         palette={palette}
         stub={
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 40, height: 40, borderRadius: 9, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontSize: 18, fontWeight: '700', color: colors.fg }} allowFontScaling={false}>
+            <Text style={{ fontSize: px(18), fontWeight: '700', color: colors.fg }}>
               {workInitial(work.title)}
             </Text>
           </View>
@@ -146,13 +148,12 @@ export function FoldingNote({
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width > 0 ? (
-        <Text
-          accessible={false}
-          importantForAccessibility="no"
-          onTextLayout={(event) => setLines(event.nativeEvent.lines.length)}
-          style={[style, { position: 'absolute', opacity: 0, width, left: 0, top: 0 }]}>
-          {text}
-        </Text>
+        <MeasureText
+          text={text}
+          width={width}
+          style={style}
+          onLines={(next) => setLines((current) => (current === next.length ? current : next.length))}
+        />
       ) : null}
       <Text accessibilityLabel={text} numberOfLines={!expanded && overflow ? 3 : undefined} style={style}>
         {text}
@@ -198,21 +199,25 @@ export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: 
   const tailNode = <Text style={{ color: palette.text3 }}>{unbreakable(tail)}</Text>;
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <Text
-        accessible={false}
-        importantForAccessibility="no"
-        onTextLayout={(event) => {
-          const line = event.nativeEvent.lines[event.nativeEvent.lines.length - 1];
-          setLastW(line?.width ?? 0);
+      {width > 0 ? (
+        <MeasureText
+          text={`${lead}${leadSerif ? '  ' : ''}`}
+          width={width}
+          style={leadStyle}
+          onLines={(next) => {
+            const measured = next[next.length - 1]?.width ?? 0;
+            setLastW((current) => (current === measured ? current : measured));
+          }}
+        />
+      ) : null}
+      <MeasureText
+        text={` · ${unbreakable(tail)}`}
+        style={{ fontSize: type.fontSize, lineHeight: type.lineHeight }}
+        onLines={(next) => {
+          const measured = next[0]?.width ?? 0;
+          setTailW((current) => (current === measured ? current : measured));
         }}
-        style={[leadStyle, { position: 'absolute', opacity: 0, width: width || 1 }]}>
-        {lead}
-        {leadSerif ? '  ' : ''}
-      </Text>
-      <Text accessible={false} importantForAccessibility="no" onTextLayout={(event) => setTailW(event.nativeEvent.lines[0]?.width ?? 0)} style={{ position: 'absolute', opacity: 0, fontSize: type.fontSize }}>
-        {' · '}
-        {unbreakable(tail)}
-      </Text>
+      />
       {inline ? (
         <Text style={leadStyle}>
           {lead}
@@ -253,6 +258,7 @@ export function DetailTicket({
   onMore: (anchor: { x: number; y: number; width: number; height: number }) => void;
 }) {
   const { palette } = useTheme();
+  const px = usePx();
   const timeType = useType(15, 20);
   const dateType = useType(11, 15);
   const edited = isEntryEdited({ recordedAt, updatedAt });
@@ -267,7 +273,7 @@ export function DetailTicket({
         <TicketCard
           variant="mini"
           palette={palette}
-          stub={<Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: 18, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>}
+          stub={<Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: px(18), fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>}
           body={
             <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
               <View style={{ flex: 1, paddingRight: 36 }}>
@@ -326,6 +332,7 @@ export function TimelineTicket({
 }) {
   const { palette } = useTheme();
   const serif = useSerif();
+  const px = usePx();
   const timeType = useType(15, 20);
   const nameType = useType(14, 20);
   const kind = useType(11, 15);
@@ -337,7 +344,7 @@ export function TimelineTicket({
         <TicketCard
           variant="mini"
           palette={palette}
-          stub={<Text style={{ color: palette.text, fontWeight: '700', fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] }}>{clock}</Text>}
+          stub={<Text style={{ color: palette.text, fontWeight: '700', fontSize: px(13), lineHeight: px(18), fontVariant: ['tabular-nums'] }}>{clock}</Text>}
           body={<MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]} · 记录了一次`} />}
         />
       </Pressable>

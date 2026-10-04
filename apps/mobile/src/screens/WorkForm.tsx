@@ -10,7 +10,7 @@ import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } 
 import { getMeta, getWork, insertWork, listWorkSummaries, setMeta, updateWork } from '@/db/repository';
 import { createId, nowMs } from '@/lib/id';
 import { pickSameTitle } from '@/list/works';
-import { useType } from '@/theme/scale';
+import { usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import { APP_BAR_BASE, structuralSize } from '@guanyue/shared';
@@ -28,6 +28,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const subType = useType(14, 20);
   const labelType = useType(14, 20);
   const inputType = useType(16, 24);
+  const px = usePx();
   const [ready, setReady] = useState(mode === 'new');
   const [formIdentity, setFormIdentity] = useState(() => createId());
   const [title, setTitle] = useState('');
@@ -154,7 +155,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         </Text>
         <View style={{ marginTop: 28, flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: palette.text, fontSize: labelType.fontSize, fontWeight: '600' }}>作品名称</Text>
-          <Text style={{ color: palette.text3, fontSize: 12 }}>必填</Text>
+          <Text style={{ color: palette.text3, fontSize: px(12) }}>必填</Text>
         </View>
         <TextInput
           accessibilityLabel="作品名称，必填，最多 100 个字"
@@ -180,11 +181,11 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>{titleError ? <FieldError message={titleError} /> : null}</View>
-          <Text style={{ marginTop: 6, color: liveCount > 100 ? palette.danger : palette.text3, fontWeight: liveCount > 100 ? '600' : '400', fontSize: 12 }}>{liveCount} / 100</Text>
+          <Text style={{ marginTop: 6, color: liveCount > 100 ? palette.danger : palette.text3, fontWeight: liveCount > 100 ? '600' : '400', fontSize: px(12) }}>{liveCount} / 100</Text>
         </View>
         <View style={{ marginTop: 14, flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: palette.text, fontSize: labelType.fontSize, fontWeight: '600' }}>作品类型</Text>
-          <Text style={{ color: palette.text3, fontSize: 12 }}>必选</Text>
+          <Text style={{ color: palette.text3, fontSize: px(12) }}>必选</Text>
         </View>
         <Pressable
           ref={menu.ref}
@@ -208,7 +209,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         {typeError ? <FieldError message={typeError} /> : null}
         <View style={{ marginTop: 14, flexDirection: 'row', gap: 6 }}>
           <Icon name="info" size={13} color={palette.text3} />
-          <Text style={{ flex: 1, color: palette.text3, fontSize: 12, lineHeight: 17 }}>
+          <Text style={{ flex: 1, color: palette.text3, fontSize: px(12), lineHeight: px(17) }}>
             {mode === 'new' ? '创建后，就可以添加你的第一条记录。' : '修改只影响名称和类型，记录不会变。'}
           </Text>
         </View>
@@ -248,7 +249,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           setSame(null);
           void persist(true);
         }}>
-        {same ? <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text3, fontSize: 12 }}>{same.summary}</Text> : null}
+        {same ? <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text3, fontSize: px(12) }}>{same.summary}</Text> : null}
       </Dialog>
       <Dialog
         visible={askLeave}

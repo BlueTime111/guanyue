@@ -12,7 +12,7 @@ import { getMeta, listWorkSummaries, setMeta } from '@/db/repository';
 import { useDataSignal } from '@/db/signal';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { SORT_LABEL, filterWorks, isWorksSort, sectionWorks, type TypeFilter, type WorksSort } from '@/list/works';
-import { useFontScale, useStructuralScale, useType } from '@/theme/scale';
+import { useFontScale, usePx, useStructuralScale, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import { structuralSize, APP_BAR_BASE } from '@guanyue/shared';
@@ -34,6 +34,7 @@ export default function WorksScreen() {
   const subType = useType(14, 20);
   const metaType = useType(13, 18);
   const searchType = useType(16, 22);
+  const px = usePx();
   const [works, setWorks] = useState<Awaited<ReturnType<typeof listWorkSummaries>>>([]);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState('');
@@ -181,7 +182,7 @@ export default function WorksScreen() {
               onPress={() => router.push('/work/new')}
               style={{ position: 'absolute', right: 24, bottom: insets.bottom + 100, height: 52, borderRadius: 14, paddingLeft: 16, paddingRight: 20, backgroundColor: palette.accent, flexDirection: 'row', alignItems: 'center', gap: 6, elevation: 6 }}>
               <Icon name="plus" size={20} color={palette.accentInk} />
-              <Text style={{ color: palette.accentInk, fontSize: 15, fontWeight: '700' }}>添加作品</Text>
+              <Text style={{ color: palette.accentInk, fontSize: px(15), fontWeight: '700' }}>添加作品</Text>
             </Pressable>
           )}
         </>
@@ -198,8 +199,8 @@ export default function WorksScreen() {
           <Pressable key={id} accessibilityRole="radio" accessibilityState={{ selected: sort === id }} onPress={() => void chooseSort(id)} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: sort === id ? 6 : 2, borderColor: sort === id ? palette.accent : palette.track }} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: sort === id ? palette.accent : palette.text, fontSize: 16, fontWeight: sort === id ? '600' : '400' }}>{label}</Text>
-              <Text style={{ color: palette.text3, fontSize: 12, lineHeight: 16 }}>{hint}</Text>
+              <Text style={{ color: sort === id ? palette.accent : palette.text, fontSize: px(16), fontWeight: sort === id ? '600' : '400' }}>{label}</Text>
+              <Text style={{ color: palette.text3, fontSize: px(12), lineHeight: px(16) }}>{hint}</Text>
             </View>
           </Pressable>
         ))}
