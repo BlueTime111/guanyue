@@ -241,15 +241,13 @@ describe('qa10 Bug1 底部主按钮', () => {
     expect(s.justifyContent).toBe('center');
     expect(s.flexDirection).toBe('row');
   });
-  for (const file of ['screens/WorkForm.tsx', 'screens/RecordForm.tsx']) {
-    it(`${file} 底部操作栏：paddingBottom = insets.bottom + 16，不用 position fixed`, () => {
-      const src = readFileSync(join(SRC, file), 'utf8');
-      const m = src.match(/<View style=\{\{[^}]*paddingBottom:\s*([^,}]+)[^}]*\}\}>\s*<PrimaryButton/);
-      expect(m).not.toBeNull();
-      expect(m![1].replace(/\s/g, '')).toBe('insets.bottom+16');
-      expect(src).not.toMatch(/position:\s*'fixed'/);
-    });
-  }
+  it('RecordForm 底部操作栏：paddingBottom = insets.bottom + 16，不用 position fixed', () => {
+    const src = readFileSync(join(SRC, 'screens/RecordForm.tsx'), 'utf8');
+    const m = src.match(/<View style=\{\{[^}]*paddingBottom:\s*([^,}]+)[^}]*\}\}>\s*<PrimaryButton/);
+    expect(m).not.toBeNull();
+    expect(m![1].replace(/\s/g, '')).toBe('insets.bottom+16');
+    expect(src).not.toMatch(/position:\s*'fixed'/);
+  });
 });
 
 describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {

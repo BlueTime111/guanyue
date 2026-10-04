@@ -452,15 +452,18 @@ function placeAnchoredMenu(
   windowHeight: number,
   insets: { top: number; bottom: number },
   pin: 'anchor' | 'end',
+  limitY?: number,
 ): { top: number; maxHeight: number } {
   const margin = 16;
   const gap = 4;
-  const screenMax = Math.max(48, windowHeight - insets.top - insets.bottom - margin * 2);
+  // 不传 limitY 时仍是屏幕底减安全区（首页「更多」）。作品页传入键盘上沿和按钮上沿里更高的那条。
+  const bottomEdge = limitY ?? windowHeight - insets.bottom;
+  const screenMax = Math.max(48, bottomEdge - insets.top - margin * 2);
   const measured = anchor != null && anchor.width > 0 && anchor.height > 0;
   const needed = Math.max(48, contentHeight > 0 ? contentHeight : itemCount * 48 + 12);
   const belowTop = measured ? anchor.y + anchor.height + gap : insets.top + 52;
   if (!measured) return { top: belowTop, maxHeight: screenMax };
-  const spaceBelow = windowHeight - insets.bottom - margin - belowTop;
+  const spaceBelow = bottomEdge - margin - belowTop;
   const downward = { top: belowTop, maxHeight: Math.max(48, Math.min(screenMax, spaceBelow)) };
   if (pin === 'end') return downward;
   const spaceAbove = anchor.y - gap - (insets.top + margin);
@@ -478,6 +481,7 @@ export function AnchoredMenu({
   onClose,
   items,
   pin = 'anchor',
+  limitY,
 }: {
   visible: boolean;
   anchor: MenuAnchor | null;
@@ -485,6 +489,8 @@ export function AnchoredMenu({
   items: MenuItem[];
   /** anchor：跟触发框左对齐、同宽，放不下可上翻。end：「更多」贴在按钮下沿再往下 4、靠右 16。 */
   pin?: 'anchor' | 'end';
+  /** 菜单底边不能超过这条线。作品页传键盘上沿和按钮上沿里更高的那条。 */
+  limitY?: number;
 }) {
   const { palette, scheme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -498,7 +504,7 @@ export function AnchoredMenu({
   useEffect(() => {
     setContentHeight(0);
   }, [visible, items.length, anchor?.x, anchor?.y, anchor?.width, anchor?.height]);
-  const placed = placeAnchoredMenu(anchor, items.length, contentHeight, window.height, insets, pin);
+  const placed = placeAnchoredMenu(anchor, items.length, contentHeight, window.height, insets, pin, limitY);
   const frame =
     pin === 'end'
       ? { position: 'absolute' as const, top: placed.top, right: 16, minWidth: 176, maxHeight: placed.maxHeight }

@@ -2,10 +2,11 @@ import { WORK_TYPE_LABEL, WORK_TYPES, countGraphemes, formatDateTime, isSameTitl
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { dockedButtonOffset, formScrollPadding, menuCeilingY, scrollToClear, useKeyboardHeight } from '@/keyboard/dock';
 import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } from '@/components/ui';
 import { workTypeIcon } from '@/copy/dialogs';
 import { getWork, insertWorkOnce, listWorkSummaries, updateWork } from '@/db/repository';
@@ -23,6 +24,8 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const db = useSQLiteContext();
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const keyboardHeight = useKeyboardHeight();
   const navigation = useNavigation();
   const toast = useToast();
   const { now, timeZone } = usePhoneTime();
@@ -44,6 +47,16 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const [askLeave, setAskLeave] = useState(false);
   const menu = useAnchor();
   const allowLeave = useRef(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollY = useRef(0);
+  const viewportH = useRef(0);
+  const nameBox = useRef({ y: 0, height: 0 });
+  const typeBox = useRef({ y: 0, height: 0 });
+  const focusedField = useRef<'name' | 'type' | null>(mode === 'new' ? 'name' : null);
+  const keyboardRef = useRef(keyboardHeight);
+  keyboardRef.current = keyboardHeight;
+  const insetRef = useRef(insets.bottom);
+  insetRef.current = insets.bottom;
   const saving = useRef(false);
   const pending = useRef<Readonly<{ type: string; payload?: object; source?: string; target?: string }> | null>(null);
   const draftKey = mode === 'edit' && workId ? `draft:work:${workId}` : 'draft:work:new';
@@ -97,6 +110,26 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
     });
     return sub;
   }, [navigation, dirty]);
+
+  function clearField(box: { y: number; height: number }) {
+    const reserve = formScrollPadding(keyboardRef.current, insetRef.current);
+    const delta = scrollToClear(box.y, box.height, viewportH.current, reserve, scrollY.current);
+    if (delta === 0 || !scrollRef.current) return false;
+    const y = Math.max(0, scrollY.current + delta);
+    scrollRef.current.scrollTo({ y, animated: false });
+    scrollY.current = y;
+    return true;
+  }
+
+  function revealFocused() {
+    const which = focusedField.current;
+    const box = which === 'name' ? nameBox.current : which === 'type' ? typeBox.current : null;
+    if (box) clearField(box);
+  }
+
+  useEffect(() => {
+    revealFocused();
+  }, [keyboardHeight, insets.bottom]);
 
   const liveCount = countGraphemes(title.replace(/\r\n|\n|\r/g, ' '));
   const summaryFor = useMemo(() => {
@@ -164,6 +197,19 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           <Icon name="back" size={22} color={palette.accent} />
         </Pressable>
       </View>
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: formScrollPadding(keyboardHeight, insets.bottom) }}
+        scrollEventThrottle={16}
+        onScroll={(event) => {
+          scrollY.current = event.nativeEvent.contentOffset.y;
+        }}
+        onLayout={(event) => {
+          viewportH.current = event.nativeEvent.layout.height;
+          revealFocused();
+        }}>
       <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
         <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>{mode === 'new' ? '添加作品' : '编辑作品'}</Text>
         <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>
@@ -177,6 +223,15 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           accessibilityLabel="作品名称，必填，最多 100 个字"
           autoFocus={mode === 'new'}
           value={title}
+          onFocus={() => {
+            focusedField.current = 'name';
+            clearField(nameBox.current);
+          }}
+          onLayout={(event) => {
+            const { y, height } = event.nativeEvent.layout;
+            nameBox.current = { y, height };
+            if (focusedField.current === 'name') clearField(nameBox.current);
+          }}
           onChangeText={(value) => {
             setTitle(value.replace(/\r\n|\n|\r/g, ' '));
             setTitleError('');
@@ -211,7 +266,17 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           ref={menu.ref}
           accessibilityRole="button"
           accessibilityLabel={`作品类型，必选，当前${type ? WORK_TYPE_LABEL[type] : '未选择'}`}
-          onPress={menu.measure}
+          onLayout={(event) => {
+            const { y, height } = event.nativeEvent.layout;
+            typeBox.current = { y, height };
+            if (focusedField.current === 'type') clearField(typeBox.current);
+          }}
+          onPress={() => {
+            focusedField.current = 'type';
+            const moved = clearField(typeBox.current);
+            if (moved) queueMicrotask(() => menu.measure());
+            else menu.measure();
+          }}
           style={{
             marginTop: 8,
             minHeight: 52,
@@ -235,12 +300,13 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           </Text>
         </View>
       </View>
-      <View style={{ flex: 1 }} />
-      <View style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
+      </ScrollView>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: dockedButtonOffset(keyboardHeight, insets.bottom), paddingHorizontal: 16 }}>
         <PrimaryButton label={mode === 'new' ? '创建作品' : '保存'} busy={busy} onPress={() => void persist(false)} />
       </View>
       <AnchoredMenu
         pin="anchor"
+        limitY={menuCeilingY(window.height, keyboardHeight, insets.bottom)}
         visible={menu.open}
         anchor={menu.anchor}
         onClose={() => menu.setOpen(false)}

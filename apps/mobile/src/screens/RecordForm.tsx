@@ -17,7 +17,7 @@ import {
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -31,6 +31,7 @@ import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
+import { useKeyboardHeight } from '@/keyboard/dock';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
@@ -51,7 +52,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const timeType = useType(48, 54);
   const timeCompact = useType(34, 40);
   const paperType = useType(17);
-  const [keyboard, setKeyboard] = useState(false);
+  const keyboard = useKeyboardHeight() > 0;
   const [work, setWork] = useState<Work | null>(null);
   const [ready, setReady] = useState(false);
   const [note, setNote] = useState('');
@@ -111,15 +112,6 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     if (!ready) return;
     rememberDraft(draftKey, JSON.stringify({ id: formId, note }), note !== initialNote);
   }, [ready, draftKey, formId, note, initialNote]);
-
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
 
   useEffect(() => {
     if (editing) return;

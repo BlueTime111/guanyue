@@ -713,13 +713,21 @@ open_type_menu() {
   wait_screen 8 "漫画" "电影" "剧集"
 }
 
-# 添加页一打开就聚焦名称，键盘会挡住底部「创建作品」，uiautomator 会把这个不可见节点丢掉。
-# 到了添加页只认标题「添加作品」和「作品名称」。
+# 添加页一打开就聚焦名称，键盘还在。主按钮必须跟着键盘上移，所以不收键盘，直接等「创建作品」出现在无障碍树里。
 open_add() {
-  local tag="${1:-add}" i
+  local tag="${1:-add}" i j
   for i in 1 2 3; do
     if screen_ok -q "添加作品" "作品名称"; then
-      return 0
+      for j in 1 2 3 4 5 6 7 8; do
+        if screen_ok -q "创建作品"; then
+          return 0
+        fi
+        sleep 0.4
+      done
+      mark_fail "添加页上看不见创建作品 ($tag)"
+      screen_ok "创建作品" || true
+      capture "FAIL-open-add-$tag" || true
+      return 1
     fi
     tap "添加作品" || true
     sleep 0.8
@@ -727,21 +735,6 @@ open_add() {
   mark_fail "打不开添加作品 ($tag)"
   screen_ok "添加作品" "作品名称" || true
   capture "FAIL-open-add-$tag" || true
-  return 1
-}
-
-# 要点底部按钮时先按条件收起键盘，再往下滚，直到无障碍树里能点到它。
-reveal_and_tap() {
-  local needle="$1" i
-  hide_keyboard
-  for i in 1 2 3 4 5 6; do
-    if find_xy "$needle" >/dev/null 2>&1; then
-      tap "$needle"
-      return $?
-    fi
-    adb shell input swipe 540 1500 540 900 250 >/dev/null || true
-    sleep 0.4
-  done
   return 1
 }
 
@@ -768,7 +761,7 @@ reach_discard() {
 
 shoot_form() {
   local suffix="$1"
-  shot_if "add-${suffix}" "添加作品" "作品名称" "给喜欢的故事，留一个位置。" || return 1
+  shot_if "add-${suffix}" "添加作品" "作品名称" "给喜欢的故事，留一个位置。" "创建作品" || return 1
   fill_title || return 1
   if ! wait_screen 8 "Frieren" "请选择类型"; then
     mark_fail "作品名没有写进输入框 ($suffix)"
@@ -896,7 +889,7 @@ pass_create() {
     capture "FAIL-create-${suffix}" || true
     return 1
   fi
-  reveal_and_tap "创建作品" || { mark_fail "点不了创建作品"; return 1; }
+  tap "创建作品" || { mark_fail "点不了创建作品"; capture "FAIL-create-${suffix}" || true; return 1; }
   shoot_detail "$suffix" || true
   shoot_rest "$suffix" || true
 }
@@ -957,7 +950,7 @@ shoot_font_pass() {
   fi
   shot_if "home-light-${tag}" "我的作品" "Frieren" "!给喜欢的故事，留一个位置。" || mark_fail "${tag} 首页不对"
   open_add "light-${tag}" || return 1
-  shot_if "add-light-${tag}" "添加作品" "作品名称" || mark_fail "${tag} 添加页不对"
+  shot_if "add-light-${tag}" "添加作品" "作品名称" "创建作品" || mark_fail "${tag} 添加页不对"
   if open_type_menu; then
     shot_if "add-light-${tag}-dropdown" "漫画" "电影" "剧集" || mark_fail "${tag} 下拉不对"
   else
