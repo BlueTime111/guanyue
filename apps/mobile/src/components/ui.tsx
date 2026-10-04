@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
 import { isDuplicateErrorToast } from '@/ui/reentry';
 import { useSerif } from '@/theme/font';
-import { usePx, useType } from '@/theme/scale';
+import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import type { Palette } from '@/theme/palette';
 
@@ -457,8 +457,9 @@ export function AnchoredMenu({
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const type = useType(15, 20);
-  const line = type.lineHeight ?? 20;
-  // 1× 行高 20，内容区 24，顶对齐会偏上 2。多出来的高度分到文字和第一行图标上。
+  const fontScale = useFontScale();
+  // 传给 Text 的 lineHeight 保持 20，系统会再乘。偏移按实际画出来的行高算：1× 为 3，2× 为 11。
+  const line = 20 * fontScale;
   const lineShift = Math.max(0, (48 - 12 * 2 - line) / 2);
   const iconOffset = lineShift + Math.max(0, (line - 18) / 2);
   const [contentHeight, setContentHeight] = useState(0);

@@ -34,12 +34,13 @@ export function useStructuralScale(): number {
 }
 
 /** 网页不会自动放大 Text，字号和行高都乘系统倍数。
- *  原生的 fontSize 走 sp，系统会乘，这里不再乘。显式 lineHeight 是 dp，系统不乘，所以这里乘。 */
+ *  原生 Android / iOS 会按系统字号放大 fontSize 和 lineHeight，这里不再乘，避免 2× 变成 4×。 */
 export function useType(size: number, lineHeight?: number): { fontSize: number; lineHeight?: number } {
   const scale = useFontScale();
-  const scaledLine = lineHeight == null ? undefined : lineHeight * scale;
-  if (Platform.OS !== 'web') return { fontSize: size, lineHeight: scaledLine };
-  return { fontSize: size * scale, lineHeight: scaledLine };
+  if (Platform.OS === 'web') {
+    return { fontSize: size * scale, lineHeight: lineHeight == null ? undefined : lineHeight * scale };
+  }
+  return { fontSize: size, lineHeight };
 }
 
 /** 没有走 useType 的字号。网页按系统倍数放大，原生保持 1× 值交给系统。 */

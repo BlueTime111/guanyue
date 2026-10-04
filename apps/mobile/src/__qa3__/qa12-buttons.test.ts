@@ -246,10 +246,22 @@ describe('qa12 按钮规格', () => {
     })));
     const menuIcon = menu.root.findAll((n: any) => n.type === 'Icon' && n.props.size === 18)[0];
     const menuLabel = texts(menu.root).find((node: any) => textOf(node) === '数据与备份');
-    // useType(15, 20) 在 2× 的行高是 40，高于内容区，不再下移；图标 (40-18)/2。
+    // 传给 Text 的 lineHeight 仍是 20。实际行高按 20×2 算，图标偏移 (40-18)/2 = 11。
     expect(flat(menuIcon.props.style).marginTop).toBe(11);
     expect(menuLabel.props.style.fontSize).toBe(15);
-    expect(menuLabel.props.style.lineHeight).toBe(40);
+    expect(menuLabel.props.style.lineHeight).toBe(20);
     expect(menuLabel.props.style.marginTop).toBe(0);
+  });
+
+  it('原生文字不叠乘', () => {
+    const { FontScaleProvider, useType } = require('@/theme/scale');
+    function Probe() {
+      const type = useType(16, 26);
+      return createElement('Text', { style: { fontSize: type.fontSize, lineHeight: type.lineHeight } }, 'probe');
+    }
+    const tree = render(createElement(FontScaleProvider, { forced: 2 }, createElement(Probe)));
+    const probe = tree.root.findAll((node: any) => node.type === 'Text' && textOf(node) === 'probe')[0];
+    expect(probe.props.style.fontSize).toBe(16);
+    expect(probe.props.style.lineHeight).toBe(26);
   });
 });

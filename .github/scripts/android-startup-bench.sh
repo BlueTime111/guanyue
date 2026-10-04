@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# 同一台模拟器上，开机完成并空闲之后，fix 和 vc4 交替各冷启动 5 次。
-# 中位数写进 meta：进程启动到 Running "main"，以及到 Displayed。安装时间不算进去。
+# 同一台模拟器上，开机完成并空闲之后，fix 和 vc4 交替各测 5 次。
+# 两个包名都是 com.leonxgp.guanyue，安装会互相覆盖并共用数据库。
+# 每轮安装后先 pm clear，预热启动一次，force-stop，再量第二次冷启动。
+# 中位数写进 meta：进程启动到 Running "main"，以及到 Displayed。安装和预热不算进去。
+# 预热和计时这两次启动里的迁移或降级报错也写进 meta。
 set -u
 
 OUT="${OUT:-${GITHUB_WORKSPACE:-$PWD}/emu-out}"
@@ -110,6 +113,59 @@ print(f"{label} {round_s} running={delta(proc, running) or 'na'} displayed={delt
 PY
 }
 
+# 迁移失败文案、以及 SQLite 降级/迁移异常。没有命中也记一行，避免把「没看」写成「没有」。
+record_startup_errors() {
+  local path="$1" label="$2" round="$3" phase="$4"
+  python3 - "$path" "$label" "$round" "$phase" "$OUT/bench-errors.txt" <<'PY'
+import sys
+from pathlib import Path
+path, label, round_s, phase, out = sys.argv[1:]
+needles = ("数据升级失败", "downgrade", "Downgrade", "SQLiteException", "MigrationException", "cannot downgrade")
+text = Path(path).read_text(encoding="utf-8", errors="replace") if Path(path).is_file() else ""
+seen = []
+for line in text.splitlines():
+    if any(needle in line for needle in needles):
+        clipped = " ".join(line.split())[:300]
+        if clipped not in seen:
+            seen.append(clipped)
+with Path(out).open("a", encoding="utf-8") as handle:
+    if not seen:
+        handle.write(f"{label} {round_s} {phase}: 无\n")
+    else:
+        for item in seen[:12]:
+            handle.write(f"{label} {round_s} {phase}: {item}\n")
+PY
+}
+
+# 清掉上一轮另一个包留下的数据库，预热一次让迁移发生在计时之外，再停掉进程。
+warm_once() {
+  local label="$1" round="$2" pid deadline
+  adb shell am force-stop "$PKG" || true
+  sleep 0.4
+  if ! adb shell pm clear "$PKG" >>"$OUT/bench.log" 2>&1; then
+    log "pm clear 失败 $label $round"
+  fi
+  adb logcat -c || true
+  : >"$OUT/bench-warm.log"
+  adb logcat -v threadtime >>"$OUT/bench-warm.log" &
+  pid=$!
+  adb shell log -t GuanyueBench "WARM $label $round" || true
+  adb shell am start -n "$ACT" >/dev/null 2>&1 || true
+  deadline=$(( $(date +%s) + 90 ))
+  while [[ "$(date +%s)" -lt "$deadline" ]]; do
+    if grep -q "Displayed $ACT" "$OUT/bench-warm.log" 2>/dev/null; then
+      break
+    fi
+    sleep 1
+  done
+  sleep 2
+  kill "$pid" >/dev/null 2>&1 || true
+  wait "$pid" 2>/dev/null || true
+  record_startup_errors "$OUT/bench-warm.log" "$label" "$round" warm
+  adb shell am force-stop "$PKG" || true
+  sleep 0.4
+}
+
 if ! wait_boot_idle; then
   write_meta <<EOF
 startup_bench: 未测（开机没有完成）
@@ -119,6 +175,7 @@ fi
 
 results="$OUT/bench-results.txt"
 : >"$results"
+: >"$OUT/bench-errors.txt"
 for round in 1 2 3 4 5; do
   for label in fix vc4; do
     apk="$FIX_APK"
@@ -129,15 +186,19 @@ for round in 1 2 3 4 5; do
     if ! adb install -r -d "$apk" >>"$OUT/bench.log" 2>&1; then
       log "安装失败 $label $round"
       printf '%s %s running=na displayed=na\n' "$label" "$round" >>"$results"
+      printf '%s %s install: 安装失败，未清数据也未启动\n' "$label" "$round" >>"$OUT/bench-errors.txt"
       continue
     fi
     wait_dexopt
-    log "冷启动 $label 第 $round 次"
+    log "清数据并预热 $label 第 $round 次"
+    warm_once "$label" "$round"
+    log "第二次冷启动 $label 第 $round 次"
     measure_once "$label" "$round" | tee -a "$results"
+    record_startup_errors "$OUT/bench-round.log" "$label" "$round" cold
   done
 done
 
-python3 - "$results" "$OUT/meta.txt" <<'PY'
+python3 - "$results" "$OUT/meta.txt" "$OUT/bench-errors.txt" <<'PY'
 import statistics, sys
 from pathlib import Path
 rows = []
@@ -165,7 +226,7 @@ def median(label, key):
         return None, 0
     return statistics.median(nums), len(nums)
 
-lines = ["startup_bench: 同一台模拟器，开机完成并空闲后 fix / vc4 交替各 5 次"]
+lines = ["startup_bench: 同一台模拟器，每轮安装后 pm clear、预热一次、force-stop，再量第二次冷启动。fix / vc4 交替各 5 次"]
 notes = []
 for label in ("fix", "vc4"):
     run_m, run_n = median(label, "running")
@@ -204,6 +265,18 @@ for lab, round_s, run, disp in rows:
     def fmt(v):
         return "na" if v is None else f"{v:.3f}s"
     lines.append(f"  {lab} {round_s} proc_to_running={fmt(run)} proc_to_displayed={fmt(disp)}")
+err_path = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+err_lines = err_path.read_text(encoding="utf-8").splitlines() if err_path and err_path.is_file() else []
+err_lines = [ln for ln in err_lines if ln.strip()]
+real = [ln for ln in err_lines if not ln.endswith(": 无")]
+lines.append("startup_bench_errors:")
+if not err_lines:
+    lines.append("  未记录")
+elif not real:
+    lines.append("  未发现迁移或降级报错")
+else:
+    for ln in real[:40]:
+        lines.append(f"  {ln}")
 Path(sys.argv[2]).write_text("\n".join(lines) + "\n", encoding="utf-8")
 print("\n".join(lines))
 PY

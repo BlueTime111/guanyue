@@ -10,7 +10,7 @@ import {
   type WorkType,
 } from '@guanyue/shared';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
@@ -24,6 +24,12 @@ import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useSerif } from '@/theme/font';
 import { useTheme } from '@/theme/Theme';
 import type { Palette } from '@/theme/palette';
+
+/** 原生 Text 会把样式里的行高再乘系统字号。点击区和名称占位要用画出来的高度。网页的 useType 已经乘过。 */
+function drawnTextLine(design: number | undefined, fallback: number, fontScale: number): number {
+  const base = design ?? fallback;
+  return Platform.OS === 'web' ? base : base * fontScale;
+}
 
 function typeColor(palette: Palette, type: WorkType): { fg: string; bg: string } {
   if (type === 'MOVIE') return { fg: palette.movie, bg: palette.movieBg };
@@ -150,6 +156,7 @@ export function FoldingNote({
   const serif = useSerif();
   const type = useType(16, 26);
   const foldType = useType(13, 20);
+  const fontScale = useFontScale();
   const [width, setWidth] = useState(0);
   const [lines, setLines] = useState(0);
   const [measured, setMeasured] = useState({ text, display: text });
@@ -164,7 +171,7 @@ export function FoldingNote({
     includeFontPadding: false as const,
   };
   const narrow = Math.max(1, width - avoidRight);
-  const foldBox = foldToggleBox(foldType.lineHeight ?? 20);
+  const foldBox = foldToggleBox(drawnTextLine(foldType.lineHeight, 20, fontScale));
   useEffect(() => {
     if (!overflow) onFoldFrame?.(null);
   }, [onFoldFrame, overflow]);
@@ -387,7 +394,8 @@ export function TimelineTicket({
   const px = usePx();
   const timeType = useType(15, 20);
   const nameType = useType(14, 20);
-  const nameLine = nameType.lineHeight ?? 20;
+  const fontScale = useFontScale();
+  const nameLine = drawnTextLine(nameType.lineHeight, 20, fontScale);
   const [nameText, setNameText] = useState({ y: 0, height: nameLine });
   const [noteOffset, setNoteOffset] = useState(0);
   const [foldInNote, setFoldInNote] = useState<{ y: number; height: number } | null>(null);
