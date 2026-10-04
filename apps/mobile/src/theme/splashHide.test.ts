@@ -46,4 +46,40 @@ describe('启动图只收起一次', () => {
     gate.onError();
     expect(hideAsync).toHaveBeenCalledTimes(1);
   });
+
+  it('主界面挂载立刻 hide，和 onLoad、超时叠加仍只一次', () => {
+    const hideAsync = jest.fn();
+    const gate = createSplashHideController(hideAsync);
+    gate.armTimeout();
+    gate.onContent();
+    expect(hideAsync).toHaveBeenCalledTimes(1);
+    gate.onLoad();
+    jest.advanceTimersByTime(SPLASH_HIDE_TIMEOUT_MS);
+    gate.onContent();
+    expect(hideAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('出错页挂载立刻 hide，和 onLoad、超时叠加仍只一次', () => {
+    const hideAsync = jest.fn();
+    const gate = createSplashHideController(hideAsync);
+    gate.armTimeout();
+    gate.onFailure();
+    expect(hideAsync).toHaveBeenCalledTimes(1);
+    gate.onLoad();
+    jest.advanceTimersByTime(SPLASH_HIDE_TIMEOUT_MS);
+    gate.onFailure();
+    expect(hideAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('清理只取消计时器，再次挂上后仍会 hide', () => {
+    const hideAsync = jest.fn();
+    const gate = createSplashHideController(hideAsync);
+    gate.armTimeout();
+    gate.disarm();
+    jest.advanceTimersByTime(SPLASH_HIDE_TIMEOUT_MS);
+    expect(hideAsync).not.toHaveBeenCalled();
+    gate.armTimeout();
+    jest.advanceTimersByTime(SPLASH_HIDE_TIMEOUT_MS);
+    expect(hideAsync).toHaveBeenCalledTimes(1);
+  });
 });

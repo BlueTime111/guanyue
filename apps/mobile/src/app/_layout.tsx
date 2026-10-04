@@ -68,7 +68,11 @@ export default function RootLayout() {
   ).current;
 
   useEffect(() => {
-    if (ready) hideSplash.armTimeout();
+    if (!ready) return;
+    hideSplash.armTimeout();
+    // 卸载或严格模式重跑时只清计时器，不在这里 hide。
+    // 这里 hide 会在主界面出现前就把启动图关掉。清掉之后 effect 会再 arm，所以不会永远不关。
+    return () => hideSplash.disarm();
   }, [ready, hideSplash]);
 
   if (!ready) return null;
@@ -79,14 +83,14 @@ export default function RootLayout() {
         <FontScaleProvider forced={boot.fontScale}>
           <ThemeProvider forced={boot.scheme}>
             <TimezoneProvider>
-              <DbErrorBoundary>
+              <DbErrorBoundary onFailure={hideSplash.onFailure}>
                 {boot.error ? <InjectedFault kind={boot.error} /> : null}
                 <Suspense fallback={<Boot label="正在打开…" onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError} />}>
                   <SQLiteProvider databaseName="guanyue.db" onInit={initDatabase} useSuspense>
                     <Ready>
                       <Seed enabled={boot.seed} onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError}>
                         <ToastProvider>
-                          <Chrome />
+                          <Chrome onContent={hideSplash.onContent} />
                         </ToastProvider>
                       </Seed>
                     </Ready>
@@ -101,8 +105,11 @@ export default function RootLayout() {
   );
 }
 
-function Chrome() {
+function Chrome({ onContent }: { onContent: () => void }) {
   const { scheme, palette } = useTheme();
+  useEffect(() => {
+    onContent();
+  }, [onContent]);
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(palette.bg);
   }, [palette.bg]);
@@ -190,9 +197,12 @@ function InjectedFault({ kind }: { kind: 'migration' | 'open' }): never {
   throw new Error(kind === 'migration' ? '数据升级失败' : '本地数据库打不开');
 }
 
-function DbErrorScreen({ message }: { message: string }) {
+function DbErrorScreen({ message, onFailure }: { message: string; onFailure: () => void }) {
   // 数据库或设置读失败时 ThemeProvider 可能不在，useTheme 会退回系统深浅色。
   const { palette } = useTheme();
+  useEffect(() => {
+    onFailure();
+  }, [onFailure]);
   const migration = message.includes('数据升级失败');
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.bg, paddingHorizontal: 24 }}>
@@ -206,7 +216,7 @@ function DbErrorScreen({ message }: { message: string }) {
   );
 }
 
-class DbErrorBoundary extends Component<{ children: ReactNode }, { message: string | null }> {
+class DbErrorBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { message: string | null }> {
   state = { message: null as string | null };
 
   static getDerivedStateFromError(error: Error) {
@@ -214,7 +224,7 @@ class DbErrorBoundary extends Component<{ children: ReactNode }, { message: stri
   }
 
   render() {
-    if (this.state.message) return <DbErrorScreen message={this.state.message} />;
+    if (this.state.message) return <DbErrorScreen message={this.state.message} onFailure={this.props.onFailure} />;
     return this.props.children;
   }
 }

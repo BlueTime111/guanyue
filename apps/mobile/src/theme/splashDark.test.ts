@@ -165,8 +165,15 @@ describe('深色冷启动不闪白（P5-8）', () => {
     expect(layout).toContain('正在打开…');
     expect(layout).not.toContain('正在打开观阅');
     expect(layout).toContain('hideSplash.armTimeout()');
+    expect(layout).toContain('return () => hideSplash.disarm()');
     expect(layout).toContain('onImageLoad={hideSplash.onLoad}');
     expect(layout).toContain('onImageError={hideSplash.onError}');
+    expect(layout).toContain('onContent={hideSplash.onContent}');
+    expect(layout).toContain('onFailure={hideSplash.onFailure}');
+    const chrome = layout.slice(layout.indexOf('function Chrome'), layout.indexOf('function Seed'));
+    expect(chrome).toContain('onContent()');
+    const errorScreen = layout.slice(layout.indexOf('function DbErrorScreen'), layout.indexOf('class DbErrorBoundary'));
+    expect(errorScreen).toContain('onFailure()');
     expect(layout).not.toContain('if (ready) void SplashScreen.hideAsync()');
     const lightPng = pngSize(readFileSync(join(ROOT, 'assets/images/splash-icon.png')));
     const darkPng = pngSize(readFileSync(join(ROOT, 'assets/images/splash-icon-dark.png')));
