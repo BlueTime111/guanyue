@@ -130,9 +130,10 @@ function Ready({ children }: { children: ReactNode }) {
 }
 
 function Boot({ label }: { label: string }) {
+  const { palette } = useTheme();
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6F4EE', paddingHorizontal: 24 }}>
-      <Text style={{ fontSize: 14, color: '#5E5A50' }}>{label}</Text>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.bg, paddingHorizontal: 24 }}>
+      <Text style={{ fontSize: 14, color: palette.accent }}>{label}</Text>
     </View>
   );
 }
