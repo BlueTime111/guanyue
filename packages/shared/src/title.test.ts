@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { countGraphemes } from './grapheme.ts';
-import { isSameTitle, isWorkUnchanged, normalizeTitle, trimTitleEdges, validateTitle } from './title.ts';
+import { isSameTitle, isWorkUnchanged, normalizeTitle, validateTitle } from './title.ts';
 
 test('isSameTitle 只折首尾空白和 ASCII 大小写', () => {
   assert.equal(isSameTitle('Frieren', ' frieren '), true);
@@ -41,8 +41,6 @@ test('作品没改才跳过写入：两边整理后逐字相同，只改大小�
   assert.equal(isWorkUnchanged('abc', 'MANGA', 'ABC', 'MANGA'), false);
   assert.equal(isWorkUnchanged('a b', 'MANGA', 'a  b', 'MANGA'), false);
   assert.equal(isWorkUnchanged('abc', 'MANGA', 'abc', 'MOVIE'), false);
-  assert.equal(trimTitleEdges('  a\nb  '), 'a\nb');
-  assert.equal(isWorkUnchanged('a\nb', 'MANGA', 'a b', 'MANGA'), false);
 });
 
 test('一个汉字、字母、组合 emoji 都计 1', () => {

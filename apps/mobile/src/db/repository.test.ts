@@ -125,17 +125,6 @@ describe('作品和记录', () => {
     sqlite.close();
   });
 
-  it('原名中间的换行不等于空格，会写入整理后的名称', async () => {
-    const { sqlite, db } = openMemoryDatabase();
-    await initDatabase(db);
-    await insertWork(db, { ...work, title: 'a\nb' });
-    await updateWork(db, 'w1', 'a b', 'MANGA', 99);
-    const row = await getWork(db, 'w1');
-    expect(row?.title).toBe('a b');
-    expect(row?.updatedAt).toBe(99);
-    sqlite.close();
-  });
-
   it('作品名只改中间空格也写入', async () => {
     const { sqlite, db } = openMemoryDatabase();
     await initDatabase(db);

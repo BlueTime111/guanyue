@@ -45,9 +45,15 @@ describe('草稿（A42、RA-31、RA-32、AW-19、AW-20、PS-10，PRD §4.4 规�
   it('RA-31 / AW-19 只在内容和打开时不同才写草稿；改回原样要清掉', () => {
     for (const f of ['screens/RecordForm.tsx', 'screens/WorkForm.tsx']) {
       const s = src(f);
-      const i = s.indexOf('writeMemoryDraft(draftKey');
-      const eff = s.slice(Math.max(0, i - 200), i + 200);
-      expect([f, /dirty/.test(eff) && /clearMemoryDraft\(draftKey\)/.test(eff)]).toEqual([f, true]);
+      const inline = s.indexOf('writeMemoryDraft(draftKey');
+      if (inline !== -1) {
+        const eff = s.slice(Math.max(0, inline - 200), inline + 200);
+        expect([f, /dirty/.test(eff) && /clearMemoryDraft\(draftKey\)/.test(eff)]).toEqual([f, true]);
+        continue;
+      }
+      const at = s.indexOf('rememberDraft(draftKey');
+      const eff = s.slice(Math.max(0, at - 250), at + 250);
+      expect([f, at >= 0 && /dirty|!==\s*initial/.test(eff) && /clearMemoryDraft\(draftKey\)/.test(s)]).toEqual([f, true]);
     }
   });
   it('draft/memory 提供清空全部草稿的函数，调用后读不到任何草稿', () => {

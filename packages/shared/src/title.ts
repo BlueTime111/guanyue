@@ -20,15 +20,10 @@ function foldTitle(value: string): string {
   return folded;
 }
 
-/** 只去掉首尾空白（含 U+3000），不动中间的换行和空格。 */
-export function trimTitleEdges(value: string): string {
-  return value.replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
-}
-
 /** 粘贴进来的换行先换成一个空格，再去掉首尾空白。 */
 export function normalizeTitle(input: string): string {
   const singleLine = input.replace(/\r\n|\n|\r/g, ' ');
-  return trimTitleEdges(singleLine);
+  return singleLine.replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
 }
 
 export function titleGraphemeCount(input: string): number {
@@ -36,11 +31,11 @@ export function titleGraphemeCount(input: string): number {
 }
 
 /**
- * 编辑保存：原名只去首尾空白，输入再按保存规则把换行转成空格，然后逐字比较，且类型未变。
+ * 编辑保存：原名和输入两边都按保存规则整理后再逐字比较，且类型未变。
  * 只改大小写或中间空白算改了。首尾空白相同则不写，库里的原名保持原样。
  */
 export function isWorkUnchanged(originalTitle: string, originalType: WorkType, nextTitle: string, nextType: WorkType): boolean {
-  return normalizeTitle(nextTitle) === trimTitleEdges(originalTitle) && nextType === originalType;
+  return normalizeTitle(nextTitle) === normalizeTitle(originalTitle) && nextType === originalType;
 }
 
 /** 保存前的名称校验。通过时返回整理后的名称。 */

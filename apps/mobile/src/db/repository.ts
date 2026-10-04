@@ -1,4 +1,4 @@
-import { normalizeNote, normalizeTitle, trimTitleEdges, type Entry, type Work, type WorkType } from '@guanyue/shared';
+import { normalizeNote, normalizeTitle, type Entry, type Work, type WorkType } from '@guanyue/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { notifyChanged } from '@/db/signal';
@@ -146,8 +146,8 @@ export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummary
 
 export async function updateWork(db: SQLiteDatabase, id: string, title: string, type: WorkType, updatedAt: number): Promise<void> {
   const current = await getWork(db, id);
-  // 原名只去首尾空白，传入的名称再把换行转成空格。中间换行或空格不同就要写入。
-  if (current && normalizeTitle(title) === trimTitleEdges(current.title) && current.type === type) return;
+  // 两边去掉首尾空白后逐字比较。abc 和 ABC、中间空格不同，都是两次保存。首尾空白相同则不改写原名。
+  if (current && normalizeTitle(current.title) === normalizeTitle(title) && current.type === type) return;
   await db.runAsync('UPDATE works SET title = ?, type = ?, updated_at = ? WHERE id = ?', [title, type, updatedAt, id]);
   notifyChanged();
 }
