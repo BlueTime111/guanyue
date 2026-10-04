@@ -5,10 +5,10 @@ import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { readBootQuery } from '@/app/bootQuery';
+import { readBootQuery } from '@/lib/bootQuery';
 import { BottomNav } from '@/components/BottomNav';
 import { ToastProvider } from '@/components/ui';
 import { initDatabase } from '@/db/migrate';
@@ -23,16 +23,35 @@ import { TimezoneProvider } from '@/time/Timezone';
 
 void SplashScreen.preventAutoHideAsync();
 
-export function ErrorBoundary({ error }: ErrorBoundaryProps) {
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const { palette } = useTheme();
   useEffect(() => {
     void SplashScreen.hideAsync();
   }, []);
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.bg, paddingHorizontal: 24 }}>
-      <Text style={{ fontSize: 16, fontWeight: '700', color: palette.text }}>应用打不开</Text>
-      <Text style={{ marginTop: 8, textAlign: 'center', fontSize: 14, lineHeight: 20, color: palette.text2 }}>
-        {error.message || '请重新打开'}
+    <View style={{ flex: 1, backgroundColor: palette.bg, paddingHorizontal: 24, paddingBottom: 24 }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ textAlign: 'center', fontSize: 16, fontWeight: '700', color: palette.text }}>观阅遇到问题，没能打开</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="重新打开"
+          onPress={() => {
+            void retry();
+          }}
+          style={{
+            marginTop: 20,
+            minHeight: 44,
+            paddingHorizontal: 20,
+            borderRadius: 14,
+            backgroundColor: palette.accent,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <Text style={{ color: palette.accentInk, fontSize: 16, fontWeight: '700' }}>重新打开</Text>
+        </Pressable>
+      </View>
+      <Text numberOfLines={3} style={{ textAlign: 'center', fontSize: 12, lineHeight: 16, color: palette.text2 }}>
+        {error.message}
       </Text>
     </View>
   );

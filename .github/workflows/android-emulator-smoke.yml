@@ -1,0 +1,162 @@
+name: Android emulator smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 要构建并截图的 git ref。留空则用触发这次工作流的提交。
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout the requested ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
+          fetch-depth: 1
+
+      - name: Overlay smoke script and qa9 from this workflow commit
+        if: ${{ inputs.ref != '' }}
+        run: |
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout FETCH_HEAD -- \
+            .github/scripts/android-emulator-smoke.sh \
+            .github/scripts/ui_dump.py \
+            apps/mobile/src/__qa3__/qa9-colors.test.ts
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prebuild Android
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --non-interactive --no-install
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+
+      - name: Build x86_64 release with the debug keystore
+        working-directory: apps/mobile
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          gradle = pathlib.Path('android/app/build.gradle')
+          text = gradle.read_text()
+          if 'signingConfig signingConfigs.debug' not in text:
+              sys.exit('release build is not signed with the debug keystore')
+          match = re.search(r'release \{', text)
+          if not match:
+              sys.exit('release buildType not found')
+          start = match.end()
+          depth = 1
+          i = start
+          while i < len(text) and depth:
+              if text[i] == '{':
+                  depth += 1
+              elif text[i] == '}':
+                  depth -= 1
+              i += 1
+          body = text[start:i - 1]
+          if 'signingConfig signingConfigs.debug' not in body:
+              sys.exit('release buildType does not use the debug keystore')
+          if 'debuggable true' not in body:
+              body = body.replace(
+                  'signingConfig signingConfigs.debug',
+                  'signingConfig signingConfigs.debug\n            debuggable true',
+                  1,
+              )
+          gradle.write_text(text[:start] + body + text[i - 1:])
+          props = pathlib.Path('android/gradle.properties')
+          raw = props.read_text()
+          raw = re.sub(r'^reactNativeArchitectures=.*$', 'reactNativeArchitectures=x86_64', raw, flags=re.M)
+          if 'reactNativeArchitectures=' not in raw:
+              raw += '\nreactNativeArchitectures=x86_64\n'
+          props.write_text(raw)
+          PY
+          cd android
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+
+      - name: Write meta.txt
+        run: |
+          set -euo pipefail
+          apk=$(find apps/mobile/android/app/build/outputs/apk -type f -name '*.apk' ! -name '*unaligned*' | head -1)
+          test -n "$apk"
+          mkdir -p emu-out
+          sha=$(sha256sum "$apk" | awk '{print $1}')
+          code=$(python3 -c 'import json; print(json.load(open("apps/mobile/app.json"))["expo"]["android"]["versionCode"])')
+          {
+            echo "commit: $(git rev-parse HEAD)"
+            echo "versionCode: $code"
+            echo "sha256: $sha"
+          } > emu-out/meta.txt
+          cat emu-out/meta.txt
+
+      - name: Install ImageMagick
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+
+      - name: Cold start and screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/android-emulator-smoke.sh
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emu-smoke
+          path: |
+            emu-out/*.png
+            emu-out/meta.txt
+            emu-out/logcat.txt
+            emu-out/steps.log
+          if-no-files-found: warn
+
+      - name: qa9 with QA_APK
+        if: always()
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          apk=$(find android/app/build/outputs/apk -type f -name '*.apk' ! -name '*unaligned*' | head -1)
+          test -n "$apk"
+          if ! node -e "require.resolve('react-test-renderer')" >/dev/null 2>&1; then
+            npm install -D react-test-renderer@19.2.3 --no-save --ignore-scripts
+          fi
+          aapt2=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name aapt2 | sort | tail -1)
+          test -n "$aapt2"
+          QA_APK="$PWD/$apk" AAPT2="$aapt2" npx jest --watchman=false --forceExit src/__qa3__/qa9-colors.test.ts
