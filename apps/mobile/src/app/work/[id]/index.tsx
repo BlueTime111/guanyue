@@ -212,7 +212,7 @@ export default function WorkDetailScreen() {
             <Text style={{ textAlign: 'center', color: palette.text, fontSize: px(12), lineHeight: px(16), fontWeight: '600' }}>
               {formatDate(confirmEntry.recordedAt, now, timeZone)} {formatClock(confirmEntry.recordedAt, timeZone)}
             </Text>
-            <Text style={{ marginTop: 4, textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(18) }}>{entryDeletePreview(confirmEntry.note)}</Text>
+            <Text numberOfLines={2} style={{ marginTop: 4, textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(18) }}>{entryDeletePreview(confirmEntry.note)}</Text>
           </View>
         ) : null}
       </Dialog>
