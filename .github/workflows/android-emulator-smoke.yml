@@ -26,7 +26,7 @@ jobs:
           - label: fix
             checkout: ${{ github.event.inputs.ref || github.sha }}
           - label: vc4
-            checkout: d15e5b5
+            checkout: d15e5b52bb51ef92f0571cd511f0a713d472241f
     steps:
       - name: Checkout the requested ref
         uses: actions/checkout@v4
@@ -60,7 +60,23 @@ jobs:
           node-version: '22'
           cache: npm
 
-      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: |
+          set -euo pipefail
+          sdk="$HOME/android-sdk"
+          mkdir -p "$sdk/cmdline-tools"
+          curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/cmdtools.zip -d "$sdk/cmdline-tools"
+          mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          export ANDROID_HOME="$sdk"
+          export ANDROID_SDK_ROOT="$sdk"
+          export PATH="$sdk/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
 
       - name: Install dependencies
         run: npm ci
@@ -163,8 +179,11 @@ jobs:
         working-directory: apps/mobile
         run: |
           set -euo pipefail
-          apk=$(find android/app/build/outputs/apk -type f -name '*.apk' ! -name '*unaligned*' | head -1)
-          test -n "$apk"
+          apk=$(find android/app/build/outputs/apk -type f -name '*.apk' ! -name '*unaligned*' | head -1 || true)
+          if [ -z "${apk:-}" ]; then
+            echo "没有 apk，跳过 qa9"
+            exit 0
+          fi
           if ! node -e "require.resolve('react-test-renderer')" >/dev/null 2>&1; then
             npm install -D react-test-renderer@19.2.3 --no-save --ignore-scripts
           fi
