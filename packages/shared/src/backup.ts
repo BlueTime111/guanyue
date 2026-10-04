@@ -1,0 +1,221 @@
+import { countGraphemes } from './grapheme.ts';
+import { isWorkType, type Entry, type Work, type WorkType } from './types.ts';
+
+export const BACKUP_SCHEMA_VERSION = 1;
+export const AUTO_BACKUP_KEEP = 3;
+
+export interface BackupFile {
+  app: 'guanyue';
+  schemaVersion: number;
+  exportedAt: number;
+  works: Work[];
+  entries: Entry[];
+}
+
+export type BackupErrorCode =
+  | 'unreadable'
+  | 'watchlog'
+  | 'not-guanyue'
+  | 'newer-schema'
+  | 'bad-schema'
+  | 'incomplete'
+  | 'bad-type'
+  | 'too-long'
+  | 'bad-title'
+  | 'duplicate'
+  | 'bad-time'
+  | 'orphan';
+
+export const BACKUP_ERROR_TEXT: Record<BackupErrorCode, string> = {
+  unreadable: '这个文件无法读取，不是观阅的备份',
+  watchlog: '这是 WatchLog 的备份，观阅不能导入',
+  'not-guanyue': '这不是观阅的备份文件',
+  'newer-schema': '这份备份来自更新版本的观阅，请先升级 App',
+  'bad-schema': '备份格式不正确',
+  incomplete: '备份内容不完整',
+  'bad-type': '备份里有无法识别的作品类型',
+  'too-long': '备份里有超出长度限制的内容',
+  'bad-title': '备份里有格式不正确的作品名称',
+  duplicate: '备份里有重复的数据',
+  'bad-time': '备份里有无效的时间',
+  orphan: '备份里有找不到所属作品的记录',
+};
+
+export type BackupFailure = { ok: false; code: BackupErrorCode; message: string };
+
+export type BackupResult = { ok: true; backup: BackupFile } | BackupFailure;
+
+function fail(code: BackupErrorCode): BackupFailure {
+  return { ok: false, code, message: BACKUP_ERROR_TEXT[code] };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function trimEnds(value: string): string {
+  return value.replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
+}
+
+function checkWork(item: unknown, seen: ReadonlySet<string>): { ok: true; work: Work } | BackupFailure {
+  if (!isObject(item)) return fail('incomplete');
+  const { id, title, type, createdAt, updatedAt } = item;
+  if (typeof id !== 'string' || id.length === 0 || typeof title !== 'string' || !('type' in item) || !('createdAt' in item) || !('updatedAt' in item)) {
+    return fail('incomplete');
+  }
+  if (!isWorkType(type)) return fail('bad-type');
+  const trimmed = trimEnds(title);
+  if (trimmed.length === 0 || countGraphemes(trimmed) > 100) return fail('too-long');
+  if (/[\r\n]/.test(title)) return fail('bad-title');
+  if (seen.has(id)) return fail('duplicate');
+  if (!isNonNegativeInt(createdAt) || !isNonNegativeInt(updatedAt)) return fail('bad-time');
+  return { ok: true, work: { id, title, type, createdAt, updatedAt } };
+}
+
+function checkEntry(
+  item: unknown,
+  seen: ReadonlySet<string>,
+  workIds: ReadonlySet<string>,
+): { ok: true; entry: Entry } | BackupFailure {
+  if (!isObject(item)) return fail('incomplete');
+  const { id, workId, note, recordedAt, updatedAt } = item;
+  if (
+    typeof id !== 'string' ||
+    id.length === 0 ||
+    typeof workId !== 'string' ||
+    workId.length === 0 ||
+    typeof note !== 'string' ||
+    !('recordedAt' in item) ||
+    !('updatedAt' in item)
+  ) {
+    return fail('incomplete');
+  }
+  if (countGraphemes(note) > 1000) return fail('too-long');
+  if (seen.has(id)) return fail('duplicate');
+  if (!isNonNegativeInt(recordedAt) || !isNonNegativeInt(updatedAt)) return fail('bad-time');
+  if (!workIds.has(workId)) return fail('orphan');
+  return { ok: true, entry: { id, workId, note, recordedAt, updatedAt } };
+}
+
+/** 校验备份。`app` 为 watchlog 时单独拒绝，不改当前数据。 */
+export function parseBackup(raw: string): BackupResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return fail('unreadable');
+  }
+  if (isObject(parsed) && parsed.app === 'watchlog') return fail('watchlog');
+  if (!isObject(parsed) || parsed.app !== 'guanyue') return fail('not-guanyue');
+
+  const schema = parsed.schemaVersion;
+  if (typeof schema === 'number' && Number.isSafeInteger(schema) && schema > BACKUP_SCHEMA_VERSION) {
+    return fail('newer-schema');
+  }
+  if (schema !== BACKUP_SCHEMA_VERSION) return fail('bad-schema');
+
+  if (!Array.isArray(parsed.works) || !Array.isArray(parsed.entries) || !isNonNegativeInt(parsed.exportedAt)) {
+    return fail('incomplete');
+  }
+
+  const works: Work[] = [];
+  const workIds = new Set<string>();
+  for (const item of parsed.works) {
+    const checked = checkWork(item, workIds);
+    if (!checked.ok) return checked;
+    workIds.add(checked.work.id);
+    works.push(checked.work);
+  }
+
+  const entries: Entry[] = [];
+  const entryIds = new Set<string>();
+  for (const item of parsed.entries) {
+    const checked = checkEntry(item, entryIds, workIds);
+    if (!checked.ok) return checked;
+    entryIds.add(checked.entry.id);
+    entries.push(checked.entry);
+  }
+
+  return {
+    ok: true,
+    backup: { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: parsed.exportedAt, works, entries },
+  };
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+/** UTC 时间戳，文件名以 Z 结尾。 */
+export function autoBackupStamp(date: Date): string {
+  return `${date.getUTCFullYear()}${pad2(date.getUTCMonth() + 1)}${pad2(date.getUTCDate())}-${pad2(date.getUTCHours())}${pad2(date.getUTCMinutes())}${pad2(date.getUTCSeconds())}Z`;
+}
+
+export interface ParsedAutoBackupName {
+  stamp: string;
+  seq: number;
+}
+
+const AUTO_BACKUP_NAME = /^guanyue-(\d{8}-\d{6}Z)(?:-(\d+))?\.json$/;
+
+export function parseAutoBackupName(name: string): ParsedAutoBackupName | null {
+  const match = AUTO_BACKUP_NAME.exec(name);
+  if (!match || !match[1]) return null;
+  const seq = match[2] ? Number(match[2]) : 1;
+  if (!Number.isSafeInteger(seq) || seq < 1) return null;
+  return { stamp: match[1], seq };
+}
+
+/** 先比文件名里的 UTC 时间，再比序号。无后缀视为 1，`-10` 在 `-9` 之后。 */
+export function compareAutoBackupNames(a: string, b: string): number {
+  const left = parseAutoBackupName(a);
+  const right = parseAutoBackupName(b);
+  if (!left && !right) return a < b ? -1 : a > b ? 1 : 0;
+  if (!left) return -1;
+  if (!right) return 1;
+  if (left.stamp !== right.stamp) return left.stamp < right.stamp ? -1 : 1;
+  return left.seq - right.seq;
+}
+
+/** 同一秒已有文件时用 `-2`、`-3`，不覆盖。 */
+export function allocateAutoBackupFileName(date: Date, existing: readonly string[]): string {
+  const stamp = autoBackupStamp(date);
+  const base = `guanyue-${stamp}.json`;
+  if (!existing.includes(base)) return base;
+  let seq = 2;
+  while (existing.includes(`guanyue-${stamp}-${seq}.json`)) seq += 1;
+  return `guanyue-${stamp}-${seq}.json`;
+}
+
+/**
+ * 按文件名只留最新 3 份。
+ * 刚写入的那份即使按名字不在最新 3 份里，也不删除。
+ */
+export function planAutoBackupRetention(
+  names: readonly string[],
+  justWritten: string,
+  keep = AUTO_BACKUP_KEEP,
+): { keep: string[]; remove: string[] } {
+  const unique = [...new Set(names)];
+  if (!unique.includes(justWritten)) unique.push(justWritten);
+  const sorted = unique.sort(compareAutoBackupNames);
+  const newest = new Set(sorted.slice(Math.max(0, sorted.length - keep)));
+  newest.add(justWritten);
+  return {
+    keep: sorted.filter((name) => newest.has(name)),
+    remove: sorted.filter((name) => !newest.has(name)),
+  };
+}
+
+/** 从文件名读出 UTC 时间，不读文件内容。 */
+export function autoBackupInstant(name: string): number | null {
+  const parsed = parseAutoBackupName(name);
+  if (!parsed) return null;
+  const match = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})Z$/.exec(parsed.stamp);
+  if (!match) return null;
+  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), Number(match[6]));
+}
