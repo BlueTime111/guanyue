@@ -174,4 +174,21 @@ describe('深色冷启动不闪白（P5-8）', () => {
     expect(bootCaptionMetrics(1.5)).toEqual({ fontSize: 13 * 1.3, gap: 16 * 1.3 });
     expect(bootCaptionMetrics(0.8)).toEqual({ fontSize: 13, gap: 16 });
   });
+
+  it('数据库出错页用 palette 的 bg / text / text-2，不写死浅色', () => {
+    const layout = readFileSync(join(ROOT, 'src/app/_layout.tsx'), 'utf8');
+    const theme = readFileSync(join(ROOT, 'src/theme/Theme.tsx'), 'utf8');
+    const screen = layout.slice(layout.indexOf('function DbErrorScreen'), layout.indexOf('class DbErrorBoundary'));
+    expect(screen).toContain('useTheme()');
+    expect(screen).toContain('backgroundColor: palette.bg');
+    expect(screen).toContain('color: palette.text');
+    expect(screen).toContain('color: palette.text2');
+    expect(screen).toContain('数据升级失败');
+    expect(screen).toContain('本地数据库打不开');
+    expect(screen).not.toContain('#F6F4EE');
+    expect(screen).not.toContain('#232E28');
+    expect(screen).not.toContain('#5E5A50');
+    expect(theme).toContain('schemeOrSystem(null, system)');
+    expect(layout).not.toMatch(/#F6F4EE|#232E28|#5E5A50/);
+  });
 });

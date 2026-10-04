@@ -28,6 +28,7 @@ interface BootQuery {
   scheme?: ColorScheme;
   fontScale?: number;
   seed: boolean;
+  error?: 'migration' | 'open';
 }
 
 function readBootQuery(): BootQuery {
@@ -37,10 +38,13 @@ function readBootQuery(): BootQuery {
   const scheme = schemeParam === 'dark' || schemeParam === 'light' ? schemeParam : undefined;
   const rawScale = params.get('fontScale');
   const fontScale = rawScale ? Number(rawScale) : undefined;
+  const errorParam = params.get('error');
+  const error = errorParam === 'migration' || errorParam === 'open' ? errorParam : undefined;
   return {
     scheme,
     fontScale: fontScale != null && Number.isFinite(fontScale) ? fontScale : undefined,
     seed: params.get('seed') === '1',
+    error,
   };
 }
 
@@ -70,6 +74,7 @@ export default function RootLayout() {
           <ThemeProvider forced={boot.scheme}>
             <TimezoneProvider>
               <DbErrorBoundary>
+                {boot.error ? <InjectedFault kind={boot.error} /> : null}
                 <Suspense fallback={<Boot label="正在打开…" />}>
                   <SQLiteProvider databaseName="guanyue.db" onInit={initDatabase} useSuspense>
                     <Ready>
@@ -173,6 +178,26 @@ function Boot({ label }: { label: string }) {
   );
 }
 
+function InjectedFault({ kind }: { kind: 'migration' | 'open' }): never {
+  throw new Error(kind === 'migration' ? '数据升级失败' : '本地数据库打不开');
+}
+
+function DbErrorScreen({ message }: { message: string }) {
+  // 数据库或设置读失败时 ThemeProvider 可能不在，useTheme 会退回系统深浅色。
+  const { palette } = useTheme();
+  const migration = message.includes('数据升级失败');
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.bg, paddingHorizontal: 24 }}>
+      <Text style={{ fontSize: 16, fontWeight: '700', color: palette.text }}>
+        {migration ? '数据升级失败' : '本地数据库打不开'}
+      </Text>
+      <Text style={{ marginTop: 8, textAlign: 'center', fontSize: 14, lineHeight: 20, color: palette.text2 }}>
+        {migration ? '请勿卸载 App，并联系开发者' : message}
+      </Text>
+    </View>
+  );
+}
+
 class DbErrorBoundary extends Component<{ children: ReactNode }, { message: string | null }> {
   state = { message: null as string | null };
 
@@ -181,19 +206,7 @@ class DbErrorBoundary extends Component<{ children: ReactNode }, { message: stri
   }
 
   render() {
-    if (this.state.message) {
-      const migration = this.state.message.includes('数据升级失败');
-      return (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6F4EE', paddingHorizontal: 24 }}>
-          <Text style={{ fontSize: 16, fontWeight: '700', color: '#232E28' }}>
-            {migration ? '数据升级失败' : '本地数据库打不开'}
-          </Text>
-          <Text style={{ marginTop: 8, textAlign: 'center', fontSize: 14, lineHeight: 20, color: '#5E5A50' }}>
-            {migration ? '请勿卸载 App，并联系开发者' : this.state.message}
-          </Text>
-        </View>
-      );
-    }
+    if (this.state.message) return <DbErrorScreen message={this.state.message} />;
     return this.props.children;
   }
 }
