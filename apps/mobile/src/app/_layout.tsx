@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BottomNav } from '@/components/BottomNav';
 import { initDatabase } from '@/db/migrate';
+import { usePhoneTimeZone } from '@/hooks/usePhoneTimeZone';
 import { ThemeProvider, useTheme } from '@/theme/Theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -39,6 +40,7 @@ export default function RootLayout() {
 }
 
 function Chrome() {
+  usePhoneTimeZone();
   const { scheme, palette } = useTheme();
   return (
     <>

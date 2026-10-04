@@ -39,9 +39,11 @@ function Perforation({ height, inset, color }: { height: number; inset: number; 
     dots.push(<Circle key={y} cx={PERFORATION_DIAMETER / 2} cy={y} r={PERFORATION_DIAMETER / 2} fill={color} />);
   }
   return (
-    <Svg width={PERFORATION_DIAMETER} height={height} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {dots}
-    </Svg>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ pointerEvents: 'none' }}>
+      <Svg width={PERFORATION_DIAMETER} height={height}>
+        {dots}
+      </Svg>
+    </View>
   );
 }
 
@@ -50,8 +52,8 @@ function Notch({ radius, stub, edge, palette }: { radius: number; stub: number; 
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
       style={{
+        pointerEvents: 'none',
         position: 'absolute',
         width: radius * 2,
         height: radius * 2,
@@ -93,10 +95,7 @@ export function TicketCard({
         borderColor: palette.cardLine,
         overflow: 'hidden',
         minHeight,
-        shadowColor: '#000',
-        shadowOpacity: 0.08,
-        shadowRadius: 2,
-        shadowOffset: { width: 0, height: 1 },
+        boxShadow: '0 1px 2px rgba(60, 50, 30, 0.06)',
         elevation: 1,
       }}>
       <View style={{ flexDirection: 'row', minHeight }}>
@@ -105,7 +104,7 @@ export function TicketCard({
         </View>
         <View style={{ flex: 1, paddingTop: 10, paddingRight: 14, paddingBottom: 11, paddingLeft: 12 }}>{body}</View>
       </View>
-      <View pointerEvents="none" style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {height > 0 ? <Perforation height={height} inset={inset} color={palette.perf} /> : null}
       </View>
       <Notch radius={radius} stub={stubWidth} edge="top" palette={palette} />
@@ -130,7 +129,7 @@ export function Postmark({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={{ width: diameter, height: diameter, transform: [{ rotate: `${POSTMARK_ROTATION_DEG}deg` }], alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={diameter} height={diameter} style={{ position: 'absolute', left: 0, top: 0 }}>
+      <Svg width={diameter} height={diameter} style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}>
         <Circle cx={center} cy={center} r={center - 1} stroke={palette.stamp} strokeWidth={1.5} fill="none" />
         <Circle cx={center} cy={center} r={center - 4} stroke={palette.stamp} strokeWidth={1} strokeOpacity={0.75} fill="none" />
       </Svg>
@@ -162,10 +161,12 @@ export function WaveRule({ palette, width }: { palette: Palette; width: number }
     return path;
   };
   return (
-    <Svg width={width} height={18} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ pointerEvents: 'none' }}>
+    <Svg width={Math.max(width, 1)} height={18}>
       <Path d={pathAt(4)} stroke={palette.stamp} strokeWidth={1.2} strokeOpacity={0.45} fill="none" />
       <Path d={pathAt(9)} stroke={palette.stamp} strokeWidth={1.2} strokeOpacity={0.45} fill="none" />
       <Path d={pathAt(14)} stroke={palette.stamp} strokeWidth={1.2} strokeOpacity={0.45} fill="none" />
     </Svg>
+    </View>
   );
 }
