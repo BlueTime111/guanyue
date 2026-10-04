@@ -96,9 +96,23 @@ tap_desc() {
   tap_xy "$xy"
 }
 
+ime_shown() {
+  local dump
+  dump=$(adb shell dumpsys input_method 2>/dev/null | tr -d '\r' || true)
+  printf '%s\n' "$dump" | grep -q 'mInputShown=true'
+}
+
 hide_keyboard() {
   adb shell input keyevent 111 >/dev/null || true
-  sleep 0.4
+  sleep 0.35
+  if ime_shown; then
+    adb shell input keyevent 4 >/dev/null || true
+    sleep 0.35
+  fi
+  if ime_shown; then
+    tap "添加作品" || tap "给喜欢的故事，留一个位置。" || true
+    sleep 0.35
+  fi
 }
 
 capture() {
@@ -166,9 +180,11 @@ theme_suffix() {
 }
 
 FORCE_DARK_STATE=0
+ADB_ROOTED=0
+CONTROL_PKG=com.leonxgp.forcedarkcontrol
 
 wait_boot() {
-  adb wait-for-device >/dev/null 2>&1 || true
+  adb wait-for-device
   local i ready
   for i in $(seq 1 40); do
     ready=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
@@ -180,6 +196,56 @@ wait_boot() {
   return 1
 }
 
+ensure_root() {
+  if adb shell id 2>/dev/null | tr -d '\r' | grep -q 'uid=0'; then
+    ADB_ROOTED=1
+    return 0
+  fi
+  adb root
+  adb wait-for-device
+  local i
+  for i in $(seq 1 30); do
+    if adb shell id 2>/dev/null | tr -d '\r' | grep -q 'uid=0'; then
+      ADB_ROOTED=1
+      return 0
+    fi
+    sleep 1
+  done
+  mark_fail "adb root 后没有拿到 root"
+  return 1
+}
+
+restart_logcat() {
+  if [[ -f "$OUT/logcat.pid" ]]; then
+    kill "$(cat "$OUT/logcat.pid")" >/dev/null 2>&1 || true
+    wait "$(cat "$OUT/logcat.pid")" 2>/dev/null || true
+    rm -f "$OUT/logcat.pid"
+  fi
+  ensure_logcat
+}
+
+enter_demo() {
+  adb shell settings put global sysui_demo_allowed 1
+  adb shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
+  adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1200 >/dev/null
+  adb shell am broadcast -a com.android.systemui.demo -e command battery -e plugged false -e level 100 >/dev/null
+  adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 >/dev/null
+  adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
+  sleep 0.4
+}
+
+shot_control() {
+  local name="$1"
+  adb shell am force-stop "$CONTROL_PKG" || true
+  if ! adb shell am start -n "$CONTROL_PKG/.MainActivity" >/dev/null; then
+    mark_fail "对照应用没有打开 ($name)"
+    return 1
+  fi
+  sleep 1
+  capture "$name" || return 1
+  adb shell am force-stop "$CONTROL_PKG" || true
+}
+
 ensure_logcat() {
   if [[ -f "$OUT/logcat.pid" ]] && kill -0 "$(cat "$OUT/logcat.pid")" 2>/dev/null; then
     return 0
@@ -189,29 +255,57 @@ ensure_logcat() {
   log "logcat 流已重新接上"
 }
 
+wait_system_server() {
+  local old_pid="$1" i new_pid
+  adb wait-for-device
+  for i in $(seq 1 40); do
+    new_pid=$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)
+    if [[ -n "$new_pid" && "$new_pid" != "$old_pid" ]] && adb shell pm path android >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
 set_force_dark() {
-  local want="$1"
+  local want="$1" got expect old_pid
   if [[ "$FORCE_DARK_STATE" == "$want" ]]; then
     return 0
   fi
+  ensure_root || return 1
   if [[ "$want" == "1" ]]; then
-    adb shell settings put global development_settings_enabled 1 || true
-    adb shell setprop debug.hwui.force_dark true || true
-    adb shell settings put global debug.hwui.force_dark 1 || true
+    expect=true
   else
-    adb shell setprop debug.hwui.force_dark false || true
-    adb shell settings put global debug.hwui.force_dark 0 || true
+    expect=false
   fi
-  # 这个属性在 zygote 里读一次。只 force-stop 应用不会生效，要重启 zygote。
-  log "重启 zygote 使 force_dark=$want"
-  adb shell setprop ctl.restart zygote || true
-  sleep 3
-  if ! wait_boot; then
+  if ! adb shell setprop debug.hwui.force_dark "$expect"; then
+    mark_fail "设置 force_dark=$expect 失败"
+    return 1
+  fi
+  old_pid=$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)
+  log "重启 zygote 使 force_dark=$expect"
+  if ! adb shell setprop ctl.restart zygote; then
+    mark_fail "重启 zygote 失败"
+    return 1
+  fi
+  if ! wait_system_server "$old_pid"; then
     mark_fail "zygote 重启后系统没有起来"
+    return 1
   fi
-  adb shell wm size 1080x2400 || true
-  adb shell wm density 420 || true
-  ensure_logcat
+  ensure_root || return 1
+  got=$(adb shell getprop debug.hwui.force_dark | tr -d '\r')
+  if [[ "$got" != "$expect" ]]; then
+    mark_fail "force_dark 属性没有生效（期望 $expect，得到 ${got:-空}）"
+    return 1
+  fi
+  log "force_dark=$got"
+  adb shell wm size 1080x2400
+  adb shell wm density 420
+  enter_demo
+  if [[ -f "$OUT/logcat.pid" ]]; then
+    restart_logcat
+  fi
   FORCE_DARK_STATE=$want
 }
 
@@ -219,9 +313,10 @@ cold_start() {
   local mode="$1"
   if [[ "$mode" == "forcedark" ]]; then
     adb shell cmd uimode night no >/dev/null 2>&1 || adb shell settings put secure ui_night_mode 1 || true
-    set_force_dark 1
+    set_force_dark 1 || return 1
+    shot_control "control-forcedark" || mark_fail "对照应用没有截到"
   else
-    set_force_dark 0
+    set_force_dark 0 || return 1
     adb shell cmd uimode night no >/dev/null 2>&1 || true
     if [[ "$mode" == "dark" ]]; then
       adb shell cmd uimode night yes >/dev/null 2>&1 || adb shell settings put secure ui_night_mode 2 || true
@@ -541,42 +636,91 @@ PY
 }
 
 note_force_dark() {
-  local a="$OUT/home-light.png" b="$OUT/home-light-forcedark.png" status diff
-  if [[ ! -f "$a" || ! -f "$b" ]]; then
-    status="force_dark: 无法对比"
-  elif ! command -v compare >/dev/null 2>&1; then
-    status="force_dark: 无法对比"
-  else
-    diff=$(compare -metric AE "$a" "$b" null: 2>&1 || true)
-    diff=${diff//[^0-9]/}
-    if [[ -z "$diff" || "$diff" == "0" ]]; then
-      status="force_dark: 不适用"
-      if [[ "${SMOKE_LABEL:-}" == "vc4" ]]; then
-        python3 - "$OUT/checks.txt" <<'PY'
-import sys
-path = sys.argv[1]
-try:
-    lines = open(path, encoding="utf-8").read().splitlines()
-except OSError:
-    lines = []
-out = []
-for line in lines:
-    if line.startswith("PASS ") and "forcedark" in line:
-        out.append("NA " + line[5:])
-    else:
-        out.append(line)
-open(path, "w", encoding="utf-8").write("\n".join(out) + ("\n" if out else ""))
+  python3 - "$OUT" <<'PY'
+import re, subprocess, sys
+from pathlib import Path
+out = Path(sys.argv[1])
+
+def sh(args):
+    return subprocess.run(args, check=False, capture_output=True, text=True).stdout
+
+def bar_height(text, keys):
+    for key in keys:
+        for match in re.finditer(re.escape(key) + r".{0,220}?\[(\d+),(\d+)\]\[(\d+),(\d+)\]", text, re.S):
+            height = abs(int(match.group(4)) - int(match.group(2)))
+            if 20 <= height <= 240:
+                return height
+    return 0
+
+def bars():
+    text = sh(["adb", "shell", "dumpsys", "window"])
+    top = bar_height(text, ("statusBars", "ITYPE_STATUS_BAR", "StatusBar"))
+    bot = bar_height(text, ("navigationBars", "ITYPE_NAVIGATION_BAR", "NavigationBar"))
+    return top, bot
+
+def luma(path, top, bot):
+    cmd = ["convert", str(path)]
+    if top > 0:
+        cmd += ["-gravity", "North", "-chop", f"0x{top}"]
+    if bot > 0:
+        cmd += ["-gravity", "South", "-chop", f"0x{bot}"]
+    cmd += ["-colorspace", "Gray", "-format", "%[fx:mean]", "info:"]
+    proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return None
+    return float(proc.stdout.strip())
+
+def inverted(a, b, top, bot):
+    la, lb = luma(a, top, bot), luma(b, top, bot)
+    if la is None or lb is None:
+        return None, la, lb
+    base = max(la, lb, 0.05)
+    changed = abs(la - lb) / base >= 0.12
+    return changed, la, lb
+
+top, bot = bars()
+control = inverted(out / "control-light.png", out / "control-forcedark.png", top, bot)
+subject = inverted(out / "home-light.png", out / "home-light-forcedark.png", top, bot)
+
+def word(value):
+    if value is None:
+        return "无法对比"
+    return "已反色" if value else "未反色"
+
+lines = [
+    f"force_dark_control: {word(control[0])}",
+    f"force_dark_subject: {word(subject[0])}",
+]
+if control[1] is not None:
+    lines.append(f"force_dark_control_luma: {control[1]:.3f} -> {control[2]:.3f}")
+if subject[1] is not None:
+    lines.append(f"force_dark_subject_luma: {subject[1]:.3f} -> {subject[2]:.3f}")
+lines.append(f"force_dark_crop: top={top} bottom={bot}")
+if control[0] is not True:
+    lines.append("force_dark: 不适用")
+    checks = out / "checks.txt"
+    if checks.exists():
+        rewritten = []
+        for line in checks.read_text(encoding="utf-8").splitlines():
+            if line.startswith("PASS ") and "forcedark" in line:
+                rewritten.append("NA " + line[5:])
+            else:
+                rewritten.append(line)
+        checks.write_text("\n".join(rewritten) + ("\n" if rewritten else ""), encoding="utf-8")
+elif subject[0]:
+    lines.append("force_dark: 已反色")
+else:
+    lines.append("force_dark: 开关生效，被测应用未反色")
+text = "\n".join(lines) + "\n"
+(out / "force-dark.txt").write_text(text, encoding="utf-8")
+print(text, end="")
 PY
-        log "vc4 的 force_dark 没有改变像素，这组标为不适用"
-      else
-        log "force_dark 画面与浅色相同"
-      fi
-    else
-      status="force_dark: 已反色（差异像素 $diff）"
-      log "$status"
-    fi
+  if [[ -f "$OUT/force-dark.txt" ]]; then
+    cat "$OUT/force-dark.txt" >>"$OUT/steps.log"
   fi
-  printf '%s\n' "$status" >"$OUT/force-dark.txt"
+  if [[ "${SMOKE_LABEL:-}" == "vc4" ]] && grep -q "开关生效，被测应用未反色" "$OUT/force-dark.txt" 2>/dev/null; then
+    mark_fail "对照已反色，但 vc4 没有反色"
+  fi
 }
 
 finish_logcat() {
@@ -588,8 +732,20 @@ finish_logcat() {
     mark_fail "logcat 没有持续写入"
   fi
   grep -E 'com\.leonxgp\.guanyue|AndroidRuntime|JavascriptException|GuanyueSmoke|Running ' "$OUT/logcat-full.txt" >"$OUT/logcat.txt" || true
-  if grep -E 'FATAL|JavascriptException' "$OUT/logcat.txt" >/dev/null; then
-    mark_fail "logcat 出现 FATAL 或 JavascriptException"
+  if ! python3 - "$OUT/logcat-full.txt" <<'PY'
+import sys
+lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+for i, line in enumerate(lines):
+    if "AndroidRuntime" in line and "FATAL" in line:
+        window = "\n".join(lines[i:i + 40])
+        if "Process: com.leonxgp.guanyue" in window:
+            sys.exit(1)
+    if "JavascriptException" in line and ("com.leonxgp.guanyue" in line or "ReactNativeJS" in line):
+        sys.exit(1)
+sys.exit(0)
+PY
+  then
+    mark_fail "logcat 出现本应用的 FATAL 或 JavascriptException"
   fi
   log "冷启动 Running main："
   count_cold_starts | tee -a "$OUT/steps.log" || true
@@ -630,10 +786,21 @@ main() {
   fi
   log "install $apk"
   adb install -r -d "$apk" | tee -a "$OUT/steps.log"
-  adb shell wm size 1080x2400 || true
-  adb shell wm density 420 || true
+  if ! bash "$ROOT/.github/scripts/build-force-dark-control.sh" "$OUT/force-dark-control.apk" >>"$OUT/steps.log" 2>&1; then
+    mark_fail "对照包没有编出来"
+    exit 1
+  fi
+  if ! adb install -r -d "$OUT/force-dark-control.apk" >>"$OUT/steps.log" 2>&1; then
+    mark_fail "对照包没有装上"
+    exit 1
+  fi
+  ensure_root || exit 1
+  adb shell wm size 1080x2400
+  adb shell wm density 420
   sleep 0.5
+  enter_demo
   log "display $(adb shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ') $(adb shell wm density 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
+  shot_control "control-light" || mark_fail "浅色对照没有截到"
   adb logcat -G 16M || true
   adb logcat -c || true
   : >"$OUT/logcat-full.txt"

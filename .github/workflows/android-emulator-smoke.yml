@@ -45,6 +45,7 @@ jobs:
           git checkout FETCH_HEAD -- \
             .github/scripts/android-emulator-smoke.sh \
             .github/scripts/ui_dump.py \
+            .github/scripts/build-force-dark-control.sh \
             apps/mobile/src/__qa3__/qa9-colors.test.ts
 
       - name: Enable KVM

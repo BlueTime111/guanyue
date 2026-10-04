@@ -241,7 +241,7 @@ export default function SettingsScreen() {
           </View>
         ) : null}
       </Dialog>
-      <Dialog visible={bad != null} title={bad ?? ''} icon="file" iconTone="danger" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setBad(null)} onConfirm={() => { setBad(null); void chooseFile(); }} />
+      <Dialog visible={bad != null} title={bad ?? ''} icon="filex" iconTone="danger" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setBad(null)} onConfirm={() => { setBad(null); void chooseFile(); }} />
       <Dialog visible={watchlog} title="这是 WatchLog 的备份，观阅不能导入" icon="alert" iconTone="danger" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setWatchlog(false)} onConfirm={() => { setWatchlog(false); void chooseFile(); }} />
     </View>
   );

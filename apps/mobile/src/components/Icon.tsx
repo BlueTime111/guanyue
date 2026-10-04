@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { StyleProp, TextStyle } from 'react-native';
 
 const NAMES = {
@@ -30,9 +30,17 @@ const NAMES = {
   file: 'document-outline',
 } as const;
 
-export type IconName = keyof typeof NAMES;
+/** Ionicons 没有带叉的文件。filex 用已安装的 MaterialCommunityIcons。 */
+const COMMUNITY = {
+  filex: 'file-cancel-outline',
+} as const;
+
+export type IconName = keyof typeof NAMES | keyof typeof COMMUNITY;
 
 /** 图标尺寸和线宽固定，不跟系统字号放大。 */
 export function Icon({ name, size = 20, color, style }: { name: IconName; size?: number; color: string; style?: StyleProp<TextStyle> }) {
+  if (name === 'filex') {
+    return <MaterialCommunityIcons name={COMMUNITY.filex} size={size} color={color} allowFontScaling={false} style={style} />;
+  }
   return <Ionicons name={NAMES[name]} size={size} color={color} allowFontScaling={false} style={style} />;
 }

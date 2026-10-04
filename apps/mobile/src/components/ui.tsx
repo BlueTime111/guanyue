@@ -110,7 +110,7 @@ export function PrimaryButton({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ busy: Boolean(busy), disabled: locked }}
-      accessibilityLabel={busy ? busyLabel ?? '正在保存' : label}
+      accessibilityLabel={busy && busyLabel ? busyLabel : label}
       disabled={locked}
       onPress={onPress}
       style={({ pressed }) => ({
