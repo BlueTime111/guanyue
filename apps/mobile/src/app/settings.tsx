@@ -83,18 +83,23 @@ export default function SettingsScreen() {
   }
 
   async function exportOne(row: AutoBackupRow) {
-    const raw = await backupDirectory().read(row.name);
-    if (!raw) {
-      toast({ tone: 'err', message: '没有导出：这份备份无法读取' });
-      return;
+    if (!tryEnter(exporting)) return;
+    try {
+      const raw = await backupDirectory().read(row.name);
+      if (!raw) {
+        toast({ tone: 'err', message: '没有导出：这份备份无法读取' });
+        return;
+      }
+      const filename = exportFileName(row.at, timeZone);
+      const result = await saveBackupFile(filename, raw);
+      if (!result.ok) {
+        if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
+        return;
+      }
+      toast({ tone: 'ok', message: '备份已导出' });
+    } finally {
+      leave(exporting);
     }
-    const filename = exportFileName(row.at, timeZone);
-    const result = await saveBackupFile(filename, raw);
-    if (!result.ok) {
-      if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
-      return;
-    }
-    toast({ tone: 'ok', message: '备份已导出' });
   }
 
   async function chooseFile() {

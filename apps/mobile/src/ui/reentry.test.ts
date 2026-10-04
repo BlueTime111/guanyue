@@ -29,6 +29,7 @@ describe('连点不重复弹出错误提示（F12）', () => {
       ['screens/RecordForm.tsx', 'async function save()'],
       ['screens/WorkForm.tsx', 'async function persist'],
       ['app/settings.tsx', 'async function exportCurrent()'],
+      ['app/settings.tsx', 'async function exportOne('],
     ] as const) {
       const src = read(file);
       const body = src.slice(src.indexOf(fn), src.indexOf(fn) + 180);

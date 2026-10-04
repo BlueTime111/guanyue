@@ -15,7 +15,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { foldingDisplay } from '@/list/foldYield';
-import { foldToggleHit, workNameHit } from '@/list/hitArea';
+import { foldToggleBox, workNameBox } from '@/list/hitArea';
 import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
@@ -161,9 +161,11 @@ export function FoldingNote({
     includeFontPadding: false as const,
   };
   const narrow = Math.max(1, width - avoidRight);
-  const foldHit = foldToggleHit(foldType.lineHeight ?? 20);
+  const foldBox = foldToggleBox(foldType.lineHeight ?? 20);
   return (
-    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      style={overflow ? { paddingBottom: foldBox.parentPaddingBottom, marginBottom: foldBox.parentMarginBottom } : undefined}>
       {width > 0 && avoidRight > 0 ? (
         <MeasureText
           text={text}
@@ -187,25 +189,23 @@ export function FoldingNote({
         {display}
       </Text>
       {overflow ? (
-        <View
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? '收起' : '展开全文'}
+          accessibilityState={{ expanded }}
+          onPress={() => onToggle(!expanded)}
           style={{
             alignSelf: 'flex-start',
-            marginTop: 2,
-            paddingLeft: foldHit.hitSlop.left,
-            marginLeft: -foldHit.hitSlop.left,
-            paddingRight: foldHit.hitSlop.right,
-            paddingBottom: foldHit.hitSlop.bottom,
-            marginBottom: -foldHit.hitSlop.bottom,
+            minWidth: foldBox.minWidth,
+            minHeight: foldBox.minHeight,
+            marginTop: foldBox.marginTop,
+            marginBottom: foldBox.marginBottom,
+            paddingTop: foldBox.paddingTop,
+            paddingBottom: foldBox.paddingBottom,
+            justifyContent: 'center',
           }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={expanded ? '收起' : '展开全文'}
-            accessibilityState={{ expanded }}
-            hitSlop={foldHit.hitSlop}
-            onPress={() => onToggle(!expanded)}>
-            <Text style={{ color: palette.accent, fontSize: foldType.fontSize, lineHeight: foldType.lineHeight, fontWeight: '600' }}>{expanded ? '收起' : '展开'}</Text>
-          </Pressable>
-        </View>
+          <Text style={{ color: palette.accent, fontSize: foldType.fontSize, lineHeight: foldType.lineHeight, fontWeight: '600' }}>{expanded ? '收起' : '展开'}</Text>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -408,7 +408,7 @@ export function TimelineTicket({
         }
         body={
           <View>
-            <Pressable accessibilityRole="link" accessibilityLabel={`打开作品 ${title}`} onPress={onOpen} hitSlop={workNameHit().hitSlop} style={{ alignSelf: 'flex-start', minWidth: workNameHit().minWidth }}>
+            <Pressable accessibilityRole="link" accessibilityLabel={`打开作品 ${title}`} onPress={onOpen} style={{ alignSelf: 'flex-start', minWidth: workNameBox().minWidth, minHeight: workNameBox().minHeight, justifyContent: 'center' }}>
               <Text style={{ color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false }}>
                 {title}
                 <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
