@@ -87,6 +87,17 @@ describe('作品和记录', () => {
     sqlite.close();
   });
 
+  it('作品名只改大小写也写入，updatedAt 会变', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, { ...work, title: 'abc' });
+    await updateWork(db, 'w1', 'ABC', 'MANGA', 99);
+    const row = await getWork(db, 'w1');
+    expect(row?.title).toBe('ABC');
+    expect(row?.updatedAt).toBe(99);
+    sqlite.close();
+  });
+
   it('同一个作品 id 已经写入时，再保存按成功处理', async () => {
     const { sqlite, db } = openMemoryDatabase();
     await initDatabase(db);

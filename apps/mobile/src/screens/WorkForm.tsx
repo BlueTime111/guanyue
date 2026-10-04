@@ -1,4 +1,4 @@
-import { WORK_TYPE_LABEL, WORK_TYPES, countGraphemes, formatDateTime, isSameTitle, validateTitle, type WorkType } from '@guanyue/shared';
+import { WORK_TYPE_LABEL, WORK_TYPES, countGraphemes, formatDateTime, isSameTitle, isWorkUnchanged, validateTitle, type WorkType } from '@guanyue/shared';
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -115,7 +115,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
     setTitleError(checked.ok ? '' : checked.message);
     setTypeError(missingType ? '请选择类型' : '');
     if (!checked.ok || !type) return;
-    if (mode === 'edit' && workId && checked.title === initial.title && type === initial.type) {
+    if (mode === 'edit' && workId && initial.type && isWorkUnchanged(initial.title, initial.type, title, type)) {
       clearMemoryDraft(draftKey);
       allowLeave.current = true;
       router.back();

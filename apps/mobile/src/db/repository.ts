@@ -146,6 +146,7 @@ export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummary
 
 export async function updateWork(db: SQLiteDatabase, id: string, title: string, type: WorkType, updatedAt: number): Promise<void> {
   const current = await getWork(db, id);
+  // 与库里的名称逐字比较。abc 和 ABC 是两次不同的保存。
   if (current && current.title === title && current.type === type) return;
   await db.runAsync('UPDATE works SET title = ?, type = ?, updated_at = ? WHERE id = ?', [title, type, updatedAt, id]);
   notifyChanged();

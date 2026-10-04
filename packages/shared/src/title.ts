@@ -1,4 +1,5 @@
 import { countGraphemes } from './grapheme.ts';
+import type { WorkType } from './types.ts';
 
 /**
  * 同名判定，沿用 WatchLog `isSameTitle`：
@@ -27,6 +28,14 @@ export function normalizeTitle(input: string): string {
 
 export function titleGraphemeCount(input: string): number {
   return countGraphemes(normalizeTitle(input));
+}
+
+/**
+ * 编辑保存：名称按保存规则整理后与原名逐字相同，且类型未变。
+ * 只改大小写（abc → ABC）算改了，要写入。
+ */
+export function isWorkUnchanged(originalTitle: string, originalType: WorkType, nextTitle: string, nextType: WorkType): boolean {
+  return normalizeTitle(nextTitle) === originalTitle && nextType === originalType;
 }
 
 /** 保存前的名称校验。通过时返回整理后的名称。 */

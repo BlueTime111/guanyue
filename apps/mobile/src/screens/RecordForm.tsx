@@ -6,6 +6,7 @@ import {
   cappedTextLineHeight,
   formatClock,
   formatDate,
+  isNoteUnchanged,
   noteExceedsLimit,
   noteLiveCount,
   postmarkDiameter,
@@ -154,7 +155,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     setBusy(true);
     try {
       if (editing && entryId) {
-        if (checked.note !== initialNote) await updateEntryNote(db, entryId, checked.note, savedAt);
+        if (!isNoteUnchanged(initialNote, note)) await updateEntryNote(db, entryId, checked.note, savedAt);
       } else if (!(await entryExists(db, formId))) {
         await insertEntry(db, {
           id: formId,
