@@ -1,4 +1,4 @@
-import { darkPalette, lightPalette } from './palette';
+import { darkPalette, lightPalette, schemeOrSystem } from './palette';
 
 describe('票根主题色', () => {
   it('浅色页面、票根、描边和苔绿与 SPEC 一致', () => {
@@ -19,5 +19,13 @@ describe('票根主题色', () => {
     expect(darkPalette.text3).toBe('#ADA89C');
     expect(darkPalette.surfacePressed).toBe('#343B44');
     expect(darkPalette.danger).toBe('#F38D86');
+  });
+
+  it('读不到主题时用系统深浅色，有主题时不被系统覆盖', () => {
+    expect(schemeOrSystem(null, 'dark')).toBe('dark');
+    expect(schemeOrSystem(undefined, 'light')).toBe('light');
+    expect(schemeOrSystem(null, null)).toBe('light');
+    expect(schemeOrSystem('light', 'dark')).toBe('light');
+    expect(schemeOrSystem('dark', 'light')).toBe('dark');
   });
 });

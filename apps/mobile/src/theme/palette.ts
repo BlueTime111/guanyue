@@ -140,3 +140,9 @@ export type ColorScheme = 'light' | 'dark';
 export function paletteFor(scheme: ColorScheme): Palette {
   return scheme === 'dark' ? darkPalette : lightPalette;
 }
+
+/** 已有主题就用它；读不到（数据库或设置失败）时用系统深浅色。 */
+export function schemeOrSystem(provided: ColorScheme | null | undefined, system: string | null | undefined): ColorScheme {
+  if (provided === 'dark' || provided === 'light') return provided;
+  return system === 'dark' ? 'dark' : 'light';
+}
