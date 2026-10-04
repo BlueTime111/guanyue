@@ -122,7 +122,6 @@ export function PrimaryButton({
         justifyContent: 'center',
         flexDirection: 'row',
         gap: 6,
-        ...(compact ? { flex: 1, alignSelf: 'stretch' as const, minWidth: 0 } : null),
         transform: [{ scale: pressed && !locked ? 0.96 : 1 }],
       })}>
       {busy && !showBusyText ? (
@@ -167,9 +166,6 @@ export function QuietButton({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        flex: 1,
-        alignSelf: 'stretch',
-        minWidth: 0,
         minHeight: 44,
         borderRadius: 14,
         paddingHorizontal: 18,
@@ -239,7 +235,7 @@ export function Dialog({
         accessibilityViewIsModal
         accessibilityLabel={busy && busyLabel ? busyLabel : undefined}
         onPress={() => { if (!busy && backdropCloses) (onBackdrop ?? onCancel)?.(); }}
-        style={{ flex: 1, backgroundColor: palette.scrim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}>
+        style={{ flex: 1, backgroundColor: palette.scrim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36 }}>
         <Pressable
           onPress={() => {}}
           style={{ width: '100%', maxWidth: 360, borderRadius: 20, backgroundColor: palette.surface, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 18 }}>
@@ -255,11 +251,11 @@ export function Dialog({
           {children}
           <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 18 }}>
             {cancelLabel && onCancel ? (
-              <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
+              <View style={{ flex: 1 }}>
                 <QuietButton label={cancelLabel} onPress={onCancel} disabled={busy} />
               </View>
             ) : null}
-            <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
+            <View style={{ flex: 1 }}>
               <PrimaryButton compact label={confirmLabel} danger={danger} busy={busy} onPress={onConfirm} />
             </View>
           </View>

@@ -122,7 +122,7 @@ export default function WorksScreen() {
         <EmptyMark title="添加你的第一部作品" body="漫画、电影、剧集都可以。之后每看一次，就记一笔。" action={<PrimaryButton label="添加作品" icon="plus" onPress={() => router.push('/work/new')} />} />
       ) : (
         <>
-          <View style={{ marginHorizontal: 16, height: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 }}>
+          <View style={{ marginHorizontal: 16, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 }}>
             <Icon name="search" size={19} color={palette.placeholder} />
             <TextInput
               accessibilityLabel="搜索作品名称"

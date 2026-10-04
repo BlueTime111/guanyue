@@ -201,6 +201,7 @@ export default function WorkDetailScreen() {
         visible={confirmEntry != null}
         title="删除这条记录？"
         icon="trash"
+        iconTone="danger"
         body="删除后无法恢复。"
         cancelLabel="取消"
         confirmLabel="删除"
@@ -221,6 +222,7 @@ export default function WorkDetailScreen() {
         visible={confirmWork}
         title={`删除《${work.title}》？`}
         icon="trash"
+        iconTone="danger"
         body={deleteWorkBody(entries.length)}
         cancelLabel="取消"
         confirmLabel="删除"

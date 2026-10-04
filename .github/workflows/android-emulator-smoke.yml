@@ -188,6 +188,8 @@ jobs:
 
       - name: Cold start and screenshot
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SMOKE_LABEL: ${{ matrix.label }}
         with:
           api-level: 34
           arch: x86_64
@@ -208,7 +210,11 @@ jobs:
             emu-out/*.png
             emu-out/meta.txt
             emu-out/logcat.txt
+            emu-out/logcat-full.txt
             emu-out/steps.log
+            emu-out/checks.txt
+            emu-out/cold-starts.txt
+            emu-out/force-dark.txt
           if-no-files-found: warn
 
       - name: qa9 with QA_APK

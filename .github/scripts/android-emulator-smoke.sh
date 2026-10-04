@@ -165,17 +165,70 @@ theme_suffix() {
   esac
 }
 
+FORCE_DARK_STATE=0
+
+wait_boot() {
+  adb wait-for-device >/dev/null 2>&1 || true
+  local i ready
+  for i in $(seq 1 40); do
+    ready=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+    if [[ "$ready" == "1" ]]; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+ensure_logcat() {
+  if [[ -f "$OUT/logcat.pid" ]] && kill -0 "$(cat "$OUT/logcat.pid")" 2>/dev/null; then
+    return 0
+  fi
+  adb logcat -v threadtime >>"$OUT/logcat-full.txt" &
+  echo $! >"$OUT/logcat.pid"
+  log "logcat 流已重新接上"
+}
+
+set_force_dark() {
+  local want="$1"
+  if [[ "$FORCE_DARK_STATE" == "$want" ]]; then
+    return 0
+  fi
+  if [[ "$want" == "1" ]]; then
+    adb shell settings put global development_settings_enabled 1 || true
+    adb shell setprop debug.hwui.force_dark true || true
+    adb shell settings put global debug.hwui.force_dark 1 || true
+  else
+    adb shell setprop debug.hwui.force_dark false || true
+    adb shell settings put global debug.hwui.force_dark 0 || true
+  fi
+  # 这个属性在 zygote 里读一次。只 force-stop 应用不会生效，要重启 zygote。
+  log "重启 zygote 使 force_dark=$want"
+  adb shell setprop ctl.restart zygote || true
+  sleep 3
+  if ! wait_boot; then
+    mark_fail "zygote 重启后系统没有起来"
+  fi
+  adb shell wm size 1080x2400 || true
+  adb shell wm density 420 || true
+  ensure_logcat
+  FORCE_DARK_STATE=$want
+}
+
 cold_start() {
   local mode="$1"
-  adb shell cmd uimode night no >/dev/null 2>&1 || true
-  adb shell setprop debug.hwui.force_dark false || true
-  if [[ "$mode" == "dark" ]]; then
-    adb shell cmd uimode night yes >/dev/null 2>&1 || adb shell settings put secure ui_night_mode 2 || true
-  fi
   if [[ "$mode" == "forcedark" ]]; then
     adb shell cmd uimode night no >/dev/null 2>&1 || adb shell settings put secure ui_night_mode 1 || true
-    adb shell setprop debug.hwui.force_dark true || true
+    set_force_dark 1
+  else
+    set_force_dark 0
+    adb shell cmd uimode night no >/dev/null 2>&1 || true
+    if [[ "$mode" == "dark" ]]; then
+      adb shell cmd uimode night yes >/dev/null 2>&1 || adb shell settings put secure ui_night_mode 2 || true
+    fi
   fi
+  printf '%s\n' "$mode" >>"$OUT/cold-start-order.txt"
+  adb shell log -t GuanyueSmoke "COLD_START $mode" || true
   adb shell am force-stop "$PKG" || true
   sleep 0.4
   adb shell am start -n "$ACT" >/dev/null
@@ -400,7 +453,6 @@ shoot_delete_confirm() {
 
 shoot_font_pass() {
   local tag="$1" scale="$2"
-  adb shell setprop debug.hwui.force_dark false || true
   adb shell cmd uimode night no >/dev/null 2>&1 || true
   adb shell settings put system font_scale "$scale" || true
   cold_start light || true
@@ -438,6 +490,95 @@ shoot_font_pass() {
   shoot_delete_confirm "confirm-delete-light-${tag}" || mark_fail "${tag} 删除确认框不对"
 }
 
+count_cold_starts() {
+  python3 - "$OUT/logcat-full.txt" "$OUT/cold-start-order.txt" "$OUT/cold-starts.txt" <<'PY'
+import sys
+log_path, order_path, out_path = sys.argv[1:]
+try:
+    text = open(log_path, encoding="utf-8", errors="replace").read().splitlines()
+except OSError:
+    text = []
+try:
+    order = [line.strip() for line in open(order_path, encoding="utf-8") if line.strip()]
+except OSError:
+    order = []
+marks = []
+for line in text:
+    if "GuanyueSmoke" in line and "COLD_START " in line:
+        mode = line.split("COLD_START ", 1)[1].strip().split()[0]
+        marks.append(mode)
+# 日志里的标记优先；缺了就用脚本自己记的顺序。
+modes = marks or order
+counts = []
+if modes:
+    chunks = []
+    current = None
+    buf = []
+    seen = []
+    for line in text:
+        if "GuanyueSmoke" in line and "COLD_START " in line:
+            if current is not None:
+                chunks.append((current, buf))
+            current = line.split("COLD_START ", 1)[1].strip().split()[0]
+            buf = []
+            seen.append(current)
+        elif current is not None:
+            buf.append(line)
+    if current is not None:
+        chunks.append((current, buf))
+    if not chunks:
+        chunks = [(mode, text) for mode in modes]
+    for mode, buf in chunks:
+        n = sum(1 for line in buf if 'Running "main"' in line or "Running main" in line)
+        counts.append((mode, n))
+else:
+    total = sum(1 for line in text if 'Running "main"' in line or "Running main" in line)
+    counts.append(("all", total))
+lines = [f"{mode} {n}" for mode, n in counts]
+open(out_path, "w", encoding="utf-8").write("\n".join(lines) + ("\n" if lines else ""))
+print("\n".join(lines))
+PY
+}
+
+note_force_dark() {
+  local a="$OUT/home-light.png" b="$OUT/home-light-forcedark.png" status diff
+  if [[ ! -f "$a" || ! -f "$b" ]]; then
+    status="force_dark: 无法对比"
+  elif ! command -v compare >/dev/null 2>&1; then
+    status="force_dark: 无法对比"
+  else
+    diff=$(compare -metric AE "$a" "$b" null: 2>&1 || true)
+    diff=${diff//[^0-9]/}
+    if [[ -z "$diff" || "$diff" == "0" ]]; then
+      status="force_dark: 不适用"
+      if [[ "${SMOKE_LABEL:-}" == "vc4" ]]; then
+        python3 - "$OUT/checks.txt" <<'PY'
+import sys
+path = sys.argv[1]
+try:
+    lines = open(path, encoding="utf-8").read().splitlines()
+except OSError:
+    lines = []
+out = []
+for line in lines:
+    if line.startswith("PASS ") and "forcedark" in line:
+        out.append("NA " + line[5:])
+    else:
+        out.append(line)
+open(path, "w", encoding="utf-8").write("\n".join(out) + ("\n" if out else ""))
+PY
+        log "vc4 的 force_dark 没有改变像素，这组标为不适用"
+      else
+        log "force_dark 画面与浅色相同"
+      fi
+    else
+      status="force_dark: 已反色（差异像素 $diff）"
+      log "$status"
+    fi
+  fi
+  printf '%s\n' "$status" >"$OUT/force-dark.txt"
+}
+
 finish_logcat() {
   if [[ -f "$OUT/logcat.pid" ]]; then
     kill "$(cat "$OUT/logcat.pid")" >/dev/null 2>&1 || true
@@ -446,10 +587,35 @@ finish_logcat() {
   if [[ ! -s "$OUT/logcat-full.txt" ]]; then
     mark_fail "logcat 没有持续写入"
   fi
-  grep -E 'com\.leonxgp\.guanyue|AndroidRuntime|JavascriptException' "$OUT/logcat-full.txt" >"$OUT/logcat.txt" || true
+  grep -E 'com\.leonxgp\.guanyue|AndroidRuntime|JavascriptException|GuanyueSmoke|Running ' "$OUT/logcat-full.txt" >"$OUT/logcat.txt" || true
   if grep -E 'FATAL|JavascriptException' "$OUT/logcat.txt" >/dev/null; then
     mark_fail "logcat 出现 FATAL 或 JavascriptException"
   fi
+  log "冷启动 Running main："
+  count_cold_starts | tee -a "$OUT/steps.log" || true
+  local mode n missing=0
+  if [[ -f "$OUT/cold-starts.txt" ]]; then
+    while read -r mode n; do
+      [[ -z "${mode:-}" ]] && continue
+      if [[ "${n:-0}" == "0" ]]; then
+        missing=1
+      fi
+    done <"$OUT/cold-starts.txt"
+  fi
+  if [[ "$missing" == "1" ]]; then
+    mark_fail "有冷启动没有记到 Running main"
+  fi
+  note_force_dark
+  {
+    echo "smoke_label: ${SMOKE_LABEL:-unknown}"
+    if [[ -f "$OUT/force-dark.txt" ]]; then
+      cat "$OUT/force-dark.txt"
+    fi
+    echo "cold_start_running_main:"
+    if [[ -f "$OUT/cold-starts.txt" ]]; then
+      sed 's/^/  /' "$OUT/cold-starts.txt"
+    fi
+  } >>"$OUT/meta.txt"
 }
 
 main() {
@@ -468,8 +634,10 @@ main() {
   adb shell wm density 420 || true
   sleep 0.5
   log "display $(adb shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ') $(adb shell wm density 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
+  adb logcat -G 16M || true
   adb logcat -c || true
-  adb logcat -v time >"$OUT/logcat-full.txt" &
+  : >"$OUT/logcat-full.txt"
+  adb logcat -v threadtime >>"$OUT/logcat-full.txt" &
   echo $! >"$OUT/logcat.pid"
 
   adb shell settings put system font_scale 1.0 || true
