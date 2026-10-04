@@ -3,6 +3,7 @@ import { BackHandler, Modal, Pressable, Text, View, type StyleProp, type ViewSty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
+import { isDuplicateErrorToast } from '@/ui/reentry';
 import { useSerif } from '@/theme/font';
 import { usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -20,13 +21,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const [toast, setToast] = useState<ToastInput | null>(null);
+  const visible = useRef<ToastInput | null>(null);
   const messageType = useType(15, 20);
   const detailType = useType(12, 16);
-  const show = useCallback((next: ToastInput) => setToast(next), []);
+  const show = useCallback((next: ToastInput) => {
+    if (isDuplicateErrorToast(visible.current, next)) return;
+    visible.current = next;
+    setToast(next);
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4000);
+    const timer = setTimeout(() => {
+      visible.current = null;
+      setToast(null);
+    }, 4000);
     return () => clearTimeout(timer);
   }, [toast]);
 

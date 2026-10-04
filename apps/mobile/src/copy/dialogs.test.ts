@@ -20,6 +20,12 @@ describe('对话框和面板文案', () => {
     expect(entryDeletePreview(paragraph)).toBe(paragraph);
     const screen = readFileSync(join(__dirname, '../app/work/[id]/index.tsx'), 'utf8');
     const at = screen.lastIndexOf('entryDeletePreview');
-    expect(screen.slice(at - 220, at)).toMatch(/numberOfLines=\{2\}/);
+    const preview = screen.slice(at - 260, at);
+    expect(preview).toMatch(/numberOfLines=\{2\}/);
+    expect(preview).toMatch(/ellipsizeMode="tail"/);
+    const ui = readFileSync(join(__dirname, '../components/ui.tsx'), 'utf8');
+    const header = ui.slice(ui.indexOf('accessibilityRole="header"'), ui.indexOf('accessibilityRole="header"') + 320);
+    expect(header).not.toMatch(/numberOfLines|ellipsizeMode/);
+    expect(screen).toContain('title={`删除《${work.title}》？`}');
   });
 });

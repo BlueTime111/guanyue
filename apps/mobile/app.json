@@ -10,7 +10,12 @@
     "android": {
       "package": "com.leonxgp.guanyue",
       "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 1,
+      "versionCode": 2,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#F6F4EE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -8,7 +8,7 @@ import {
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,6 +19,7 @@ import { Icon } from '@/components/Icon';
 import { Dialog, useToast } from '@/components/ui';
 import { countEntries, countWorks, getMeta, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
 import { clearAllMemoryDrafts } from '@/draft/memory';
+import { leave, tryEnter } from '@/ui/reentry';
 import { useDataSignal } from '@/db/signal';
 import { nowMs } from '@/lib/id';
 import { OPEN_SOURCE_NOTICES } from '@/legal/notices';
@@ -44,6 +45,7 @@ export default function SettingsScreen() {
   const [autos, setAutos] = useState<AutoBackupRow[]>([]);
   const [pending, setPending] = useState<BackupFile | null>(null);
   const [busy, setBusy] = useState(false);
+  const exporting = useRef(false);
   const [bad, setBad] = useState<string | null>(null);
   const [watchlog, setWatchlog] = useState(false);
   const [licenseOpen, setLicenseOpen] = useState(false);
@@ -62,32 +64,42 @@ export default function SettingsScreen() {
   }, [refresh, versionSignal]);
 
   async function exportCurrent() {
-    const library = await readLibrary(db);
-    const stamp = nowMs();
-    const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: library.entries };
-    const filename = exportFileName(stamp, timeZone);
-    const result = await saveBackupFile(filename, JSON.stringify(file, null, 2));
-    if (!result.ok) {
-      if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
-      return;
+    if (!tryEnter(exporting)) return;
+    try {
+      const library = await readLibrary(db);
+      const stamp = nowMs();
+      const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: library.entries };
+      const filename = exportFileName(stamp, timeZone);
+      const result = await saveBackupFile(filename, JSON.stringify(file, null, 2));
+      if (!result.ok) {
+        if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
+        return;
+      }
+      await setMeta(db, 'lastExportAt', String(stamp), stamp);
+      toast({ tone: 'ok', message: '备份已导出' });
+    } finally {
+      leave(exporting);
     }
-    await setMeta(db, 'lastExportAt', String(stamp), stamp);
-    toast({ tone: 'ok', message: '备份已导出' });
   }
 
   async function exportOne(row: AutoBackupRow) {
-    const raw = await backupDirectory().read(row.name);
-    if (!raw) {
-      toast({ tone: 'err', message: '没有导出：这份备份无法读取' });
-      return;
+    if (!tryEnter(exporting)) return;
+    try {
+      const raw = await backupDirectory().read(row.name);
+      if (!raw) {
+        toast({ tone: 'err', message: '没有导出：这份备份无法读取' });
+        return;
+      }
+      const filename = exportFileName(row.at, timeZone);
+      const result = await saveBackupFile(filename, raw);
+      if (!result.ok) {
+        if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
+        return;
+      }
+      toast({ tone: 'ok', message: '备份已导出' });
+    } finally {
+      leave(exporting);
     }
-    const filename = exportFileName(row.at, timeZone);
-    const result = await saveBackupFile(filename, raw);
-    if (!result.ok) {
-      if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
-      return;
-    }
-    toast({ tone: 'ok', message: '备份已导出' });
   }
 
   async function chooseFile() {

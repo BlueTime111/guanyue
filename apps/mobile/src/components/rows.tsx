@@ -9,13 +9,14 @@ import {
   zonedParts,
   type WorkType,
 } from '@guanyue/shared';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { foldingDisplay } from '@/list/foldYield';
-import { INLINE_DOT, tailFitsInline, unbreakable } from '@/list/miniTail';
+import { foldToggleBox, WORK_NAME_VISUAL_GAP, workNameHitRect } from '@/list/hitArea';
+import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
 import { STUB_CLOCK_TEXT } from '@/text/stubClock';
@@ -135,12 +136,15 @@ export function FoldingNote({
   expanded,
   onToggle,
   avoidRight = 0,
+  onFoldFrame,
 }: {
   text: string;
   expanded: boolean;
   onToggle: (expand: boolean) => void;
   /** 右上角按钮占掉的宽度。只有第一行让开，后面的行用满宽。 */
   avoidRight?: number;
+  /** 「展开 / 收起」边框盒相对本组件根的 y。没有按钮时为 null。 */
+  onFoldFrame?: (frame: { y: number; height: number } | null) => void;
 }) {
   const { palette } = useTheme();
   const serif = useSerif();
@@ -160,8 +164,14 @@ export function FoldingNote({
     includeFontPadding: false as const,
   };
   const narrow = Math.max(1, width - avoidRight);
+  const foldBox = foldToggleBox(foldType.lineHeight ?? 20);
+  useEffect(() => {
+    if (!overflow) onFoldFrame?.(null);
+  }, [onFoldFrame, overflow]);
   return (
-    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      style={overflow ? { paddingBottom: foldBox.parentPaddingBottom, marginBottom: foldBox.parentMarginBottom } : undefined}>
       {width > 0 && avoidRight > 0 ? (
         <MeasureText
           text={text}
@@ -189,9 +199,22 @@ export function FoldingNote({
           accessibilityRole="button"
           accessibilityLabel={expanded ? '收起' : '展开全文'}
           accessibilityState={{ expanded }}
-          hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
           onPress={() => onToggle(!expanded)}
-          style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}>
+          onLayout={(event) => {
+            const { y, height } = event.nativeEvent.layout;
+            onFoldFrame?.({ y, height });
+          }}
+          style={{
+            alignSelf: 'stretch',
+            zIndex: 2,
+            minWidth: foldBox.minWidth,
+            minHeight: foldBox.minHeight,
+            marginTop: foldBox.marginTop,
+            marginBottom: foldBox.marginBottom,
+            paddingTop: foldBox.paddingTop,
+            paddingBottom: foldBox.paddingBottom,
+            justifyContent: 'center',
+          }}>
           <Text style={{ color: palette.accent, fontSize: foldType.fontSize, lineHeight: foldType.lineHeight, fontWeight: '600' }}>{expanded ? '收起' : '展开'}</Text>
         </Pressable>
       ) : null}
@@ -215,8 +238,8 @@ export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: 
   const [lastW, setLastW] = useState(0);
   const [tailW, setTailW] = useState(0);
   const inline = width > 0 && tailW > 0 && tailFitsInline(lastW, 0, tailW, width);
-  const leadMark = leadSerif ? '\u00A0›' : '';
-  const tailMark = `${leadMark}${INLINE_DOT}${unbreakable(tail)}`;
+  const glue = leadSerif ? inlineChevronDot() : INLINE_DOT;
+  const tailMark = `${glue}${unbreakable(tail)}`;
   const leadStyle = {
     color: palette.text,
     fontFamily: leadSerif ? serif : undefined,
@@ -249,15 +272,14 @@ export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: 
       {inline ? (
         <Text style={{ fontSize: type.fontSize, lineHeight: type.lineHeight, includeFontPadding: false }}>
           <Text style={leadStyle}>{lead}</Text>
-          {leadSerif ? <Text style={{ color: palette.text3 }}>{'\u00A0›'}</Text> : null}
-          <Text style={{ color: palette.text3 }}>{INLINE_DOT}</Text>
+          <Text style={{ color: palette.text3 }}>{glue}</Text>
           {tailNode}
         </Text>
       ) : (
         <View>
           <Text style={leadStyle}>
             {lead}
-            {leadSerif ? <Text style={{ color: palette.text3 }}>{'\u00A0›'}</Text> : null}
+            {leadSerif ? <Text style={{ color: palette.text3 }}>{INLINE_CHEVRON}</Text> : null}
           </Text>
           <Text style={{ color: palette.text3, fontSize: type.fontSize, lineHeight: type.lineHeight }}>{unbreakable(tail)}</Text>
         </View>
@@ -365,6 +387,12 @@ export function TimelineTicket({
   const px = usePx();
   const timeType = useType(15, 20);
   const nameType = useType(14, 20);
+  const nameLine = nameType.lineHeight ?? 20;
+  const [nameText, setNameText] = useState({ y: 0, height: nameLine });
+  const [noteOffset, setNoteOffset] = useState(0);
+  const [foldInNote, setFoldInNote] = useState<{ y: number; height: number } | null>(null);
+  const foldTop = foldInNote == null ? null : noteOffset + foldInNote.y;
+  const nameHit = workNameHitRect(nameText.y, nameText.height, foldTop);
   const kind = useType(11, 15);
   const colors = typeColor(palette, type);
   const clock = formatClock(recordedAt, timeZone);
@@ -396,17 +424,43 @@ export function TimelineTicket({
           </View>
         }
         body={
-          <View>
-            <Pressable accessibilityRole="link" accessibilityLabel={`打开作品 ${title}`} onPress={onOpen} hitSlop={{ top: 14, bottom: 14 }} style={{ alignSelf: 'flex-start' }}>
-              <Text style={{ color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false }}>
-                {title}
-                <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
-                <Icon name="arrow" size={12} color={palette.text3} />
-              </Text>
-            </Pressable>
-            <View style={{ marginTop: 3 }}>
-              <FoldingNote text={note} expanded={expanded} onToggle={onToggle} />
+          <View style={{ position: 'relative' }}>
+            <Text
+              accessible={false}
+              onLayout={(event) => {
+                const { y, height } = event.nativeEvent.layout;
+                setNameText((current) => (current.y === y && current.height === height ? current : { y, height }));
+              }}
+              style={{ color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false }}>
+              {title}
+              <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
+              <Icon name="arrow" size={12} color={palette.text3} />
+            </Text>
+            <View
+              style={{ marginTop: WORK_NAME_VISUAL_GAP }}
+              onLayout={(event) => {
+                const y = event.nativeEvent.layout.y;
+                setNoteOffset((current) => (current === y ? current : y));
+              }}>
+              <FoldingNote
+                text={note}
+                expanded={expanded}
+                onToggle={onToggle}
+                onFoldFrame={(frame) =>
+                  setFoldInNote((current) => {
+                    if (current == null && frame == null) return current;
+                    if (current && frame && current.y === frame.y && current.height === frame.height) return current;
+                    return frame;
+                  })
+                }
+              />
             </View>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`打开作品 ${title}`}
+              onPress={onOpen}
+              style={{ position: 'absolute', left: 0, right: 0, top: nameHit.top, height: nameHit.height, zIndex: 1 }}
+            />
           </View>
         }
       />
