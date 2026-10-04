@@ -158,17 +158,21 @@ export function QuietButton({
   label,
   onPress,
   disabled,
+  busy,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  busy?: boolean;
 }) {
   const { palette } = useTheme();
   const type = useType(15, 20);
+  const locked = Boolean(disabled || busy);
   return (
     <Pressable
       accessibilityRole="button"
-      disabled={disabled}
+      accessibilityState={{ busy: Boolean(busy), disabled: locked }}
+      disabled={locked}
       onPress={onPress}
       style={({ pressed }) => ({
         minHeight: 44,
@@ -263,7 +267,7 @@ export function Dialog({
           <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 18 }}>
             {cancelLabel && onCancel ? (
               <View style={{ flex: 1 }}>
-                <QuietButton label={cancelLabel} onPress={onCancel} disabled={busy} />
+                <QuietButton label={cancelLabel} onPress={onCancel} disabled={busy} busy={busy} />
               </View>
             ) : null}
             <View style={{ flex: 1 }}>
@@ -374,16 +378,17 @@ export function ActionSheet({
                 item.onPress();
               }}
               style={({ pressed }) => ({
-                minHeight: 52,
+                minHeight: 48,
+                paddingVertical: 12,
                 paddingHorizontal: 16,
                 flexDirection: 'row',
-                alignItems: 'center',
+                alignItems: 'flex-start',
                 gap: 14,
                 borderTopWidth: index === 0 ? 0 : 1,
                 borderTopColor: palette.lineRow,
                 backgroundColor: pressed ? palette.surfacePressed : 'transparent',
               })}>
-              {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} /> : <View style={{ width: px(18) }} />}
+              {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} style={{ marginTop: Math.max(0, ((rowType.lineHeight ?? 22) - 18) / 2) }} /> : <View style={{ width: px(18), marginTop: Math.max(0, ((rowType.lineHeight ?? 22) - 18) / 2) }} />}
               <Text style={{ flex: 1, color: item.danger ? palette.danger : palette.text, fontSize: rowType.fontSize, lineHeight: rowType.lineHeight, fontWeight: '600' }}>
                 {item.label}
               </Text>
@@ -489,17 +494,18 @@ export function AnchoredMenu({
                   }}
                   style={({ pressed }) => ({
                     minHeight: 48,
+                    paddingVertical: 12,
                     paddingHorizontal: 16,
                     flexDirection: 'row',
-                    alignItems: 'center',
+                    alignItems: 'flex-start',
                     gap: 12,
                     backgroundColor: pressed ? palette.surfacePressed : 'transparent',
                   })}>
-                  {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} /> : null}
-                  <Text style={{ flex: 1, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, fontWeight: item.selected ? '600' : '400' }}>
+                  {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} style={{ marginTop: Math.max(0, ((type.lineHeight ?? 20) - 18) / 2) }} /> : null}
+                  <Text style={{ flex: 1, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: item.selected ? '600' : '400' }}>
                     {item.label}
                   </Text>
-                  {item.selected ? <Icon name="check" size={18} color={palette.accent} /> : null}
+                  {item.selected ? <Icon name="check" size={18} color={palette.accent} style={{ marginTop: Math.max(0, ((type.lineHeight ?? 20) - 18) / 2) }} /> : null}
                 </Pressable>
               ))}
             </View>

@@ -21,10 +21,12 @@ mark_fail() { FAIL=1; log "FAIL: $*"; }
 refresh_ui() {
   local try
   for try in 1 2 3 4 5; do
-    if adb shell uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; then
+    # --windows 把弹窗所在的窗口也倒出来。只倒当前窗口时，确认框在另一层，dump 会对不上刚拍到的图。
+    if adb shell uiautomator dump --windows /sdcard/uidump.xml >/dev/null 2>&1 \
+      || adb shell uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; then
       adb pull /sdcard/uidump.xml "$DUMP" >/dev/null 2>&1 && return 0
     fi
-    sleep 1
+    sleep 0.4
   done
   return 1
 }
@@ -117,7 +119,6 @@ hide_keyboard() {
 
 capture() {
   local name="$1"
-  sleep 0.4
   if ! adb exec-out screencap -p >"$OUT/$name.png.tmp"; then
     mark_fail "截图失败 $name"
     return 1
@@ -132,15 +133,70 @@ capture() {
   log "shot $name"
 }
 
+splash_only() {
+  refresh_ui || return 1
+  python3 - "$DUMP" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except (ET.ParseError, OSError):
+    sys.exit(1)
+present = set()
+for node in root.iter("node"):
+    for key in ("text", "content-desc"):
+        value = node.attrib.get(key) or ""
+        if value:
+            present.add(value)
+page = {"我的作品", "添加作品", "作品名称", "保存记录", "时间线", "CONTROL", "放弃修改？"}
+sys.exit(0 if "观阅" in present and present.isdisjoint(page) else 1)
+PY
+}
+
+app_crashed() {
+  [[ -f "$OUT/logcat-full.txt" ]] || return 1
+  python3 - "$OUT/logcat-full.txt" "$OUT/logcat.offset" <<'PY'
+import sys
+from pathlib import Path
+log_path, offset_path = sys.argv[1], sys.argv[2]
+try:
+    offset = int(Path(offset_path).read_text() or "0")
+except (OSError, ValueError):
+    offset = 0
+data = Path(log_path).read_bytes()
+Path(offset_path).write_text(str(len(data)))
+chunk = data[offset:].decode("utf-8", "replace").splitlines()
+for i, line in enumerate(chunk):
+    if "AndroidRuntime" in line and "FATAL" in line:
+        window = "\n".join(chunk[i:i + 40])
+        if "Process: com.leonxgp.guanyue" in window:
+            sys.exit(0)
+sys.exit(1)
+PY
+}
+
 shot_if() {
-  local name="$1"
+  local name="$1" i
   shift
-  if screen_ok "$@"; then
-    capture "$name" || return 1
-    printf 'PASS %s\n' "$name" >>"$OUT/checks.txt"
-    log "ok $name"
-    return 0
-  fi
+  for i in $(seq 1 12); do
+    if app_crashed; then
+      mark_fail "截图前观阅崩溃了 ($name)"
+      capture "FAIL-$name" || true
+      printf 'FAIL %s\n' "$name" >>"$OUT/checks.txt"
+      return 1
+    fi
+    if splash_only; then
+      sleep 0.45
+      continue
+    fi
+    if screen_ok "$@"; then
+      capture "$name" || return 1
+      printf 'PASS %s\n' "$name" >>"$OUT/checks.txt"
+      log "ok $name"
+      return 0
+    fi
+    sleep 0.35
+  done
   mark_fail "屏幕对不上 $name"
   capture "FAIL-$name" || true
   printf 'FAIL %s\n' "$name" >>"$OUT/checks.txt"
@@ -235,15 +291,78 @@ enter_demo() {
 }
 
 shot_control() {
-  local name="$1"
+  local name="$1" i
   adb shell am force-stop "$CONTROL_PKG" || true
   if ! adb shell am start -n "$CONTROL_PKG/.MainActivity" >/dev/null; then
     mark_fail "对照应用没有打开 ($name)"
     return 1
   fi
-  sleep 1
-  capture "$name" || return 1
-  adb shell am force-stop "$CONTROL_PKG" || true
+  for i in $(seq 1 10); do
+    if splash_only; then
+      sleep 0.4
+      continue
+    fi
+    if screen_ok -q "CONTROL"; then
+      capture "$name" || return 1
+      adb shell am force-stop "$CONTROL_PKG" || true
+      return 0
+    fi
+    sleep 0.4
+  done
+  mark_fail "对照应用没有出现 CONTROL ($name)"
+  capture "FAIL-$name" || true
+  return 1
+}
+
+set_night() {
+  local want="$1" got
+  if ! adb shell cmd uimode night "$want"; then
+    return 1
+  fi
+  got=$(adb shell cmd uimode night 2>/dev/null | tr -d '\r' || true)
+  printf '%s\n' "$got" | grep -qi "$want"
+}
+
+apply_font_scale() {
+  local want="$1" group="$2" got cfg i ok=0
+  if ! adb shell settings put system font_scale "$want"; then
+    mark_fail "设置 font_scale=$want 失败"
+    return 1
+  fi
+  got=$(adb shell settings get system font_scale 2>/dev/null | tr -d '\r' || true)
+  if ! python3 - "$got" "$want" <<'PY'
+import sys
+try:
+    sys.exit(0 if abs(float(sys.argv[1]) - float(sys.argv[2])) < 0.01 else 1)
+except ValueError:
+    sys.exit(1)
+PY
+  then
+    mark_fail "font_scale 读回是 ${got:-空}，期望 $want"
+    return 1
+  fi
+  for i in $(seq 1 20); do
+    cfg=$(adb shell dumpsys window displays 2>/dev/null | tr -d '\r' | grep -o 'fontScale=[0-9.]*' | head -1 || true)
+    if python3 - "${cfg#fontScale=}" "$want" <<'PY'
+import sys
+try:
+    sys.exit(0 if abs(float(sys.argv[1]) - float(sys.argv[2])) < 0.01 else 1)
+except ValueError:
+    sys.exit(1)
+PY
+    then
+      ok=1
+      break
+    fi
+    sleep 0.4
+  done
+  if [[ "$ok" != 1 ]]; then
+    mark_fail "dumpsys fontScale 不是 $want（${cfg:-空}）"
+    return 1
+  fi
+  printf 'font_scale_%s: settings=%s dumpsys=%s\n' "$group" "$got" "${cfg#fontScale=}" >>"$OUT/font-scales.txt"
+  log "font_scale $group settings=$got dumpsys=${cfg#fontScale=}"
+  adb shell am force-stop "$PKG" || true
 }
 
 ensure_logcat() {
@@ -310,16 +429,21 @@ set_force_dark() {
 }
 
 cold_start() {
-  local mode="$1"
+  local mode="$1" i
   if [[ "$mode" == "forcedark" ]]; then
-    adb shell cmd uimode night no >/dev/null 2>&1 || adb shell settings put secure ui_night_mode 1 || true
+    # Android 14 只在系统已经是深色时才强制反色。属性生效之后再切，zygote 重启会把之前的模式冲掉。
     set_force_dark 1 || return 1
-    shot_control "control-forcedark" || mark_fail "对照应用没有截到"
+    if ! set_night yes; then
+      mark_fail "强制深色需要系统深色，但没切过去"
+      return 1
+    fi
+    shot_control "control-forcedark" || return 1
   else
     set_force_dark 0 || return 1
-    adb shell cmd uimode night no >/dev/null 2>&1 || true
     if [[ "$mode" == "dark" ]]; then
-      adb shell cmd uimode night yes >/dev/null 2>&1 || adb shell settings put secure ui_night_mode 2 || true
+      set_night yes || mark_fail "没切到深色模式"
+    else
+      set_night no || mark_fail "没切回浅色模式"
     fi
   fi
   printf '%s\n' "$mode" >>"$OUT/cold-start-order.txt"
@@ -327,12 +451,24 @@ cold_start() {
   adb shell am force-stop "$PKG" || true
   sleep 0.4
   adb shell am start -n "$ACT" >/dev/null
-  if ! wait_for "我的作品" 30 && ! wait_for "添加作品" 8; then
-    mark_fail "冷启动后没等到首页 ($mode)"
-    capture "FAIL-boot-$(theme_suffix "$mode")" || true
-    return 1
-  fi
-  sleep 0.6
+  for i in $(seq 1 40); do
+    if app_crashed; then
+      mark_fail "冷启动日志里观阅崩溃了 ($mode)"
+      capture "FAIL-boot-$(theme_suffix "$mode")" || true
+      return 1
+    fi
+    if splash_only; then
+      sleep 0.45
+      continue
+    fi
+    if screen_ok -q "我的作品" || screen_ok -q "添加作品"; then
+      return 0
+    fi
+    sleep 0.45
+  done
+  mark_fail "冷启动后没等到首页 ($mode)"
+  capture "FAIL-boot-$(theme_suffix "$mode")" || true
+  return 1
 }
 
 back_key() {
@@ -343,7 +479,7 @@ back_key() {
 leave_record_if_open() {
   if screen_ok -q "保存记录"; then
     back_key
-    if screen_ok -q "放弃修改"; then
+    if screen_ok -q "放弃修改？"; then
       tap "放弃" || true
       sleep 0.3
     fi
@@ -384,7 +520,7 @@ reach_discard() {
   local i
   hide_keyboard
   for i in 1 2 3 4; do
-    if screen_ok -q "放弃修改" "继续编辑" "放弃"; then
+    if screen_ok -q "放弃修改？" "继续编辑" "放弃"; then
       return 0
     fi
     back_key
@@ -419,7 +555,7 @@ shoot_form() {
   if ! reach_discard; then
     mark_fail "没有出现放弃修改 ($suffix)"
   fi
-  shot_if "add-${suffix}-discard" "放弃修改" "继续编辑" "放弃" || return 1
+  shot_if "add-${suffix}-discard" "放弃修改？" "继续编辑" "放弃" || return 1
 }
 
 shoot_record() {
@@ -460,7 +596,7 @@ shoot_detail() {
   tap "作品操作" || mark_fail "点不开作品操作 ($suffix)"
   shot_if "detail-${suffix}-actions" "编辑作品" "删除作品" || mark_fail "作品操作菜单不对 ($suffix)"
   tap "删除作品" || mark_fail "点不开删除作品 ($suffix)"
-  shot_if "detail-${suffix}-delete" "删除后无法恢复" "删除" "取消" "!放弃修改" || mark_fail "删除确认框不对 ($suffix)"
+  shot_if "detail-${suffix}-delete" "删除后无法恢复" "删除" "取消" "!放弃修改？" || mark_fail "删除确认框不对 ($suffix)"
   tap "取消" || true
   sleep 0.3
   shoot_record "$suffix" || mark_fail "记录页流程中断 ($suffix)"
@@ -530,7 +666,12 @@ pass_create() {
 
 pass_existing() {
   local mode="$1" suffix="$2"
-  cold_start "$mode" || true
+  if ! cold_start "$mode"; then
+    if [[ "$mode" == "forcedark" ]]; then
+      mark_fail "强制深色没有准备好，不再拍带 forcedark 的图"
+      return 1
+    fi
+  fi
   open_add || return 1
   shoot_form "$suffix" || { mark_fail "添加页流程中断 ($suffix)"; return 1; }
   tap "放弃" || { mark_fail "没能放弃填写 ($suffix)"; return 1; }
@@ -547,10 +688,10 @@ pass_existing() {
 close_form() {
   local i
   for i in 1 2 3 4; do
-    if screen_ok -q "我的作品" && ! screen_ok -q "创建作品" && ! screen_ok -q "放弃修改"; then
+    if screen_ok -q "我的作品" && ! screen_ok -q "创建作品" && ! screen_ok -q "放弃修改？"; then
       return 0
     fi
-    if screen_ok -q "放弃修改"; then
+    if screen_ok -q "放弃修改？"; then
       tap "放弃" || true
       sleep 0.4
       continue
@@ -564,20 +705,22 @@ shoot_delete_confirm() {
   local name="$1"
   tap "作品操作" || { mark_fail "$name 点不开作品操作"; return 1; }
   tap "删除作品" || { mark_fail "$name 点不开删除作品"; return 1; }
-  shot_if "$name" "删除后无法恢复" "删除" "取消" "!放弃修改" || return 1
+  shot_if "$name" "删除后无法恢复" "删除" "取消" "!放弃修改？" || return 1
   tap "取消" || true
 }
 
 shoot_font_pass() {
   local tag="$1" scale="$2"
-  adb shell cmd uimode night no >/dev/null 2>&1 || true
-  adb shell settings put system font_scale "$scale" || true
-  cold_start light || true
+  # font2x 和最大档都是 2.0，合并成这一组，文件名用 fontmax。
+  set_night no || mark_fail "字号截图没切回浅色"
+  apply_font_scale "$scale" "$tag" || return 1
+  if ! cold_start light; then
+    mark_fail "$tag 冷启动失败，不再拍这组图"
+    return 1
+  fi
   shot_if "home-light-${tag}" "我的作品" "Frieren" "!给喜欢的故事，留一个位置。" || mark_fail "${tag} 首页不对"
   open_add || return 1
-  if [[ "$tag" == "font2x" ]]; then
-    shot_if "add-light-font2x" "添加作品" "作品名称" "创建作品" || mark_fail "font2x 添加页不对"
-  fi
+  shot_if "add-light-${tag}" "添加作品" "作品名称" "创建作品" || mark_fail "${tag} 添加页不对"
   if open_type_menu; then
     shot_if "add-light-${tag}-dropdown" "漫画" "电影" "剧集" || mark_fail "${tag} 下拉不对"
   else
@@ -590,20 +733,18 @@ shoot_font_pass() {
     mark_fail "${tag} 关添加页后不在首页"
   fi
   tap "Frieren" || { mark_fail "${tag} 进不了详情"; return 1; }
-  if [[ "$tag" == "font2x" ]]; then
-    shot_if "detail-light-font2x" "Frieren" "记录足迹" "添加记录" || mark_fail "font2x 详情不对"
-    tap "添加记录" || mark_fail "font2x 点不开记录页"
-    shot_if "record-light-font2x" "保存记录" "写一句话" || mark_fail "font2x 记录页不对"
-    leave_record_if_open
-    wait_screen 8 "Frieren" "记录足迹" || true
-    back_key
-    wait_screen 8 "我的作品" || true
-    tap "时间线" || mark_fail "font2x 点不开时间线"
-    shot_if "timeline-light-font2x" "时间线" "SmokeNote" || mark_fail "font2x 时间线不对"
-    tap "作品" || true
-    wait_screen 8 "我的作品" || true
-    tap "Frieren" || { mark_fail "font2x 回不到详情"; return 1; }
-  fi
+  shot_if "detail-light-${tag}" "Frieren" "记录足迹" "添加记录" || mark_fail "${tag} 详情不对"
+  tap "添加记录" || mark_fail "${tag} 点不开记录页"
+  shot_if "record-light-${tag}" "保存记录" "写一句话" || mark_fail "${tag} 记录页不对"
+  leave_record_if_open
+  wait_screen 8 "Frieren" "记录足迹" || true
+  back_key
+  wait_screen 8 "我的作品" || true
+  tap "时间线" || mark_fail "${tag} 点不开时间线"
+  shot_if "timeline-light-${tag}" "时间线" "SmokeNote" || mark_fail "${tag} 时间线不对"
+  tap "作品" || true
+  wait_screen 8 "我的作品" || true
+  tap "Frieren" || { mark_fail "${tag} 回不到详情"; return 1; }
   shoot_delete_confirm "confirm-delete-light-${tag}" || mark_fail "${tag} 删除确认框不对"
 }
 
@@ -696,30 +837,67 @@ def inverted(a, b, top, bot):
     la, lb = luma(a, top, bot), luma(b, top, bot)
     if la is None or lb is None:
         return None, la, lb
+    if min(la, lb) < 0.02:
+        return "blank", la, lb
     base = max(la, lb, 0.05)
     changed = abs(la - lb) / base >= 0.12
     return changed, la, lb
 
 top, bot = bars()
+label = __import__("os").environ.get("SMOKE_LABEL", "")
 control = inverted(out / "control-light.png", out / "control-forcedark.png", top, bot)
-subject = inverted(out / "home-light.png", out / "home-light-forcedark.png", top, bot)
+if label == "vc4":
+    subject = inverted(out / "home-light.png", out / "home-light-forcedark.png", top, bot)
+    subject_key = "force_dark_subject"
+else:
+    subject = inverted(out / "home-dark.png", out / "home-light-forcedark.png", top, bot)
+    subject_key = "force_dark_subject_vs_dark"
 
 def word(value):
+    if value == "blank":
+        return "画面全黑"
     if value is None:
         return "无法对比"
     return "已反色" if value else "未反色"
 
+fail = None
+if control[0] == "blank" or subject[0] == "blank":
+    verdict = "无法对比"
+    fail = "强制深色画面全黑，不能当反色"
+elif control[0] is not True:
+    verdict = "不适用"
+    fail = "对照没有反色"
+elif label == "vc4":
+    if subject[0] is True:
+        verdict = "已反色"
+    elif subject[0] is False:
+        verdict = "对照已反色，但 vc4 没有反色"
+        fail = verdict
+    else:
+        verdict = "无法对比"
+        fail = "vc4 没有可比的首页"
+elif subject[0] is False:
+    verdict = "开关生效，被测应用未反色"
+elif subject[0] is True:
+    verdict = "fix 的 forcedark 和 dark 不一致"
+    fail = verdict
+else:
+    verdict = "无法对比"
+    fail = "fix 没有可比的深色首页"
+
 lines = [
     f"force_dark_control: {word(control[0])}",
-    f"force_dark_subject: {word(subject[0])}",
+    f"{subject_key}: {word(subject[0])}",
 ]
 if control[1] is not None:
     lines.append(f"force_dark_control_luma: {control[1]:.3f} -> {control[2]:.3f}")
 if subject[1] is not None:
     lines.append(f"force_dark_subject_luma: {subject[1]:.3f} -> {subject[2]:.3f}")
 lines.append(f"force_dark_crop: top={top} bottom={bot}")
+lines.append(f"force_dark: {verdict}")
+if fail:
+    lines.append(f"force_dark_fail: {fail}")
 if control[0] is not True:
-    lines.append("force_dark: 不适用")
     checks = out / "checks.txt"
     if checks.exists():
         rewritten = []
@@ -729,19 +907,17 @@ if control[0] is not True:
             else:
                 rewritten.append(line)
         checks.write_text("\n".join(rewritten) + ("\n" if rewritten else ""), encoding="utf-8")
-elif subject[0]:
-    lines.append("force_dark: 已反色")
-else:
-    lines.append("force_dark: 开关生效，被测应用未反色")
 text = "\n".join(lines) + "\n"
 (out / "force-dark.txt").write_text(text, encoding="utf-8")
 print(text, end="")
 PY
   if [[ -f "$OUT/force-dark.txt" ]]; then
     cat "$OUT/force-dark.txt" >>"$OUT/steps.log"
-  fi
-  if [[ "${SMOKE_LABEL:-}" == "vc4" ]] && grep -q "开关生效，被测应用未反色" "$OUT/force-dark.txt" 2>/dev/null; then
-    mark_fail "对照已反色，但 vc4 没有反色"
+    local why
+    why=$(grep '^force_dark_fail:' "$OUT/force-dark.txt" | head -1 || true)
+    if [[ -n "$why" ]]; then
+      mark_fail "${why#force_dark_fail: }"
+    fi
   fi
 }
 
@@ -793,6 +969,10 @@ PY
     if [[ -f "$OUT/cold-starts.txt" ]]; then
       sed 's/^/  /' "$OUT/cold-starts.txt"
     fi
+    if [[ -f "$OUT/font-scales.txt" ]]; then
+      echo "font_scale:"
+      sed 's/^/  /' "$OUT/font-scales.txt"
+    fi
   } >>"$OUT/meta.txt"
 }
 
@@ -829,13 +1009,12 @@ main() {
   adb logcat -v threadtime >>"$OUT/logcat-full.txt" &
   echo $! >"$OUT/logcat.pid"
 
-  adb shell settings put system font_scale 1.0 || true
+  apply_font_scale 1.0 light || exit 1
   pass_create "$(theme_suffix light)"
   pass_existing dark "$(theme_suffix dark)"
-  pass_existing forcedark "$(theme_suffix forcedark)"
-  shoot_font_pass fontmax 1.3
-  shoot_font_pass font2x 2.0
-  adb shell settings put system font_scale 1.0 || true
+  pass_existing forcedark "$(theme_suffix forcedark)" || mark_fail "forcedark 这一组没有完成"
+  shoot_font_pass fontmax 2.0
+  apply_font_scale 1.0 restore || mark_fail "没能把字号设回 1.0"
 
   finish_logcat
   if [[ "$FAIL" != 0 ]]; then

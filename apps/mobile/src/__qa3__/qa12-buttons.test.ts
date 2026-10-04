@@ -194,4 +194,38 @@ describe('qa12 按钮规格', () => {
       expect(readFileSync(join(SRC, f), 'utf8')).not.toContain('保存记录');
     }
   });
+
+  it('加载中的按钮标 accessibilityState busy 和 disabled，并且 disabled，避免连点', () => {
+    const primary = buttons(render(createElement(ui.PrimaryButton, { label: '创建作品', busy: true, onPress: noop })))[0];
+    expect(primary.props.disabled).toBe(true);
+    expect(primary.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+    const dialog = buttons(render(createElement(ui.Dialog, {
+      visible: true, title: 't', cancelLabel: '取消', confirmLabel: '删除', busy: true, a11yBusyLabel: '正在删除', onCancel: noop, onConfirm: noop,
+    })));
+    for (const button of dialog) {
+      expect(button.props.disabled).toBe(true);
+      expect(button.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+    }
+  });
+
+  it('菜单行：minHeight 48、没有固定 height、文字不限行', () => {
+    const item = { label: '数据与备份', icon: 'db', onPress: noop };
+    const menu = render(createElement(ui.AnchoredMenu, {
+      visible: true, anchor: { x: 16, y: 80, width: 200, height: 48 }, onClose: noop, items: [item],
+    }));
+    const sheet = render(createElement(ui.ActionSheet, {
+      visible: true, caption: '更多', onClose: noop, items: [item],
+    }));
+    for (const tree of [menu, sheet]) {
+      const row = buttons(tree).find((button: any) => texts(button).some((node: any) => textOf(node) === '数据与备份'));
+      expect(row).toBeDefined();
+      const style = flat(row.props.style);
+      expect(style.minHeight).toBe(48);
+      expect(style.paddingVertical).toBe(12);
+      expect(style.height).toBeUndefined();
+      const label = texts(row).find((node: any) => textOf(node) === '数据与备份');
+      expect(label.props.numberOfLines).toBeUndefined();
+      expect(label.props.ellipsizeMode).toBeUndefined();
+    }
+  });
 });
