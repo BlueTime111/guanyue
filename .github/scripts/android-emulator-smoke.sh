@@ -698,14 +698,51 @@ back_key() {
   sleep 0.5
 }
 
-leave_record_if_open() {
-  if screen_ok -q "保存记录"; then
+skip_step() {
+  local name="$1"
+  printf 'SKIP %s 跳过（前置失败）\n' "$name" >>"$OUT/checks.txt"
+  log "跳过（前置失败） $name"
+}
+
+# 详情页的无障碍标识是「作品操作」。长按「添加记录」会打开记录页且键盘开着，
+# 第一次返回只收键盘。先截键盘还在的记录页，再仅在 mInputShown 时收键盘，然后返回。
+leave_record_to_detail() {
+  local suffix="$1" shot_name="${2:-}"
+  if ! screen_ok -q "保存记录"; then
+    if screen_ok -q "作品操作" "记录足迹" "!保存记录" "!放弃修改？"; then
+      return 0
+    fi
+    mark_fail "不在记录页，也没在详情 ($suffix)"
+    capture "FAIL-leave-record-${suffix}" || true
+    return 1
+  fi
+  if [[ -n "$shot_name" ]]; then
+    if ! wait_keyboard; then
+      mark_fail "记录页键盘没有弹起 ($suffix)"
+      capture "FAIL-${shot_name}-keyboard" || true
+    fi
+    shot_if "$shot_name" "保存记录" "写一句话" || true
+  fi
+  # hide_keyboard 自己看 mInputShown。键盘还在时它可能发出一次返回，那一下只收键盘。
+  hide_keyboard
+  if screen_ok -q "放弃修改？"; then
+    shot_if "record-${suffix}-discard" "放弃修改？" "继续编辑" "放弃" || true
+    tap "放弃" || { mark_fail "没能点放弃 ($suffix)"; capture "FAIL-record-${suffix}-discard" || true; return 1; }
+    sleep 0.45
+  elif screen_ok -q "保存记录"; then
     back_key
     if screen_ok -q "放弃修改？"; then
-      tap "放弃" || true
-      sleep 0.3
+      shot_if "record-${suffix}-discard" "放弃修改？" "继续编辑" "放弃" || true
+      tap "放弃" || { mark_fail "没能点放弃 ($suffix)"; capture "FAIL-record-${suffix}-discard" || true; return 1; }
+      sleep 0.45
     fi
   fi
+  if ! wait_screen 12 "作品操作" "记录足迹" "添加记录" "!保存记录" "!放弃修改？"; then
+    mark_fail "返回后没有回到详情 ($suffix)"
+    capture "FAIL-leave-record-${suffix}" || true
+    return 1
+  fi
+  log "回到详情 $suffix"
 }
 
 fill_title() {
@@ -837,7 +874,7 @@ shoot_record() {
     : >"$OUT/record-saved"
     return 0
   fi
-  leave_record_if_open
+  leave_record_to_detail "$suffix" || return 1
 }
 
 leave_edit() {
@@ -883,18 +920,19 @@ shoot_edit_keyboard() {
 
 shoot_detail() {
   local suffix="$1"
-  if ! wait_screen 16 "Frieren" "记录足迹" "添加记录"; then
+  if ! wait_screen 16 "Frieren" "记录足迹" "添加记录" "作品操作"; then
     mark_fail "详情没打开 ($suffix)"
     capture "FAIL-detail-${suffix}" || true
     printf 'FAIL %s\n' "detail-${suffix}" >>"$OUT/checks.txt"
     return 1
   fi
+  : >"$OUT/work-created"
   shot_if "detail-${suffix}" "Frieren" "记录足迹" "添加记录" "!给喜欢的故事，留一个位置。" || return 1
   shoot_edit_keyboard "$suffix" || mark_fail "编辑页键盘流程中断 ($suffix)"
   wait_screen 8 "Frieren" "记录足迹" "添加记录" || true
   press_shot "添加记录" "detail-${suffix}-pressed" "Frieren" "记录足迹" "添加记录" || mark_fail "没截到主按钮按压 ($suffix)"
-  leave_record_if_open
-  wait_screen 8 "Frieren" "记录足迹" || true
+  leave_record_to_detail "$suffix" "record-${suffix}" || true
+  wait_screen 8 "作品操作" "记录足迹" "添加记录" || true
   tap "作品操作" || mark_fail "点不开作品操作 ($suffix)"
   shot_if "detail-${suffix}-actions" "编辑作品" "删除作品" || mark_fail "作品操作菜单不对 ($suffix)"
   tap "删除作品" || mark_fail "点不开删除作品 ($suffix)"
@@ -1024,8 +1062,13 @@ shoot_delete_confirm() {
 }
 
 # 收起键盘后信纸是 7 行。写入 7 个短行再截图，用来看横线是否压在每行字下面。
+# 作品没建成时不拍首页或别的画面，只把这一步标成跳过。
 shoot_filled_paper() {
   local tag="$1" scale="$2" i
+  if [[ ! -f "$OUT/work-created" ]]; then
+    skip_step "record-paper-$tag"
+    return 0
+  fi
   set_night no || mark_fail "信纸截图没切回浅色"
   apply_font_scale "$scale" "paper-$tag" || return 1
   if ! cold_start light; then
@@ -1099,8 +1142,8 @@ shoot_font_pass() {
     capture "FAIL-record-light-${tag}-keyboard" || true
   fi
   shot_if "record-light-${tag}" "保存记录" "写一句话" || mark_fail "${tag} 记录页不对"
-  leave_record_if_open
-  wait_screen 8 "Frieren" "记录足迹" || true
+  leave_record_to_detail "light-${tag}" || true
+  wait_screen 8 "作品操作" "记录足迹" "添加记录" || true
   back_key
   wait_screen 8 "我的作品" || true
   tap "时间线" || mark_fail "${tag} 点不开时间线"
