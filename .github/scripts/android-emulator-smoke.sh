@@ -422,7 +422,12 @@ PY
     return 1
   fi
   for i in $(seq 1 20); do
-    cfg=$(adb shell dumpsys window displays 2>/dev/null | tr -d '\r' | grep -o 'fontScale=[0-9.]*' | head -1 || true)
+    # API 34 的 dumpsys 不写 fontScale=，字号是 mGlobalConfiguration={1.0 ...} 的第一个数。
+    dump=$(adb shell dumpsys window 2>/dev/null | tr -d '\r' || true)
+    cfg=$(printf '%s\n' "$dump" | grep -o 'fontScale=[0-9.]*' | head -1 || true)
+    if [[ -z "$cfg" ]]; then
+      cfg=$(printf '%s\n' "$dump" | sed -n 's/.*mGlobalConfiguration={\([0-9.][0-9.]*\).*/fontScale=\1/p' | head -1 || true)
+    fi
     if python3 - "${cfg#fontScale=}" "$want" <<'PY'
 import sys
 try:
@@ -536,10 +541,19 @@ cold_start() {
     capture "FAIL-boot-$(theme_suffix "$mode")" || true
     return 1
   fi
-  for i in $(seq 1 40); do
+  # 慢的冷启动要到 30 秒才出首帧。这里用墙钟 60 秒，不按轮数折算。
+  local start_ms now_ms waited
+  start_ms=$(date +%s%3N)
+  while true; do
+    now_ms=$(date +%s%3N)
+    waited=$(( now_ms - start_ms ))
+    if (( waited >= 60000 )); then
+      break
+    fi
     if app_crashed; then
       mark_fail "冷启动日志里观阅崩溃了 ($mode)"
       capture "FAIL-boot-$(theme_suffix "$mode")" || true
+      printf 'cold_start_wait_%s: %s ms crash\n' "$mode" "$waited" >>"$OUT/cold-start-waits.txt"
       return 1
     fi
     if splash_only; then
@@ -547,10 +561,13 @@ cold_start() {
       continue
     fi
     if screen_ok -q "我的作品" || screen_ok -q "添加作品"; then
+      printf 'cold_start_wait_%s: %s ms\n' "$mode" "$waited" >>"$OUT/cold-start-waits.txt"
+      log "冷启动等到首页 $mode ${waited}ms"
       return 0
     fi
     sleep 0.45
   done
+  printf 'cold_start_wait_%s: %s ms timeout\n' "$mode" "$waited" >>"$OUT/cold-start-waits.txt"
   mark_fail "冷启动后没等到首页 ($mode)"
   capture "FAIL-boot-$(theme_suffix "$mode")" || true
   return 1
@@ -1058,6 +1075,49 @@ PY
       echo "font_scale:"
       sed 's/^/  /' "$OUT/font-scales.txt"
     fi
+    if [[ -f "$OUT/cold-start-waits.txt" ]]; then
+      echo "cold_start_wait:"
+      sed 's/^/  /' "$OUT/cold-start-waits.txt"
+    fi
+    echo "boot_timing:"
+    python3 - "$OUT/logcat-full.txt" <<'PY'
+import re, sys
+from datetime import datetime
+from pathlib import Path
+text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").splitlines() if Path(sys.argv[1]).exists() else []
+ts_re = re.compile(r"^(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})")
+def parse(line):
+    m = ts_re.match(line)
+    if not m:
+        return None
+    return datetime.strptime("2026-" + m.group(1), "%Y-%m-%d %H:%M:%S.%f")
+rows = []
+seen = set()
+for line in text:
+    t = parse(line)
+    if t is None:
+        continue
+    key = (line[:23], line[30:160])
+    if key in seen:
+        continue
+    seen.add(key)
+    rows.append((t, line))
+starts = [(t, line) for t, line in rows if "GuanyueSmoke" in line and "COLD_START " in line]
+if not starts:
+    print("  none")
+for i, (ts, line) in enumerate(starts):
+    mode = line.split("COLD_START ", 1)[1].strip().split()[0]
+    end = starts[i + 1][0] if i + 1 < len(starts) else None
+    window = [(t, l) for t, l in rows if t >= ts and (end is None or t < end)]
+    proc = next((t for t, l in window if "Start proc" in l and "com.leonxgp.guanyue" in l), None)
+    running = next((t for t, l in window if 'Running "main"' in l or "Running main" in l), None)
+    displayed = next((t for t, l in window if "Displayed com.leonxgp.guanyue/.MainActivity" in l), None)
+    def delta(a, b):
+        if a is None or b is None:
+            return "na"
+        return f"{(b - a).total_seconds():.3f}s"
+    print(f"  {mode} proc_to_running={delta(proc, running)} proc_to_displayed={delta(proc, displayed)}")
+PY
   } >>"$OUT/meta.txt"
 }
 
