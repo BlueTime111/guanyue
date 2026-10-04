@@ -109,7 +109,7 @@ capture() {
     return 1
   fi
   if command -v convert >/dev/null 2>&1; then
-    convert "$OUT/$name.png.tmp" -resize '720x>' -strip -define png:compression-level=9 "$OUT/$name.png" \
+    convert "$OUT/$name.png.tmp" -strip -define png:compression-level=9 "$OUT/$name.png" \
       || cp "$OUT/$name.png.tmp" "$OUT/$name.png"
   else
     cp "$OUT/$name.png.tmp" "$OUT/$name.png"
@@ -464,6 +464,10 @@ main() {
   fi
   log "install $apk"
   adb install -r -d "$apk" | tee -a "$OUT/steps.log"
+  adb shell wm size 1080x2400 || true
+  adb shell wm density 420 || true
+  sleep 0.5
+  log "display $(adb shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ') $(adb shell wm density 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
   adb logcat -c || true
   adb logcat -v time >"$OUT/logcat-full.txt" &
   echo $! >"$OUT/logcat.pid"

@@ -185,14 +185,18 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           placeholderTextColor={palette.placeholder}
           style={{
             marginTop: 8,
-            height: 52,
+            minHeight: 52,
             borderRadius: 14,
             borderWidth: titleError ? 1.5 : 1,
             borderColor: titleError ? palette.danger : palette.lineField,
             backgroundColor: palette.surface,
             paddingHorizontal: 16,
+            paddingVertical: 14,
             color: palette.text,
             fontSize: inputType.fontSize,
+            lineHeight: inputType.lineHeight,
+            includeFontPadding: false,
+            textAlignVertical: 'center',
           }}
         />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -216,10 +220,11 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
             borderColor: typeError ? palette.danger : palette.lineField,
             backgroundColor: palette.surface,
             paddingHorizontal: 16,
+            paddingVertical: 14,
             flexDirection: 'row',
             alignItems: 'center',
           }}>
-          <Text style={{ flex: 1, color: type ? palette.text : palette.placeholder, fontSize: inputType.fontSize }}>{type ? WORK_TYPE_LABEL[type] : '请选择类型'}</Text>
+          <Text style={{ flex: 1, color: type ? palette.text : palette.placeholder, fontSize: inputType.fontSize, lineHeight: inputType.lineHeight, includeFontPadding: false, textAlignVertical: 'center' }}>{type ? WORK_TYPE_LABEL[type] : '请选择类型'}</Text>
           <Icon name="down" size={20} color={palette.text2} />
         </Pressable>
         {typeError ? <FieldError message={typeError} /> : null}
@@ -274,6 +279,8 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       <Dialog
         visible={askLeave}
         title="放弃修改？"
+        icon="pen"
+        iconTone="neutral"
         body="还没有保存，离开后这次填写不会保留。"
         cancelLabel="继续编辑"
         confirmLabel="放弃"

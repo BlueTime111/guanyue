@@ -121,8 +121,8 @@ export function PrimaryButton({
         alignItems: 'center',
         justifyContent: 'center',
         flexDirection: 'row',
-        flexWrap: 'wrap',
         gap: 6,
+        ...(compact ? { flex: 1, alignSelf: 'stretch' as const, minWidth: 0 } : null),
         transform: [{ scale: pressed && !locked ? 0.96 : 1 }],
       })}>
       {busy && !showBusyText ? (
@@ -140,6 +140,9 @@ export function PrimaryButton({
           fontSize: type.fontSize,
           lineHeight: showBusyText ? undefined : type.lineHeight,
           fontWeight: '700',
+          textAlign: 'center',
+          textAlignVertical: 'center',
+          includeFontPadding: false,
         }}>
         {showBusyText ? busyLabel : label}
       </Text>
@@ -165,6 +168,8 @@ export function QuietButton({
       onPress={onPress}
       style={({ pressed }) => ({
         flex: 1,
+        alignSelf: 'stretch',
+        minWidth: 0,
         minHeight: 44,
         borderRadius: 14,
         paddingHorizontal: 18,
@@ -172,7 +177,7 @@ export function QuietButton({
         justifyContent: 'center',
         backgroundColor: pressed ? palette.surfacePressed : palette.surface2,
       })}>
-      <Text style={{ flexShrink: 1, textAlign: 'center', color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ flexShrink: 1, textAlign: 'center', textAlignVertical: 'center', includeFontPadding: false, color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: '600' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -192,11 +197,14 @@ export function Dialog({
   onConfirm,
   onBackdrop,
   backdropCloses = true,
+  iconTone,
 }: {
   visible: boolean;
   title: string;
   body?: string;
   icon?: IconName;
+  /** 图标块配色。不传时跟着确认按钮：危险确认用 danger，否则中性。 */
+  iconTone?: 'neutral' | 'danger';
   children?: ReactNode;
   cancelLabel?: string;
   confirmLabel: string;
@@ -211,6 +219,9 @@ export function Dialog({
   const { palette } = useTheme();
   const titleType = useType(17, 24);
   const bodyType = useType(13.5, 21);
+  const tone = iconTone ?? (danger ? 'danger' : 'neutral');
+  const iconBg = tone === 'danger' ? palette.dangerSoft : palette.surface2;
+  const iconFg = tone === 'danger' ? palette.danger : palette.text2;
 
   useEffect(() => {
     if (!visible) return;
@@ -233,8 +244,8 @@ export function Dialog({
           onPress={() => {}}
           style={{ width: '100%', maxWidth: 360, borderRadius: 20, backgroundColor: palette.surface, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 18 }}>
           {icon ? (
-            <View style={{ alignSelf: 'center', width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface2, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
-              <Icon name={icon} size={22} color={palette.text2} />
+            <View style={{ alignSelf: 'center', width: 44, height: 44, borderRadius: 12, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
+              <Icon name={icon} size={22} color={iconFg} />
             </View>
           ) : null}
           <Text accessibilityRole="header" style={{ textAlign: 'center', color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>
@@ -242,9 +253,13 @@ export function Dialog({
           </Text>
           {body ? <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text2, fontSize: bodyType.fontSize, lineHeight: bodyType.lineHeight }}>{body}</Text> : null}
           {children}
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
-            {cancelLabel && onCancel ? <QuietButton label={cancelLabel} onPress={onCancel} disabled={busy} /> : null}
-            <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 18 }}>
+            {cancelLabel && onCancel ? (
+              <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
+                <QuietButton label={cancelLabel} onPress={onCancel} disabled={busy} />
+              </View>
+            ) : null}
+            <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
               <PrimaryButton compact label={confirmLabel} danger={danger} busy={busy} onPress={onConfirm} />
             </View>
           </View>

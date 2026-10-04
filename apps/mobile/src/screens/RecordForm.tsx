@@ -298,6 +298,8 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       <Dialog
         visible={askLeave}
         title="放弃修改？"
+        icon="pen"
+        iconTone="neutral"
         body="还没有保存，离开后不会留下这些文字。"
         cancelLabel="继续编辑"
         confirmLabel="放弃"
