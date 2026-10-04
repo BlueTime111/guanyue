@@ -1,4 +1,4 @@
-import { WORK_TYPE_LABEL, WORK_TYPES, countGraphemes, formatDateTime, isSameTitle, trimTitleEdges, validateTitle, type WorkType } from '@guanyue/shared';
+import { WORK_TYPE_LABEL, WORK_TYPES, countGraphemes, formatDateTime, isSameTitle, isWorkUnchanged, trimTitleEdges, validateTitle, type WorkType } from '@guanyue/shared';
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icon';
 import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } from '@/components/ui';
 import { workTypeIcon } from '@/copy/dialogs';
 import { getWork, insertWorkOnce, listWorkSummaries, updateWork } from '@/db/repository';
-import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
+import { clearMemoryDraft, readMemoryDraft, writeMemoryDraft } from '@/draft/memory';
 import { createId, nowMs } from '@/lib/id';
 import { pickSameTitle } from '@/list/works';
 import { usePx, useType } from '@/theme/scale';
@@ -82,7 +82,8 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   useEffect(() => {
     if (!ready) return;
     const dirty = title !== initial.title || type !== initial.type;
-    rememberDraft(draftKey, JSON.stringify({ id: formIdentity, title, type }), dirty);
+    if (dirty) writeMemoryDraft(draftKey, JSON.stringify({ id: formIdentity, title, type }));
+    else clearMemoryDraft(draftKey);
   }, [ready, draftKey, formIdentity, title, type, initial.title, initial.type]);
 
   const dirty = title !== initial.title || type !== initial.type;
@@ -116,7 +117,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
     setTitleError(checked.ok ? '' : checked.message);
     setTypeError(missingType ? '请选择类型' : '');
     if (!checked.ok || !type) return;
-    if (mode === 'edit' && workId && initial.type && checked.title === trimTitleEdges(initial.title) && type === initial.type) {
+    if (mode === 'edit' && workId && initial.type && checked.title === trimTitleEdges(initial.title) && isWorkUnchanged(initial.title, initial.type, title, type)) {
       clearMemoryDraft(draftKey);
       allowLeave.current = true;
       router.back();
