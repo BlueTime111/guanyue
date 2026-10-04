@@ -33,6 +33,11 @@ export function useStructuralScale(): number {
   return ticketScale(useFontScale());
 }
 
+/** 图标或单选圈相对第一行文字顶部的偏移。lineHeight 传设计行高；实际行高是它乘系统字号。 */
+export function firstLineIconOffset(lineHeight: number, iconSize: number, fontScale: number): number {
+  return (lineHeight * fontScale - iconSize) / 2;
+}
+
 /** 网页不会自动放大 Text，字号和行高都乘系统倍数。
  *  原生 Android / iOS 会按系统字号放大 fontSize 和 lineHeight，这里不再乘，避免 2× 变成 4×。 */
 export function useType(size: number, lineHeight?: number): { fontSize: number; lineHeight?: number } {

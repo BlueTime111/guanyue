@@ -208,7 +208,15 @@ describe('qa12 按钮规格', () => {
     }
   });
 
-  it('操作表和单选面板是 52 加上下 14，弹出菜单是 48 加 12，下拉行垂直居中', () => {
+  it('菜单、操作表、单选行都顶对齐第一行，行高按字号表', () => {
+    const { firstLineIconOffset } = require('@/theme/scale');
+    expect(firstLineIconOffset(20, 18, 1)).toBe(1);
+    expect(firstLineIconOffset(20, 18, 2)).toBe(11);
+    expect(firstLineIconOffset(24, 18, 1)).toBe(3);
+    expect(firstLineIconOffset(24, 18, 2)).toBe(15);
+    expect(firstLineIconOffset(24, 20, 1)).toBe(2);
+    expect(firstLineIconOffset(24, 20, 2)).toBe(14);
+
     const item = { label: '数据与备份', icon: 'db', onPress: noop };
     const menu = render(createElement(ui.AnchoredMenu, {
       visible: true, anchor: { x: 16, y: 80, width: 200, height: 48 }, onClose: noop, items: [item],
@@ -216,41 +224,68 @@ describe('qa12 按钮规格', () => {
     const sheet = render(createElement(ui.ActionSheet, {
       visible: true, caption: '更多', onClose: noop, items: [item],
     }));
+    const radio = render(createElement(ui.RadioRow, { label: '最近记录', hint: '新的在前', selected: false, onPress: noop }));
     const menuRow = buttons(menu).find((button: any) => texts(button).some((node: any) => textOf(node) === '数据与备份'));
     const sheetRow = buttons(sheet).find((button: any) => texts(button).some((node: any) => textOf(node) === '数据与备份'));
-    expect(flat(menuRow.props.style)).toMatchObject({ minHeight: 48, paddingVertical: 12, justifyContent: 'center' });
-    expect(flat(menuRow.props.style).height).toBeUndefined();
-    expect(flat(sheetRow.props.style)).toMatchObject({ minHeight: 52, paddingVertical: 14, alignItems: 'center' });
-    expect(flat(sheetRow.props.style).height).toBeUndefined();
-    for (const row of [menuRow, sheetRow]) {
-      const label = texts(row).find((node: any) => textOf(node) === '数据与备份');
-      expect(label.props.numberOfLines).toBeUndefined();
-      expect(label.props.ellipsizeMode).toBeUndefined();
+    const radioRow = radio.root.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityRole === 'radio')[0];
+    for (const row of [menuRow, sheetRow, radioRow]) {
+      const style = flat(row.props.style);
+      expect(style.alignItems).toBe('flex-start');
+      expect(style.justifyContent).toBeUndefined();
     }
+    expect(flat(menuRow.props.style)).toMatchObject({ minHeight: 48, paddingVertical: 12 });
+    expect(flat(sheetRow.props.style)).toMatchObject({ minHeight: 52, paddingVertical: 14 });
+    expect(flat(radioRow.props.style)).toMatchObject({ minHeight: 52, paddingVertical: 14 });
+
+    const menuLabel = texts(menuRow).find((node: any) => textOf(node) === '数据与备份');
+    const sheetLabel = texts(sheetRow).find((node: any) => textOf(node) === '数据与备份');
+    const radioLabel = texts(radioRow).find((node: any) => textOf(node) === '最近记录');
+    expect(menuLabel.props.style).toMatchObject({ fontSize: 15, lineHeight: 20, fontWeight: '400', marginTop: 2 });
+    expect(sheetLabel.props.style).toMatchObject({ fontSize: 15, lineHeight: 24, fontWeight: '600' });
+    expect(radioLabel.props.style).toMatchObject({ fontSize: 16, lineHeight: 24 });
+    expect(menuLabel.props.numberOfLines).toBeUndefined();
+    expect(sheetLabel.props.numberOfLines).toBeUndefined();
+
+    const menuIcon = menuRow.findAll((node: any) => node.type === 'Icon' && node.props.size === 18)[0];
+    const sheetIcon = sheetRow.findAll((node: any) => node.type === 'Icon' && node.props.size === 18)[0];
+    const radioMark = radioRow.findAll((node: any) => node.type === 'View' && flat(node.props.style).width === 20)[0];
+    // 菜单图标从文字顶部再偏 1，文字自己还有上边距 2，所以 marginTop 是 3。
+    expect(flat(menuIcon.props.style).marginTop).toBe(2 + firstLineIconOffset(20, 18, 1));
+    expect(flat(sheetIcon.props.style).marginTop).toBe(3);
+    expect(flat(radioMark.props.style).marginTop).toBe(2);
+
     const srcRoot = join(process.cwd(), 'src');
     for (const file of ['app/index.tsx', 'app/timeline.tsx']) {
-      const src = readFileSync(join(srcRoot, file), 'utf8');
-      const at = src.indexOf('accessibilityRole="radio"');
-      const row = src.slice(at, at + 280);
-      expect(row).toMatch(/minHeight:\s*52/);
-      expect(row).toMatch(/paddingVertical:\s*14/);
+      expect(readFileSync(join(srcRoot, file), 'utf8')).toContain('<RadioRow');
     }
   });
 
-  it('2× 字号时下拉图标按放大后的行高跟第一行对齐', () => {
-    const { FontScaleProvider } = require('@/theme/scale');
+  it('2× 字号时图标仍按第一行偏移，传给 Text 的行高不叠乘', () => {
+    const { FontScaleProvider, firstLineIconOffset } = require('@/theme/scale');
     const item = { label: '数据与备份', icon: 'db', onPress: noop };
     const wrap = (node: any) => createElement(FontScaleProvider, { forced: 2 }, node);
     const menu = render(wrap(createElement(ui.AnchoredMenu, {
       visible: true, anchor: { x: 16, y: 80, width: 200, height: 48 }, onClose: noop, items: [item],
     })));
+    const sheet = render(wrap(createElement(ui.ActionSheet, {
+      visible: true, caption: '更多', onClose: noop, items: [item],
+    })));
+    const radio = render(wrap(createElement(ui.RadioRow, { label: '最近记录', selected: true, onPress: noop })));
     const menuIcon = menu.root.findAll((n: any) => n.type === 'Icon' && n.props.size === 18)[0];
     const menuLabel = texts(menu.root).find((node: any) => textOf(node) === '数据与备份');
-    // 传给 Text 的 lineHeight 仍是 20。实际行高按 20×2 算，图标偏移 (40-18)/2 = 11。
-    expect(flat(menuIcon.props.style).marginTop).toBe(11);
-    expect(menuLabel.props.style.fontSize).toBe(15);
+    const sheetIcon = sheet.root.findAll((n: any) => n.type === 'Icon' && n.props.size === 18)[0];
+    const sheetLabel = texts(sheet.root).find((node: any) => textOf(node) === '数据与备份');
+    const radioRow = radio.root.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityRole === 'radio')[0];
+    const radioMark = radioRow.findAll((node: any) => node.type === 'View' && flat(node.props.style).width === 20)[0];
+    const radioLabel = texts(radioRow).find((node: any) => textOf(node) === '最近记录');
+    expect(firstLineIconOffset(20, 18, 2)).toBe(11);
+    expect(flat(menuIcon.props.style).marginTop).toBe(2 + 11);
     expect(menuLabel.props.style.lineHeight).toBe(20);
-    expect(menuLabel.props.style.marginTop).toBe(0);
+    expect(menuLabel.props.style.marginTop).toBe(2);
+    expect(sheetLabel.props.style.lineHeight).toBe(24);
+    expect(flat(sheetIcon.props.style).marginTop).toBe(15);
+    expect(radioLabel.props.style.lineHeight).toBe(24);
+    expect(flat(radioMark.props.style).marginTop).toBe(14);
   });
 
   it('原生文字不叠乘', () => {

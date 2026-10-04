@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { DateHeader, EmptyMark, TimelineTicket } from '@/components/rows';
-import { AnchoredMenu, Sheet, useAnchor } from '@/components/ui';
+import { AnchoredMenu, RadioRow, Sheet, useAnchor } from '@/components/ui';
 import { getMeta, queryTimeline, setMeta, type TimelineItem } from '@/db/repository';
 import { useDataSignal } from '@/db/signal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
@@ -249,10 +249,7 @@ export default function TimelineScreen() {
           const label = item === 'ALL' ? '全部' : WORK_TYPE_LABEL[item];
           const selected = filter === item;
           return (
-            <Pressable key={item} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => void choose(item)} style={{ minHeight: 52, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: selected ? 6 : 2, borderColor: selected ? palette.accent : palette.track }} />
-              <Text style={{ color: selected ? palette.accent : palette.text, fontSize: px(16), fontWeight: selected ? '600' : '400' }}>{label}</Text>
-            </Pressable>
+            <RadioRow key={item} label={label} selected={selected} onPress={() => void choose(item)} />
           );
         })}
       </Sheet>
