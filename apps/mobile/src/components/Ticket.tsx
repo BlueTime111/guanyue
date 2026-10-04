@@ -15,10 +15,11 @@ import {
   ticketScale,
 } from '@guanyue/shared';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, Text, View, type TextStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import type { Palette } from '@/theme/palette';
+import { POSTMARK_LINE_TEXT } from '@/text/postmarkLine';
 import { ticketElevation } from '@/theme/elevation';
 import { useFontScale } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -156,7 +157,7 @@ export function Postmark({
   );
 }
 
-/** 邮戳里的一行字：单行、缩到能放下，最小 0.8，绝不出现省略号。 */
+/** 邮戳里的一行字。缩到 0.8 还放不下就按内圈裁切，任何情况下都不出现省略号。 */
 export function StampLine({
   text,
   size,
@@ -180,28 +181,31 @@ export function StampLine({
     if (!node || width <= 0) return;
     node.style.whiteSpace = 'nowrap';
     node.style.textOverflow = 'clip';
+    node.style.overflow = 'hidden';
     node.style.fontSize = `${size}px`;
     const needed = node.scrollWidth;
-    const ratio = needed > width && needed > 0 ? Math.min(1, width / needed) : 1;
+    const raw = needed > width && needed > 0 ? Math.min(1, width / needed) : 1;
+    const ratio = Math.max(POSTMARK_MIN_FONT_SCALE, raw);
     setFit((current) => (Math.abs(current - ratio) < 0.005 ? current : ratio));
   }, [size, text, width]);
   const shown = Platform.OS === 'web' ? fit : 1;
   return (
     <Text
       ref={ref}
-      numberOfLines={1}
-      adjustsFontSizeToFit
-      minimumFontScale={POSTMARK_MIN_FONT_SCALE}
-      maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER}
-      ellipsizeMode="clip"
-      style={{
-        width,
-        color,
-        fontWeight: weight,
-        textAlign: 'center',
-        fontSize: size * shown,
-        lineHeight: lineHeight * shown,
-      }}>
+      {...POSTMARK_LINE_TEXT}
+      style={
+        {
+          width,
+          overflow: 'hidden',
+          color,
+          fontWeight: weight,
+          textAlign: 'center',
+          fontSize: size * shown,
+          lineHeight: lineHeight * shown,
+          textOverflow: 'clip',
+          whiteSpace: 'nowrap',
+        } as TextStyle
+      }>
       {text}
     </Text>
   );
