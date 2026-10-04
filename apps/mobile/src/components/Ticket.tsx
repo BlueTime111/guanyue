@@ -14,12 +14,15 @@ import {
   recordStubWidth,
   ticketScale,
 } from '@guanyue/shared';
-import { useState, type ReactNode } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Platform, Text, View, type TextStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import type { Palette } from '@/theme/palette';
+import { POSTMARK_LINE_TEXT } from '@/text/postmarkLine';
+import { ticketElevation } from '@/theme/elevation';
 import { useFontScale } from '@/theme/scale';
+import { useTheme } from '@/theme/Theme';
 
 export const SERIF = 'GySerif';
 
@@ -88,7 +91,10 @@ export function TicketCard({
   accessibilityLabel?: string;
 }) {
   const [height, setHeight] = useState(0);
-  const { stub: stubWidth, radius, corner, inset, minHeight } = metrics(variant, useFontScale());
+  const { scheme } = useTheme();
+  const fontScale = useFontScale();
+  const { stub: stubWidth, radius, corner, inset, minHeight } = metrics(variant, fontScale);
+  const miniPad = 11 * ticketScale(fontScale);
   return (
     <View
       accessibilityLabel={accessibilityLabel}
@@ -100,14 +106,14 @@ export function TicketCard({
         borderColor: palette.cardLine,
         overflow: 'hidden',
         minHeight,
-        boxShadow: '0 1px 2px rgba(60, 50, 30, 0.06)',
-        elevation: 1,
+        boxShadow: scheme === 'dark' ? '0 2px 6px rgba(0, 0, 0, 0.55)' : '0 1px 2px rgba(60, 50, 30, 0.06)',
+        elevation: ticketElevation(scheme),
       }}>
       <View style={{ flexDirection: 'row', minHeight }}>
-        <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: 10 }}>
+        <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>
           {stub}
         </View>
-        <View style={{ flex: 1, paddingTop: 10, paddingRight: 14, paddingBottom: 11, paddingLeft: 12 }}>{body}</View>
+        <View style={{ flex: 1, justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? miniPad : 10, paddingRight: 14, paddingBottom: variant === 'mini' ? miniPad : 11, paddingLeft: 12 }}>{body}</View>
       </View>
       <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {height > 0 ? <Perforation height={height} inset={inset} color={palette.perf} /> : null}
@@ -133,7 +139,7 @@ export function Postmark({
   const dateSize = year ? POSTMARK_PREVIOUS_DATE_FONT : POSTMARK_DATE_FONT;
   const dateLine = year ? 13 : 14;
   const webFactor = Platform.OS === 'web' ? Math.min(fontScale, POSTMARK_MAX_FONT_MULTIPLIER) : 1;
-  const textWidth = Math.max(24, diameter - 16);
+  const textWidth = Math.max(24, diameter - 8);
   return (
     <View
       accessibilityElementsHidden
@@ -144,26 +150,71 @@ export function Postmark({
         <Circle cx={center} cy={center} r={center - 4} stroke={palette.stamp} strokeWidth={1} strokeOpacity={0.75} fill="none" />
       </Svg>
       <View style={{ width: textWidth, alignItems: 'center' }}>
-        {year ? (
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={POSTMARK_MIN_FONT_SCALE}
-            maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER}
-            style={{ color: palette.stamp, fontSize: 9 * webFactor, lineHeight: 11 * webFactor, fontWeight: '600', textAlign: 'center' }}>
-            {year}
-          </Text>
-        ) : null}
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={POSTMARK_MIN_FONT_SCALE}
-          maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER}
-          style={{ color: palette.stamp, fontSize: dateSize * webFactor, lineHeight: dateLine * webFactor, fontWeight: '700', textAlign: 'center' }}>
-          {date}
-        </Text>
+        {year ? <StampLine text={year} size={9 * webFactor} lineHeight={11 * webFactor} weight="600" color={palette.stamp} width={textWidth} /> : null}
+        <StampLine text={date} size={dateSize * webFactor} lineHeight={dateLine * webFactor} weight="700" color={palette.stamp} width={textWidth} />
       </View>
     </View>
+  );
+}
+
+/** 邮戳里的一行字。缩到 0.8 还放不下就按内圈裁切，任何情况下都不出现省略号。 */
+export function StampLine({
+  text,
+  size,
+  lineHeight,
+  weight,
+  color,
+  width,
+  ...stampText
+}: {
+  text: string;
+  size: number;
+  lineHeight: number;
+  weight: '600' | '700';
+  color: string;
+  width: number;
+} & Record<string, unknown>) {
+  const ref = useRef<Text>(null);
+  const [fit, setFit] = useState(1);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = ref.current as unknown as HTMLElement | null;
+    if (!node || width <= 0) return;
+    node.style.whiteSpace = 'nowrap';
+    node.style.textOverflow = 'clip';
+    node.style.overflow = 'hidden';
+    node.style.fontSize = `${size}px`;
+    const needed = node.scrollWidth;
+    const raw = needed > width && needed > 0 ? Math.min(1, width / needed) : 1;
+    const ratio = Math.max(POSTMARK_MIN_FONT_SCALE, raw);
+    setFit((current) => (Math.abs(current - ratio) < 0.005 ? current : ratio));
+  }, [size, text, width]);
+  const shown = Platform.OS === 'web' ? fit : 1;
+  return (
+    <Text
+      ref={ref}
+      {...POSTMARK_LINE_TEXT}
+      {...stampText}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={POSTMARK_MIN_FONT_SCALE}
+      maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER}
+      ellipsizeMode="clip"
+      style={
+        {
+          width,
+          overflow: 'hidden',
+          color,
+          fontWeight: weight,
+          textAlign: 'center',
+          fontSize: size * shown,
+          lineHeight: lineHeight * shown,
+          textOverflow: 'clip',
+          whiteSpace: 'nowrap',
+        } as TextStyle
+      }>
+      {text}
+    </Text>
   );
 }
 

@@ -7,6 +7,7 @@ import {
   cappedTextLineHeight,
   formatClock,
   formatDate,
+  normalizeNote,
   noteExceedsLimit,
   noteLiveCount,
   postmarkDiameter,
@@ -21,8 +22,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { Icon } from '@/components/Icon';
+import { StampLine } from '@/components/Ticket';
+import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
-import { entryExists, getEntry, getMeta, getWork, insertEntry, setMeta, updateEntryNote } from '@/db/repository';
+import { entryExists, getEntry, getWork, insertEntry, updateEntryNote } from '@/db/repository';
+import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
@@ -72,7 +76,6 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       const entry = entryId ? await getEntry(db, entryId) : null;
       const ownerId = entry?.workId ?? workId;
       const owner = ownerId ? await getWork(db, ownerId) : null;
-      const draftRaw = await getMeta(db, draftKey);
       if (cancel) return;
       if (!owner || (editing && !entry)) {
         router.back();
@@ -80,6 +83,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       }
       setWork(owner);
       if (entry) setRecordedAt(entry.recordedAt);
+      const draftRaw = readMemoryDraft(draftKey);
       if (draftRaw) {
         try {
           const draft = JSON.parse(draftRaw) as { id?: string; note?: string };
@@ -103,8 +107,8 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
 
   useEffect(() => {
     if (!ready) return;
-    void setMeta(db, draftKey, JSON.stringify({ id: formId, note }), nowMs(), false);
-  }, [ready, db, draftKey, formId, note]);
+    rememberDraft(draftKey, JSON.stringify({ id: formId, note }), note !== initialNote);
+  }, [ready, draftKey, formId, note, initialNote]);
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
@@ -152,7 +156,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     setBusy(true);
     try {
       if (editing && entryId) {
-        await updateEntryNote(db, entryId, checked.note, savedAt);
+        if (checked.note !== normalizeNote(initialNote)) await updateEntryNote(db, entryId, checked.note, savedAt);
       } else if (!(await entryExists(db, formId))) {
         await insertEntry(db, {
           id: formId,
@@ -162,7 +166,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           updatedAt: savedAt,
         });
       }
-      await setMeta(db, draftKey, '', savedAt);
+      clearMemoryDraft(draftKey);
       allowLeave.current = true;
       router.back();
     } catch {
@@ -189,24 +193,26 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         <View style={{ width: 48 }} />
       </View>
       <View style={{ marginHorizontal: 16, marginTop: 8, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.card, overflow: 'hidden' }}>
-        <View style={{ flexDirection: 'row', paddingTop: 16, paddingRight: 16, paddingBottom: 14, paddingLeft: 18 }}>
-          <View style={{ flex: 1 }}>
-            <Text
-              accessibilityLabel={editing ? `记录时间 ${date} ${clock}` : `当前时间 ${date} ${clock}`}
-              style={{ color: palette.text, fontSize: shownTime.fontSize, lineHeight: shownTime.lineHeight, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] }}>
-              {clock}
-            </Text>
-            <Text style={{ marginTop: 2, color: palette.text2, fontSize: px(14), lineHeight: px(20) }}>{date}</Text>
-            {keyboard ? null : (
-              <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <Icon name={editing ? 'lock' : 'clock'} size={13} color={palette.text2} />
-                <Text style={{ flex: 1, color: palette.text2, fontSize: px(12), lineHeight: px(17) }}>
-                  {editing ? `记录于 ${date} ${clock}，时间不可修改` : '点击保存时，自动记录当前时间'}
-                </Text>
-              </View>
-            )}
+        <View style={{ paddingTop: 16, paddingRight: 16, paddingBottom: 14, paddingLeft: 18 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+            <View style={{ flex: 1 }}>
+              <Text
+                accessibilityLabel={editing ? `记录时间 ${date} ${clock}` : `当前时间 ${date} ${clock}`}
+                style={{ color: palette.text, fontSize: shownTime.fontSize, lineHeight: shownTime.lineHeight, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] }}>
+                {clock}
+              </Text>
+              <Text style={{ marginTop: 2, color: palette.text2, fontSize: px(14), lineHeight: px(20) }}>{date}</Text>
+            </View>
+            {keyboard ? null : <AdmissionStamp />}
           </View>
-          {keyboard ? null : <AdmissionStamp />}
+          {keyboard ? null : (
+            <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Icon name={editing ? 'lock' : 'clock'} size={13} color={palette.text2} />
+              <Text style={{ flex: 1, color: palette.text2, fontSize: px(12), lineHeight: px(17) }}>
+                {editing ? `记录于 ${date} ${clock}，${unbreakable('时间不可修改')}` : '点击保存时，自动记录当前时间'}
+              </Text>
+            </View>
+          )}
         </View>
         <AdmissionPerforation color={palette.perf} edge={palette.bg} line={palette.cardLine} />
         <View style={{ paddingTop: 14, paddingHorizontal: 18, flexDirection: 'row', gap: 8 }}>
@@ -292,7 +298,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         onConfirm={() => {
           allowLeave.current = true;
           setAskLeave(false);
-          void setMeta(db, draftKey, '', nowMs());
+          clearMemoryDraft(draftKey);
           const action = pending.current;
           if (action) navigation.dispatch(action);
           else router.back();
@@ -333,12 +339,8 @@ function AdmissionStamp() {
         <Circle cx={center} cy={center} r={center - 1} stroke={palette.stamp} strokeWidth={1.5} fill="none" />
         <Circle cx={center} cy={center} r={center - 4} stroke={palette.stamp} strokeWidth={1} strokeOpacity={0.75} fill="none" />
       </Svg>
-      <Text maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER} adjustsFontSizeToFit minimumFontScale={POSTMARK_MIN_FONT_SCALE} numberOfLines={1} style={{ color: palette.stamp, fontSize: 12 * factor, lineHeight: 14 * factor, fontWeight: '700' }}>
-        观阅
-      </Text>
-      <Text maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER} adjustsFontSizeToFit minimumFontScale={POSTMARK_MIN_FONT_SCALE} numberOfLines={1} style={{ color: palette.stamp, fontSize: 9 * factor, lineHeight: 11 * factor, fontWeight: '700' }}>
-        入场券
-      </Text>
+      <StampLine text="观阅" size={12 * factor} lineHeight={14 * factor} weight="700" color={palette.stamp} width={Math.max(24, diameter - 8)} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={POSTMARK_MIN_FONT_SCALE} maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER} ellipsizeMode="clip" />
+      <StampLine text="入场券" size={9 * factor} lineHeight={11 * factor} weight="700" color={palette.stamp} width={Math.max(24, diameter - 8)} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={POSTMARK_MIN_FONT_SCALE} maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER} ellipsizeMode="clip" />
     </View>
   );
 }

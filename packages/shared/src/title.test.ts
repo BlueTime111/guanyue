@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { countGraphemes } from './grapheme.ts';
-import { isSameTitle, normalizeTitle, validateTitle } from './title.ts';
+import { isSameTitle, isWorkUnchanged, normalizeTitle, validateTitle } from './title.ts';
 
 test('isSameTitle 只折首尾空白和 ASCII 大小写', () => {
   assert.equal(isSameTitle('Frieren', ' frieren '), true);
@@ -32,6 +32,15 @@ test('名称按字素簇计 1 到 100', () => {
   const blank = validateTitle(' \n\u3000 ');
   assert.equal(blank.ok, false);
   if (!blank.ok) assert.equal(blank.message, '请填写作品名称');
+});
+
+test('作品没改才跳过写入：两边整理后逐字相同，只改大小写或中间空白算改了', () => {
+  assert.equal(isWorkUnchanged('abc', 'MANGA', ' abc ', 'MANGA'), true);
+  assert.equal(isWorkUnchanged('abc', 'MANGA', 'abc\n', 'MANGA'), true);
+  assert.equal(isWorkUnchanged('  abc  ', 'MANGA', 'abc', 'MANGA'), true);
+  assert.equal(isWorkUnchanged('abc', 'MANGA', 'ABC', 'MANGA'), false);
+  assert.equal(isWorkUnchanged('a b', 'MANGA', 'a  b', 'MANGA'), false);
+  assert.equal(isWorkUnchanged('abc', 'MANGA', 'abc', 'MOVIE'), false);
 });
 
 test('一个汉字、字母、组合 emoji 都计 1', () => {

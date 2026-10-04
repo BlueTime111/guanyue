@@ -11,6 +11,8 @@ import { AnchoredMenu, Chip, PrimaryButton, Sheet, useAnchor } from '@/component
 import { getMeta, listWorkSummaries, setMeta } from '@/db/repository';
 import { useDataSignal } from '@/db/signal';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { readWorksSession, updateWorksSession } from '@/list/session';
+import { stickyHeaderIndices } from '@/list/sticky';
 import { SORT_LABEL, filterWorks, isWorksSort, sectionWorks, type TypeFilter, type WorksSort } from '@/list/works';
 import { useFontScale, usePx, useStructuralScale, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -37,9 +39,9 @@ export default function WorksScreen() {
   const px = usePx();
   const [works, setWorks] = useState<Awaited<ReturnType<typeof listWorkSummaries>>>([]);
   const [loaded, setLoaded] = useState(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => readWorksSession().query);
   const debounced = useDebouncedValue(query, 200);
-  const [type, setType] = useState<TypeFilter>('ALL');
+  const [type, setType] = useState<TypeFilter>(() => readWorksSession().type);
   const [sort, setSort] = useState<WorksSort>('recent');
   const [sortOpen, setSortOpen] = useState(false);
   const more = useAnchor();
@@ -67,13 +69,21 @@ export default function WorksScreen() {
     };
   }, [db, version]);
 
+  useEffect(() => {
+    updateWorksSession({ query, type });
+  }, [query, type]);
+
   const filtered = useMemo(() => filterWorks(works, debounced, type), [works, debounced, type]);
   const sections = useMemo(() => sectionWorks(filtered, sort, debounced, now, timeZone), [filtered, sort, debounced, now, timeZone]);
   const rows = sections.flatMap((section) => [
     ...(section.title ? [{ kind: 'header' as const, key: `h-${section.title}`, title: section.title }] : []),
     ...section.items.map((work) => ({ kind: 'work' as const, key: work.id, work })),
   ]);
-  const sticky = rows.flatMap((row, index) => (row.kind === 'header' ? [index] : []));
+  const sticky = stickyHeaderIndices(
+    rows.map((row) => row.kind),
+    'header',
+    true,
+  );
   const emptyLibrary = loaded && works.length === 0;
   const noMatch = loaded && works.length > 0 && filtered.length === 0;
 
@@ -85,7 +95,7 @@ export default function WorksScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
-      <View style={{ paddingLeft: 24, paddingRight: 8, paddingTop: 8, minHeight: structuralSize(APP_BAR_BASE, fontScale) + 28, flexDirection: 'row', alignItems: 'flex-start' }}>
+      <View style={{ paddingLeft: 24, paddingRight: 8, paddingTop: structuralSize(8, fontScale), minHeight: structuralSize(APP_BAR_BASE + 28, fontScale), flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ flex: 1, paddingTop: 4 }}>
           <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>我的作品</Text>
           <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>每一个故事，都留一点痕迹。</Text>

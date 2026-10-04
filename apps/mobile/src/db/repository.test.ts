@@ -2,7 +2,7 @@ import { TIMELINE_FETCH_SIZE, isEntryEdited, pageFromFetch } from '@guanyue/shar
 
 import { initDatabase } from './migrate';
 import { openMemoryDatabase } from './memory-sqlite';
-import { countEntries, deleteWork, getEntry, insertEntry, insertWork, queryTimeline, updateEntryNote } from './repository';
+import { countEntries, deleteWork, getEntry, getMeta, getWork, insertEntry, insertWork, insertWorkOnce, queryTimeline, readLibrary, replaceLibrary, setMeta, updateEntryNote, updateWork } from './repository';
 
 const work = {
   id: 'w1',
@@ -63,6 +63,116 @@ describe('作品和记录', () => {
     const next = await queryTimeline(db, { type: null, cursor: page.nextCursor, limit: TIMELINE_FETCH_SIZE });
     expect(next).toHaveLength(1);
     expect(next[0]?.id).toBe('e50');
+    sqlite.close();
+  });
+
+  it('正文没变就保存，不改 updatedAt，也不算已编辑', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, { id: 'e1', workId: 'w1', note: '第一句', recordedAt: 20, updatedAt: 20 });
+    await updateEntryNote(db, 'e1', '第一句', 99);
+    const row = await getEntry(db, 'e1');
+    expect(row?.updatedAt).toBe(20);
+    expect(row && isEntryEdited(row)).toBe(false);
+    sqlite.close();
+  });
+
+  it('备份带来的首尾空白不算修改，原文保持原样', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, { id: 'e1', workId: 'w1', note: '  海  ', recordedAt: 20, updatedAt: 20 });
+    await updateEntryNote(db, 'e1', '海', 99);
+    const row = await getEntry(db, 'e1');
+    expect(row?.note).toBe('  海  ');
+    expect(row?.updatedAt).toBe(20);
+    sqlite.close();
+  });
+
+  it('只改大小写或中间空白也写入', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, { id: 'e1', workId: 'w1', note: 'abc', recordedAt: 20, updatedAt: 20 });
+    await updateEntryNote(db, 'e1', 'ABC', 99);
+    expect((await getEntry(db, 'e1'))?.note).toBe('ABC');
+    await updateEntryNote(db, 'e1', 'a b', 100);
+    await updateEntryNote(db, 'e1', 'a  b', 101);
+    const spaced = await getEntry(db, 'e1');
+    expect(spaced?.note).toBe('a  b');
+    expect(spaced?.updatedAt).toBe(101);
+    sqlite.close();
+  });
+
+  it('名称和类型都没变就保存，不改 updatedAt', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await updateWork(db, 'w1', work.title, work.type, 99);
+    expect((await getWork(db, 'w1'))?.updatedAt).toBe(10);
+    sqlite.close();
+  });
+
+  it('备份带来的首尾空格不算改名，原名保持原样', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, { ...work, title: '  海贼王  ' });
+    await updateWork(db, 'w1', '海贼王', 'MANGA', 99);
+    const row = await getWork(db, 'w1');
+    expect(row?.title).toBe('  海贼王  ');
+    expect(row?.updatedAt).toBe(10);
+    sqlite.close();
+  });
+
+  it('作品名只改中间空格也写入', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, { ...work, title: 'a b' });
+    await updateWork(db, 'w1', 'a  b', 'MANGA', 99);
+    const row = await getWork(db, 'w1');
+    expect(row?.title).toBe('a  b');
+    expect(row?.updatedAt).toBe(99);
+    sqlite.close();
+  });
+
+  it('作品名只改大小写也写入，updatedAt 会变', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, { ...work, title: 'abc' });
+    await updateWork(db, 'w1', 'ABC', 'MANGA', 99);
+    const row = await getWork(db, 'w1');
+    expect(row?.title).toBe('ABC');
+    expect(row?.updatedAt).toBe(99);
+    sqlite.close();
+  });
+
+  it('同一个作品 id 已经写入时，再保存按成功处理', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await expect(insertWorkOnce(db, { ...work, title: '第二次', updatedAt: 99 })).resolves.toBeUndefined();
+    expect((await getWork(db, 'w1'))?.title).toBe('葬送的芙莉莲');
+    expect(sqlite.prepare('SELECT COUNT(*) AS count FROM works').get()).toEqual({ count: 1 });
+    sqlite.close();
+  });
+
+  it('导出读取在事务里，而且不带 app_meta 里的草稿', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await setMeta(db, 'draft:work:new', '{"title":"未保存"}', 1, false);
+    let transactions = 0;
+    const original = db.withTransactionAsync.bind(db);
+    db.withTransactionAsync = async (task) => {
+      transactions += 1;
+      return original(task);
+    };
+    const library = await readLibrary(db);
+    expect(transactions).toBeGreaterThan(0);
+    expect(JSON.stringify(library)).not.toContain('未保存');
+    await replaceLibrary(db, [], []);
+    expect(await getMeta(db, 'draft:work:new')).toContain('未保存');
     sqlite.close();
   });
 

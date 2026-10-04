@@ -9,7 +9,7 @@
 | 文件 | 内容 |
 | --- | --- |
 | `docs/prd.md` | 产品需求（定稿 v1）。和设计稿不一致时，以这里为准 |
-| `docs/test-cases-v1.md` | 测试用例 v1.6 |
+| `docs/test-cases-v1.md` | 测试用例 v1.8 |
 | `docs/source-design-v0.1.md` | 源设计说明 |
 | `docs/source-ui-v0.1.md` | 源界面说明 |
 

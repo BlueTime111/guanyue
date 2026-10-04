@@ -2,6 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 
 const NAMES = {
   book: 'book-outline',
+  manga: 'book-outline',
+  film: 'film-outline',
+  tv: 'tv-outline',
   history: 'time-outline',
   search: 'search',
   close: 'close',

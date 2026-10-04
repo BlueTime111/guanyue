@@ -1,4 +1,4 @@
-import type { Entry, Work, WorkType } from '@guanyue/shared';
+import { normalizeNote, normalizeTitle, type Entry, type Work, type WorkType } from '@guanyue/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { notifyChanged } from '@/db/signal';
@@ -47,6 +47,17 @@ export async function insertWork(db: SQLiteDatabase, work: Work): Promise<void> 
   notifyChanged();
 }
 
+/** 重试时沿用同一个 id。上次其实已经写进去了，就当成功，不覆盖已有的那一行。 */
+export async function insertWorkOnce(db: SQLiteDatabase, work: Work): Promise<void> {
+  if (await getWork(db, work.id)) return;
+  try {
+    await insertWork(db, work);
+  } catch (error) {
+    if (await getWork(db, work.id)) return;
+    throw error;
+  }
+}
+
 export async function insertEntry(db: SQLiteDatabase, entry: Entry): Promise<void> {
   await db.runAsync(
     'INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES (?, ?, ?, ?, ?)',
@@ -55,8 +66,10 @@ export async function insertEntry(db: SQLiteDatabase, entry: Entry): Promise<voi
   notifyChanged();
 }
 
-/** 只改正文和 updatedAt。recordedAt 保持第一次保存的时间。 */
+/** 只改正文和 updatedAt。recordedAt 保持第一次保存的时间。两边去掉首尾空白后相同就不写，库里的原文保持原样。 */
 export async function updateEntryNote(db: SQLiteDatabase, id: string, note: string, updatedAt: number): Promise<void> {
+  const current = await getEntry(db, id);
+  if (!current || normalizeNote(current.note) === normalizeNote(note)) return;
   await db.runAsync('UPDATE entries SET note = ?, updated_at = ? WHERE id = ?', [note, updatedAt, id]);
   notifyChanged();
 }
@@ -132,6 +145,9 @@ export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummary
 }
 
 export async function updateWork(db: SQLiteDatabase, id: string, title: string, type: WorkType, updatedAt: number): Promise<void> {
+  const current = await getWork(db, id);
+  // 两边去掉首尾空白后逐字比较。abc 和 ABC、中间空格不同，都是两次保存。首尾空白相同则不改写原名。
+  if (current && normalizeTitle(current.title) === normalizeTitle(title) && current.type === type) return;
   await db.runAsync('UPDATE works SET title = ?, type = ?, updated_at = ? WHERE id = ?', [title, type, updatedAt, id]);
   notifyChanged();
 }
@@ -190,9 +206,14 @@ export async function queryTimeline(
 }
 
 export async function readLibrary(db: SQLiteDatabase): Promise<{ works: Work[]; entries: Entry[] }> {
-  const works = await listWorks(db);
-  const rows = await db.getAllAsync<EntryRow>('SELECT * FROM entries ORDER BY recorded_at DESC, id DESC');
-  return { works, entries: rows.map(toEntry) };
+  let works: Work[] = [];
+  let entries: Entry[] = [];
+  await db.withTransactionAsync(async () => {
+    works = await listWorks(db);
+    const rows = await db.getAllAsync<EntryRow>('SELECT * FROM entries ORDER BY recorded_at DESC, id DESC');
+    entries = rows.map(toEntry);
+  });
+  return { works, entries };
 }
 
 /** 事务内清空并写入备份。失败时由调用方的事务回滚。 */

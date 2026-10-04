@@ -10,6 +10,8 @@ import { DateHeader, EmptyMark, TimelineTicket } from '@/components/rows';
 import { AnchoredMenu, Sheet, useAnchor } from '@/components/ui';
 import { getMeta, queryTimeline, setMeta, type TimelineItem } from '@/db/repository';
 import { useDataSignal } from '@/db/signal';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { mergeIfCurrent } from '@/list/timelineMerge';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
@@ -35,6 +37,7 @@ export default function TimelineScreen() {
   const titleType = useType(29, 38);
   const subType = useType(14, 20);
   const px = usePx();
+  const reduceMotion = useReduceMotion();
   const [filter, setFilter] = useState<Filter>('ALL');
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -64,6 +67,7 @@ export default function TimelineScreen() {
     const token = request.current + 1;
     request.current = token;
     setLoading(true);
+    setLoadingMore(false);
     const fetched = await queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit: TIMELINE_FETCH_SIZE });
     if (request.current !== token) return;
     const page = pageFromFetch(fetched);
@@ -81,16 +85,20 @@ export default function TimelineScreen() {
 
   async function loadMore() {
     if (!hasMore || !cursor || loadingMore) return;
+    const token = request.current;
+    const pageCursor = cursor;
+    const pageType = filter === 'ALL' ? null : filter;
     setLoadingMore(true);
-    const fetched = await queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor, limit: TIMELINE_FETCH_SIZE });
-    const page = pageFromFetch(fetched);
-    setItems((current) => {
-      const seen = new Set(current.map((item) => item.id));
-      return [...current, ...page.items.filter((item) => !seen.has(item.id))];
-    });
-    setHasMore(page.hasMore);
-    setCursor(page.nextCursor);
-    setLoadingMore(false);
+    try {
+      const fetched = await queryTimeline(db, { type: pageType, cursor: pageCursor, limit: TIMELINE_FETCH_SIZE });
+      const page = pageFromFetch(fetched);
+      setItems((current) => mergeIfCurrent(token, request.current, current, page.items) ?? current);
+      if (request.current !== token) return;
+      setHasMore(page.hasMore);
+      setCursor(page.nextCursor);
+    } finally {
+      if (request.current === token) setLoadingMore(false);
+    }
   }
 
   async function choose(next: Filter) {
@@ -127,7 +135,7 @@ export default function TimelineScreen() {
     view?.measureInWindow((_x, cardTop) => {
       listBox.current?.measureInWindow((_lx: number, listTop: number) => {
         const delta = listTop - cardTop;
-        if (delta > 0) listRef.current?.scrollToOffset({ offset: Math.max(0, scrollY.current - delta + 8), animated: true });
+        if (delta > 0) listRef.current?.scrollToOffset({ offset: Math.max(0, scrollY.current - delta + 8), animated: !reduceMotion });
       });
     });
   }
@@ -136,7 +144,7 @@ export default function TimelineScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
-      <View style={{ minHeight: structuralSize(APP_BAR_BASE, fontScale) + 20, paddingLeft: 24, paddingRight: 8, flexDirection: 'row', alignItems: 'flex-start' }}>
+      <View style={{ minHeight: structuralSize(APP_BAR_BASE + 20, fontScale), paddingTop: structuralSize(8, fontScale), paddingLeft: 24, paddingRight: 8, flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ flex: 1, paddingTop: 8 }}>
           <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>时间线</Text>
           <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>把看过的日子，慢慢串起来。</Text>

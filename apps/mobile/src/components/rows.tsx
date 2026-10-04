@@ -9,14 +9,16 @@ import {
   zonedParts,
   type WorkType,
 } from '@guanyue/shared';
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
-import { tailFitsInline, unbreakable } from '@/list/miniTail';
+import { foldingDisplay } from '@/list/foldYield';
+import { INLINE_DOT, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
+import { STUB_CLOCK_TEXT } from '@/text/stubClock';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useSerif } from '@/theme/font';
 import { useTheme } from '@/theme/Theme';
@@ -132,10 +134,13 @@ export function FoldingNote({
   text,
   expanded,
   onToggle,
+  avoidRight = 0,
 }: {
   text: string;
   expanded: boolean;
   onToggle: (expand: boolean) => void;
+  /** 右上角按钮占掉的宽度。只有第一行让开，后面的行用满宽。 */
+  avoidRight?: number;
 }) {
   const { palette } = useTheme();
   const serif = useSerif();
@@ -143,20 +148,41 @@ export function FoldingNote({
   const foldType = useType(13, 20);
   const [width, setWidth] = useState(0);
   const [lines, setLines] = useState(0);
+  const [measured, setMeasured] = useState({ text, display: text });
+  const display = measured.text === text ? measured.display : text;
   const overflow = lines > 3;
-  const style = { color: palette.text, fontFamily: serif, fontSize: type.fontSize, lineHeight: type.lineHeight, includeFontPadding: false as const };
+  const style = {
+    color: palette.text,
+    fontFamily: serif,
+    fontWeight: '400' as const,
+    fontSize: type.fontSize,
+    lineHeight: type.lineHeight,
+    includeFontPadding: false as const,
+  };
+  const narrow = Math.max(1, width - avoidRight);
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      {width > 0 ? (
+      {width > 0 && avoidRight > 0 ? (
         <MeasureText
           text={text}
+          width={narrow}
+          style={style}
+          onLines={(next) => {
+            const yielded = foldingDisplay(text, next);
+            setMeasured((current) => (current.text === text && current.display === yielded ? current : { text, display: yielded }));
+          }}
+        />
+      ) : null}
+      {width > 0 ? (
+        <MeasureText
+          text={display}
           width={width}
           style={style}
           onLines={(next) => setLines((current) => (current === next.length ? current : next.length))}
         />
       ) : null}
       <Text accessibilityLabel={text} numberOfLines={!expanded && overflow ? 3 : undefined} style={style}>
-        {text}
+        {display}
       </Text>
       {overflow ? (
         <Pressable
@@ -189,6 +215,8 @@ export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: 
   const [lastW, setLastW] = useState(0);
   const [tailW, setTailW] = useState(0);
   const inline = width > 0 && tailW > 0 && tailFitsInline(lastW, 0, tailW, width);
+  const leadMark = leadSerif ? '\u00A0›' : '';
+  const tailMark = `${leadMark}${INLINE_DOT}${unbreakable(tail)}`;
   const leadStyle = {
     color: palette.text,
     fontFamily: leadSerif ? serif : undefined,
@@ -201,7 +229,7 @@ export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: 
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width > 0 ? (
         <MeasureText
-          text={`${lead}${leadSerif ? '  ' : ''}`}
+          text={lead}
           width={width}
           style={leadStyle}
           onLines={(next) => {
@@ -211,7 +239,7 @@ export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: 
         />
       ) : null}
       <MeasureText
-        text={` · ${unbreakable(tail)}`}
+        text={tailMark}
         style={{ fontSize: type.fontSize, lineHeight: type.lineHeight }}
         onLines={(next) => {
           const measured = next[0]?.width ?? 0;
@@ -219,17 +247,17 @@ export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: 
         }}
       />
       {inline ? (
-        <Text style={leadStyle}>
-          {lead}
-          {leadSerif ? <Text style={{ color: palette.text3 }}>{'  ›'}</Text> : null}
-          <Text style={{ color: palette.text3 }}>{` · `}</Text>
+        <Text style={{ fontSize: type.fontSize, lineHeight: type.lineHeight, includeFontPadding: false }}>
+          <Text style={leadStyle}>{lead}</Text>
+          {leadSerif ? <Text style={{ color: palette.text3 }}>{'\u00A0›'}</Text> : null}
+          <Text style={{ color: palette.text3 }}>{INLINE_DOT}</Text>
           {tailNode}
         </Text>
       ) : (
         <View>
           <Text style={leadStyle}>
             {lead}
-            {leadSerif ? <Text style={{ color: palette.text3 }}>{'  ›'}</Text> : null}
+            {leadSerif ? <Text style={{ color: palette.text3 }}>{'\u00A0›'}</Text> : null}
           </Text>
           <Text style={{ color: palette.text3, fontSize: type.fontSize, lineHeight: type.lineHeight }}>{unbreakable(tail)}</Text>
         </View>
@@ -255,7 +283,7 @@ export function DetailTicket({
   timeZone: string;
   expanded: boolean;
   onToggle: (expand: boolean) => void;
-  onMore: (anchor: { x: number; y: number; width: number; height: number }) => void;
+  onMore: () => void;
 }) {
   const { palette } = useTheme();
   const px = usePx();
@@ -266,20 +294,24 @@ export function DetailTicket({
   const parts = dateParts(recordedAt, now, timeZone);
   const spokenDate = formatDate(recordedAt, now, timeZone);
   if (!note) {
-    const tail = edited ? '记录了一次 · 已编辑' : '记录了一次';
+    const tail = edited ? `记录了一次${INLINE_DOT}已编辑` : '记录了一次';
     const label = `${spokenDate} ${clock}，${edited ? '记录了一次，已编辑' : '记录了一次'}`;
     return (
       <View accessibilityLabel={label}>
         <TicketCard
           variant="mini"
           palette={palette}
-          stub={<Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: px(18), fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>}
+          stub={
+            <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: px(18), fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+              {clock}
+            </Text>
+          }
           body={
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-              <View style={{ flex: 1, paddingRight: 36 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
                 <MiniBody lead={parts.year ? `${parts.year}${parts.date}` : parts.date} tail={tail} />
               </View>
-              <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} />
+              <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} compact />
             </View>
           }
         />
@@ -293,7 +325,7 @@ export function DetailTicket({
       palette={palette}
       stub={
         <View accessibilityLabel={stubLabel} style={{ alignItems: 'center' }}>
-          <Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
+          <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
           {parts.year ? <Text style={{ marginTop: 2, color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>{parts.year}</Text> : null}
           <Text style={{ marginTop: parts.year ? 0 : 2, color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight, fontVariant: ['tabular-nums'] }}>{parts.date}</Text>
           {edited ? <Text style={{ marginTop: 3, color: palette.text3, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>已编辑</Text> : null}
@@ -302,9 +334,7 @@ export function DetailTicket({
       body={
         <View>
           <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} floating />
-          <View style={{ paddingRight: 28 }}>
-            <FoldingNote text={note} expanded={expanded} onToggle={onToggle} />
-          </View>
+          <FoldingNote text={note} expanded={expanded} onToggle={onToggle} avoidRight={22} />
         </View>
       }
     />
@@ -344,8 +374,12 @@ export function TimelineTicket({
         <TicketCard
           variant="mini"
           palette={palette}
-          stub={<Text style={{ color: palette.text, fontWeight: '700', fontSize: px(13), lineHeight: px(18), fontVariant: ['tabular-nums'] }}>{clock}</Text>}
-          body={<MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]} · 记录了一次`} />}
+          stub={
+            <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontWeight: '700', fontSize: px(13), lineHeight: px(18), fontVariant: ['tabular-nums'] }}>
+              {clock}
+            </Text>
+          }
+          body={<MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]}${INLINE_DOT}记录了一次`} />}
         />
       </Pressable>
     );
@@ -357,17 +391,22 @@ export function TimelineTicket({
         palette={palette}
         stub={
           <View accessibilityLabel={`${clock}，${WORK_TYPE_LABEL[type]}`} style={{ alignItems: 'center' }}>
-            <Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
+            <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
             <Text style={{ marginTop: 3, color: colors.fg, fontSize: kind.fontSize, fontWeight: '700', letterSpacing: 1 }}>{WORK_TYPE_LABEL[type]}</Text>
           </View>
         }
         body={
           <View>
-            <Pressable accessibilityRole="link" accessibilityLabel={`打开作品 ${title}`} onPress={onOpen} hitSlop={{ top: 14, bottom: 14 }} style={{ minHeight: 48, justifyContent: 'center', flexDirection: 'row', alignItems: 'flex-start' }}>
-              <Text style={{ flex: 1, color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false }}>{title}</Text>
-              <Icon name="arrow" size={12} color={palette.text3} />
+            <Pressable accessibilityRole="link" accessibilityLabel={`打开作品 ${title}`} onPress={onOpen} hitSlop={{ top: 14, bottom: 14 }} style={{ alignSelf: 'flex-start' }}>
+              <Text style={{ color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false }}>
+                {title}
+                <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
+                <Icon name="arrow" size={12} color={palette.text3} />
+              </Text>
             </Pressable>
-            <FoldingNote text={note} expanded={expanded} onToggle={onToggle} />
+            <View style={{ marginTop: 3 }}>
+              <FoldingNote text={note} expanded={expanded} onToggle={onToggle} />
+            </View>
           </View>
         }
       />
@@ -375,26 +414,31 @@ export function TimelineTicket({
   );
 }
 
-function MoreButton({ label, onPress, floating }: { label: string; onPress: (anchor: { x: number; y: number; width: number; height: number }) => void; floating?: boolean }) {
+function MoreButton({
+  label,
+  onPress,
+  floating,
+  compact,
+}: {
+  label: string;
+  onPress: () => void;
+  floating?: boolean;
+  compact?: boolean;
+}) {
   const { palette } = useTheme();
-  const ref = useRef<View>(null);
   return (
     <Pressable
-      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={() => {
-        ref.current?.measureInWindow((x, y, width, height) => onPress({ x, y, width, height }));
-      }}
-      style={{
-        width: 48,
-        height: 48,
-        alignItems: 'center',
-        justifyContent: 'center',
-        position: floating ? 'absolute' : 'relative',
-        right: floating ? -8 : 0,
-        top: floating ? -10 : 0,
-      }}>
+      hitSlop={floating || compact ? { top: 12, bottom: 12, left: 12, right: 10 } : undefined}
+      onPress={onPress}
+      style={
+        floating
+          ? { position: 'absolute', right: -8, top: 0, width: 28, height: 26, alignItems: 'center', justifyContent: 'center' }
+          : compact
+            ? { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' }
+            : { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }
+      }>
       <Icon name="more" size={20} color={palette.text3} />
     </Pressable>
   );
