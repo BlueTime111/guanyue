@@ -366,6 +366,33 @@ open_type_menu() {
   wait_screen 8 "漫画" "电影" "剧集"
 }
 
+open_add() {
+  local i
+  for i in 1 2 3; do
+    if screen_ok -q "作品名称" "创建作品"; then
+      return 0
+    fi
+    tap "添加作品" || true
+    sleep 0.8
+  done
+  mark_fail "打不开添加作品"
+  return 1
+}
+
+# 下拉是 Modal，返回先关菜单；键盘还在时下一次返回只收键盘。所以先确认键盘关掉，再连按直到放弃修改出现。
+reach_discard() {
+  local i
+  hide_keyboard
+  for i in 1 2 3 4; do
+    if screen_ok -q "放弃修改" "继续编辑" "放弃"; then
+      return 0
+    fi
+    back_key
+    hide_keyboard
+  done
+  return 1
+}
+
 shoot_form() {
   local suffix="$1"
   shot_if "add-${suffix}" "添加作品" "作品名称" "创建作品" "给喜欢的故事，留一个位置。" || return 1
@@ -389,12 +416,9 @@ shoot_form() {
     return 1
   fi
   shot_if "add-${suffix}-dropdown-selected" "漫画" "电影" "剧集" || return 1
-  back_key
-  if screen_ok -q "放弃修改"; then
-    mark_fail "关菜单时离开了添加页 ($suffix)"
-    return 1
+  if ! reach_discard; then
+    mark_fail "没有出现放弃修改 ($suffix)"
   fi
-  back_key
   shot_if "add-${suffix}-discard" "放弃修改" "继续编辑" "放弃" || return 1
 }
 
@@ -490,7 +514,7 @@ shoot_rest() {
 pass_create() {
   local suffix="$1"
   cold_start light || true
-  tap "添加作品" || { mark_fail "找不到添加作品"; return 1; }
+  open_add || return 1
   shoot_form "$suffix" || { mark_fail "添加页流程中断 ($suffix)"; return 1; }
   tap "继续编辑" || { mark_fail "没有继续编辑"; return 1; }
   sleep 0.4
@@ -507,7 +531,7 @@ pass_create() {
 pass_existing() {
   local mode="$1" suffix="$2"
   cold_start "$mode" || true
-  tap "添加作品" || { mark_fail "打不开添加作品 ($suffix)"; return 1; }
+  open_add || return 1
   shoot_form "$suffix" || { mark_fail "添加页流程中断 ($suffix)"; return 1; }
   tap "放弃" || { mark_fail "没能放弃填写 ($suffix)"; return 1; }
   sleep 0.4
@@ -521,21 +545,19 @@ pass_existing() {
 }
 
 close_form() {
-  if screen_ok -q "漫画" "剧集"; then
-    back_key
-  fi
-  if screen_ok -q "放弃修改"; then
-    tap "放弃" || true
-    sleep 0.3
-    return 0
-  fi
-  if screen_ok -q "创建作品"; then
-    back_key
+  local i
+  for i in 1 2 3 4; do
+    if screen_ok -q "我的作品" && ! screen_ok -q "创建作品" && ! screen_ok -q "放弃修改"; then
+      return 0
+    fi
     if screen_ok -q "放弃修改"; then
       tap "放弃" || true
-      sleep 0.3
+      sleep 0.4
+      continue
     fi
-  fi
+    hide_keyboard
+    back_key
+  done
 }
 
 shoot_delete_confirm() {
@@ -552,7 +574,7 @@ shoot_font_pass() {
   adb shell settings put system font_scale "$scale" || true
   cold_start light || true
   shot_if "home-light-${tag}" "我的作品" "Frieren" "!给喜欢的故事，留一个位置。" || mark_fail "${tag} 首页不对"
-  tap "添加作品" || { mark_fail "${tag} 打不开添加作品"; return 1; }
+  open_add || return 1
   if [[ "$tag" == "font2x" ]]; then
     shot_if "add-light-font2x" "添加作品" "作品名称" "创建作品" || mark_fail "font2x 添加页不对"
   fi
