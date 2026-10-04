@@ -116,7 +116,7 @@ export default function TicketDemoScreen() {
               <Text style={{ marginTop: 2, fontSize: 13, lineHeight: 20, color: palette.text2 }} numberOfLines={1}>
                 <Text style={{ color: palette.manga, fontWeight: '700' }}>漫画</Text>
                 <Text> · 3 次 · </Text>
-                <Text style={{ fontFamily: SERIF }}>有些故事，要走很远以后才读得懂。</Text>
+                <Text>有些故事，要走很远以后才读得懂。</Text>
               </Text>
             </View>
           }

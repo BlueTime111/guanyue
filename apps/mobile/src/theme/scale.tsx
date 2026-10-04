@@ -1,0 +1,41 @@
+import { ticketScale } from '@guanyue/shared';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { AppState, PixelRatio, Platform } from 'react-native';
+
+const FontScaleContext = createContext<number | null>(null);
+
+/** 截图和测试可以强制字号倍数。平时读系统。 */
+export function FontScaleProvider({ forced, children }: { forced?: number | null; children: ReactNode }) {
+  return <FontScaleContext.Provider value={forced ?? null}>{children}</FontScaleContext.Provider>;
+}
+
+export function useFontScale(): number {
+  const forced = useContext(FontScaleContext);
+  const [scale, setScale] = useState(() => (forced != null && Number.isFinite(forced) ? forced : PixelRatio.getFontScale()));
+
+  useEffect(() => {
+    if (forced != null && Number.isFinite(forced)) {
+      setScale(forced);
+      return;
+    }
+    const read = () => setScale(PixelRatio.getFontScale());
+    read();
+    const app = AppState.addEventListener('change', (state) => {
+      if (state === 'active') read();
+    });
+    return () => app.remove();
+  }, [forced]);
+
+  return scale;
+}
+
+export function useStructuralScale(): number {
+  return ticketScale(useFontScale());
+}
+
+/** 网页不会自动放大 Text，这里补上系统倍数。原生交给系统，避免叠乘。 */
+export function useType(size: number, lineHeight?: number): { fontSize: number; lineHeight?: number } {
+  const scale = useFontScale();
+  if (Platform.OS !== 'web') return { fontSize: size, lineHeight };
+  return { fontSize: size * scale, lineHeight: lineHeight == null ? undefined : lineHeight * scale };
+}

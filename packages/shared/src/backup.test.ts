@@ -144,3 +144,25 @@ test('按文件名保留最新 3 份，且不删刚写入的那份', () => {
   assert.equal(forced.remove.includes(old), false);
   assert.equal(forced.keep.length, 4);
 });
+
+test('清理只删除合法自动备份文件名，notes.txt 保留', () => {
+  const names = [
+    'notes.txt',
+    'guanyue-bad.json',
+    'guanyue-20261001-000000Z.json',
+    'guanyue-20261002-000000Z.json',
+    'guanyue-20261003-000000Z.json',
+    'guanyue-20261004-000000Z.json',
+  ];
+  const plan = planAutoBackupRetention(names, 'guanyue-20261004-000000Z.json');
+  assert.equal(plan.remove.includes('notes.txt'), false);
+  assert.equal(plan.remove.includes('guanyue-bad.json'), false);
+  assert.equal(plan.keep.includes('notes.txt'), false);
+  assert.equal(plan.keep.includes('guanyue-bad.json'), false);
+  assert.deepEqual(plan.remove, ['guanyue-20261001-000000Z.json']);
+  assert.deepEqual(plan.keep, [
+    'guanyue-20261002-000000Z.json',
+    'guanyue-20261003-000000Z.json',
+    'guanyue-20261004-000000Z.json',
+  ]);
+});

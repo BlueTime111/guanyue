@@ -191,20 +191,27 @@ export function allocateAutoBackupFileName(date: Date, existing: readonly string
   return `guanyue-${stamp}-${seq}.json`;
 }
 
+/** 只有符合 `guanyue-YYYYMMDD-HHmmssZ(-N).json` 的文件才参与保留和删除。 */
+export function isAutoBackupFileName(name: string): boolean {
+  return parseAutoBackupName(name) !== null;
+}
+
 /**
  * 按文件名只留最新 3 份。
  * 刚写入的那份即使按名字不在最新 3 份里，也不删除。
+ * 不认识的文件（如 notes.txt）不出现在 keep 或 remove 里，清理时不得删除。
  */
+
 export function planAutoBackupRetention(
   names: readonly string[],
   justWritten: string,
   keep = AUTO_BACKUP_KEEP,
 ): { keep: string[]; remove: string[] } {
-  const unique = [...new Set(names)];
-  if (!unique.includes(justWritten)) unique.push(justWritten);
+  const unique = [...new Set(names.filter(isAutoBackupFileName))];
+  if (isAutoBackupFileName(justWritten) && !unique.includes(justWritten)) unique.push(justWritten);
   const sorted = unique.sort(compareAutoBackupNames);
   const newest = new Set(sorted.slice(Math.max(0, sorted.length - keep)));
-  newest.add(justWritten);
+  if (isAutoBackupFileName(justWritten)) newest.add(justWritten);
   return {
     keep: sorted.filter((name) => newest.has(name)),
     remove: sorted.filter((name) => !newest.has(name)),
