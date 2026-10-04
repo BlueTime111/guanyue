@@ -223,6 +223,7 @@ jobs:
             emu-out/checks.txt
             emu-out/cold-starts.txt
             emu-out/force-dark.txt
+            emu-out/*uidump.xml
           if-no-files-found: warn
 
       - name: qa9 with QA_APK

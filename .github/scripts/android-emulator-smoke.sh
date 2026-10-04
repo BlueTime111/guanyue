@@ -147,6 +147,10 @@ capture() {
   fi
   rm -f "$OUT/$name.png.tmp"
   log "shot $name"
+  if [[ "$name" == FAIL-* && -f "$DUMP" ]]; then
+    cp "$DUMP" "$OUT/${name}-uidump.xml" || true
+    log "dump ${name}-uidump.xml"
+  fi
 }
 
 # 平均亮度低于 0.02 的帧是纯黑，不能当成对照画面。
@@ -709,16 +713,35 @@ open_type_menu() {
   wait_screen 8 "漫画" "电影" "剧集"
 }
 
+# 添加页一打开就聚焦名称，键盘会挡住底部「创建作品」，uiautomator 会把这个不可见节点丢掉。
+# 到了添加页只认标题「添加作品」和「作品名称」。
 open_add() {
-  local i
+  local tag="${1:-add}" i
   for i in 1 2 3; do
-    if screen_ok -q "作品名称" "创建作品"; then
+    if screen_ok -q "添加作品" "作品名称"; then
       return 0
     fi
     tap "添加作品" || true
     sleep 0.8
   done
-  mark_fail "打不开添加作品"
+  mark_fail "打不开添加作品 ($tag)"
+  screen_ok "添加作品" "作品名称" || true
+  capture "FAIL-open-add-$tag" || true
+  return 1
+}
+
+# 要点底部按钮时先按条件收起键盘，再往下滚，直到无障碍树里能点到它。
+reveal_and_tap() {
+  local needle="$1" i
+  hide_keyboard
+  for i in 1 2 3 4 5 6; do
+    if find_xy "$needle" >/dev/null 2>&1; then
+      tap "$needle"
+      return $?
+    fi
+    adb shell input swipe 540 1500 540 900 250 >/dev/null || true
+    sleep 0.4
+  done
   return 1
 }
 
@@ -745,9 +768,9 @@ reach_discard() {
 
 shoot_form() {
   local suffix="$1"
-  shot_if "add-${suffix}" "添加作品" "作品名称" "创建作品" "给喜欢的故事，留一个位置。" || return 1
+  shot_if "add-${suffix}" "添加作品" "作品名称" "给喜欢的故事，留一个位置。" || return 1
   fill_title || return 1
-  if ! wait_screen 8 "Frieren" "创建作品" "请选择类型"; then
+  if ! wait_screen 8 "Frieren" "请选择类型"; then
     mark_fail "作品名没有写进输入框 ($suffix)"
     capture "FAIL-add-${suffix}-named" || true
     return 1
@@ -864,16 +887,16 @@ shoot_rest() {
 pass_create() {
   local suffix="$1"
   cold_start light || true
-  open_add || return 1
+  open_add "$suffix" || return 1
   shoot_form "$suffix" || { mark_fail "添加页流程中断 ($suffix)"; return 1; }
   tap "继续编辑" || { mark_fail "没有继续编辑"; return 1; }
   sleep 0.4
-  if ! wait_screen 8 "Frieren" "创建作品" "电影"; then
+  if ! wait_screen 8 "Frieren" "电影"; then
     mark_fail "继续编辑后类型没有选上"
     capture "FAIL-create-${suffix}" || true
     return 1
   fi
-  tap "创建作品" || { mark_fail "点不了创建作品"; return 1; }
+  reveal_and_tap "创建作品" || { mark_fail "点不了创建作品"; return 1; }
   shoot_detail "$suffix" || true
   shoot_rest "$suffix" || true
 }
@@ -886,7 +909,7 @@ pass_existing() {
       return 1
     fi
   fi
-  open_add || return 1
+  open_add "$suffix" || return 1
   shoot_form "$suffix" || { mark_fail "添加页流程中断 ($suffix)"; return 1; }
   tap "放弃" || { mark_fail "没能放弃填写 ($suffix)"; return 1; }
   sleep 0.4
@@ -933,8 +956,8 @@ shoot_font_pass() {
     return 1
   fi
   shot_if "home-light-${tag}" "我的作品" "Frieren" "!给喜欢的故事，留一个位置。" || mark_fail "${tag} 首页不对"
-  open_add || return 1
-  shot_if "add-light-${tag}" "添加作品" "作品名称" "创建作品" || mark_fail "${tag} 添加页不对"
+  open_add "light-${tag}" || return 1
+  shot_if "add-light-${tag}" "添加作品" "作品名称" || mark_fail "${tag} 添加页不对"
   if open_type_menu; then
     shot_if "add-light-${tag}-dropdown" "漫画" "电影" "剧集" || mark_fail "${tag} 下拉不对"
   else
