@@ -1,5 +1,5 @@
 import { ticketScale } from '@guanyue/shared';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AppState, PixelRatio, Platform } from 'react-native';
 
 const FontScaleContext = createContext<number | null>(null);
@@ -33,9 +33,45 @@ export function useStructuralScale(): number {
   return ticketScale(useFontScale());
 }
 
-/** 图标或单选圈相对第一行文字顶部的偏移。lineHeight 传设计行高；实际行高是它乘系统字号。 */
+/** 图标或单选圈相对第一行文字顶部的偏移。lineHeight 传设计行高；按系统字号倍数估算。 */
 export function firstLineIconOffset(lineHeight: number, iconSize: number, fontScale: number): number {
   return (lineHeight * fontScale - iconSize) / 2;
+}
+
+/** 用第一行实际渲染高度算偏移。Android 14 的字号不是线性的，2× 下 20sp 约 34dp，不是 40。 */
+export function firstLineIconOffsetFromRendered(renderedLineHeight: number, iconSize: number): number {
+  return (renderedLineHeight - iconSize) / 2;
+}
+
+export function resolvedFirstLineOffset(platform: string, measured: number | null, fallback: number): number {
+  if (platform !== 'android' || measured == null) return fallback;
+  return measured;
+}
+
+type FirstLineLayoutEvent = { nativeEvent: { lines?: Array<{ height?: number }> } };
+
+/**
+ * Android 用 onTextLayout 的第一行高度修正图标偏移；首帧还没有测量时用倍数公式，避免从 0 跳一下。
+ * iOS 的字号按倍数线性放大，继续用公式。
+ */
+export function useFirstLineIconOffset(designLineHeight: number, iconSize: number): {
+  offset: number;
+  onTextLayout?: (event: FirstLineLayoutEvent) => void;
+} {
+  const fontScale = useFontScale();
+  const fallback = firstLineIconOffset(designLineHeight, iconSize, fontScale);
+  const [measured, setMeasured] = useState<number | null>(null);
+  const onTextLayout = useCallback(
+    (event: FirstLineLayoutEvent) => {
+      const height = event.nativeEvent.lines?.[0]?.height;
+      if (height == null || height <= 0) return;
+      const next = firstLineIconOffsetFromRendered(height, iconSize);
+      setMeasured((prev) => (prev != null && Math.abs(prev - next) < 0.5 ? prev : next));
+    },
+    [iconSize],
+  );
+  if (Platform.OS !== 'android') return { offset: fallback };
+  return { offset: resolvedFirstLineOffset(Platform.OS, measured, fallback), onTextLayout };
 }
 
 /** 网页不会自动放大 Text，字号和行高都乘系统倍数。

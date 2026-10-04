@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
 import { isDuplicateErrorToast } from '@/ui/reentry';
 import { useSerif } from '@/theme/font';
-import { firstLineIconOffset, useFontScale, usePx, useType } from '@/theme/scale';
+import { useFirstLineIconOffset, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import type { Palette } from '@/theme/palette';
 
@@ -328,10 +328,9 @@ export function RadioRow({
   onPress: () => void;
 }) {
   const { palette } = useTheme();
-  const fontScale = useFontScale();
   const type = useType(16, 24);
   const hintType = useType(12, 16);
-  const markOffset = firstLineIconOffset(24, 20, fontScale);
+  const { offset: markOffset, onTextLayout } = useFirstLineIconOffset(24, 20);
   return (
     <Pressable
       accessibilityRole="radio"
@@ -340,9 +339,50 @@ export function RadioRow({
       style={{ minHeight: 52, paddingVertical: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
       <View style={{ width: 20, height: 20, borderRadius: 10, marginTop: markOffset, borderWidth: selected ? 6 : 2, borderColor: selected ? palette.accent : palette.track }} />
       <View style={{ flex: 1 }}>
-        <Text style={{ color: selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: selected ? '600' : '400' }}>{label}</Text>
+        <Text onTextLayout={onTextLayout} style={{ color: selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: selected ? '600' : '400' }}>{label}</Text>
         {hint ? <Text style={{ color: palette.text3, fontSize: hintType.fontSize, lineHeight: hintType.lineHeight }}>{hint}</Text> : null}
       </View>
+    </Pressable>
+  );
+}
+
+function ActionSheetRow({
+  item,
+  index,
+  rowType,
+  px,
+  onClose,
+}: {
+  item: MenuItem;
+  index: number;
+  rowType: { fontSize: number; lineHeight?: number };
+  px: (size: number) => number;
+  onClose: () => void;
+}) {
+  const { palette } = useTheme();
+  const { offset, onTextLayout } = useFirstLineIconOffset(24, 18);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        onClose();
+        item.onPress();
+      }}
+      style={({ pressed }) => ({
+        minHeight: 52,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 14,
+        borderTopWidth: index === 0 ? 0 : 1,
+        borderTopColor: palette.lineRow,
+        backgroundColor: pressed ? palette.surfacePressed : 'transparent',
+      })}>
+      {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} style={{ marginTop: offset }} /> : <View style={{ width: px(18) }} />}
+      <Text onTextLayout={onTextLayout} style={{ flex: 1, color: item.danger ? palette.danger : palette.text, fontSize: rowType.fontSize, lineHeight: rowType.lineHeight, fontWeight: '600' }}>
+        {item.label}
+      </Text>
     </Pressable>
   );
 }
@@ -365,8 +405,6 @@ export function ActionSheet({
   const serif = useSerif();
   const captionType = useType(13, 18);
   const rowType = useType(15, 24);
-  const fontScale = useFontScale();
-  const iconOffset = firstLineIconOffset(24, 18, fontScale);
   const px = usePx();
   useEffect(() => {
     if (!visible) return;
@@ -404,29 +442,7 @@ export function ActionSheet({
             {caption}
           </Text>
           {items.map((item, index) => (
-            <Pressable
-              key={item.label}
-              accessibilityRole="button"
-              onPress={() => {
-                onClose();
-                item.onPress();
-              }}
-              style={({ pressed }) => ({
-                minHeight: 52,
-                paddingVertical: 14,
-                paddingHorizontal: 16,
-                flexDirection: 'row',
-                alignItems: 'flex-start',
-                gap: 14,
-                borderTopWidth: index === 0 ? 0 : 1,
-                borderTopColor: palette.lineRow,
-                backgroundColor: pressed ? palette.surfacePressed : 'transparent',
-              })}>
-              {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} style={{ marginTop: iconOffset }} /> : <View style={{ width: px(18) }} />}
-              <Text style={{ flex: 1, color: item.danger ? palette.danger : palette.text, fontSize: rowType.fontSize, lineHeight: rowType.lineHeight, fontWeight: '600' }}>
-                {item.label}
-              </Text>
-            </Pressable>
+            <ActionSheetRow key={item.label} item={item} index={index} rowType={rowType} px={px} onClose={onClose} />
           ))}
         </Pressable>
       </Pressable>
@@ -475,6 +491,45 @@ function placeAnchoredMenu(
   return downward;
 }
 
+function AnchoredMenuRow({
+  item,
+  type,
+  onClose,
+}: {
+  item: MenuItem;
+  type: { fontSize: number; lineHeight?: number };
+  onClose: () => void;
+}) {
+  const { palette } = useTheme();
+  // 文字上边距固定 2。图标再从第一行文字顶部偏移；Android 首帧用倍数公式，onTextLayout 之后改用实测行高。
+  const labelTop = 2;
+  const { offset, onTextLayout } = useFirstLineIconOffset(20, 18);
+  const iconOffset = labelTop + offset;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        onClose();
+        item.onPress();
+      }}
+      style={({ pressed }) => ({
+        minHeight: 48,
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 12,
+        backgroundColor: pressed ? palette.surfacePressed : 'transparent',
+      })}>
+      {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} style={{ marginTop: iconOffset }} /> : null}
+      <Text onTextLayout={onTextLayout} style={{ flex: 1, marginTop: labelTop, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: item.selected ? '600' : '400' }}>
+        {item.label}
+      </Text>
+      {item.selected ? <Icon name="check" size={18} color={palette.accent} style={{ marginTop: iconOffset }} /> : null}
+    </Pressable>
+  );
+}
+
 export function AnchoredMenu({
   visible,
   anchor,
@@ -496,10 +551,6 @@ export function AnchoredMenu({
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const type = useType(15, 20);
-  const fontScale = useFontScale();
-  // 文字上边距固定 2，1× 时上下各留 2。图标从第一行文字顶部再偏 (20×倍数−18)/2：1× 为 1，2× 为 11。
-  const labelTop = 2;
-  const iconOffset = labelTop + firstLineIconOffset(20, 18, fontScale);
   const [contentHeight, setContentHeight] = useState(0);
   useEffect(() => {
     setContentHeight(0);
@@ -529,28 +580,7 @@ export function AnchoredMenu({
                 setContentHeight((prev) => (prev === next ? prev : next));
               }}>
               {items.map((item) => (
-                <Pressable
-                  key={item.label}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    onClose();
-                    item.onPress();
-                  }}
-                  style={({ pressed }) => ({
-                    minHeight: 48,
-                    paddingVertical: 12,
-                    paddingHorizontal: 16,
-                    flexDirection: 'row',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                    backgroundColor: pressed ? palette.surfacePressed : 'transparent',
-                  })}>
-                  {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} style={{ marginTop: iconOffset }} /> : null}
-                  <Text style={{ flex: 1, marginTop: labelTop, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: item.selected ? '600' : '400' }}>
-                    {item.label}
-                  </Text>
-                  {item.selected ? <Icon name="check" size={18} color={palette.accent} style={{ marginTop: iconOffset }} /> : null}
-                </Pressable>
+                <AnchoredMenuRow key={item.label} item={item} type={type} onClose={onClose} />
               ))}
             </View>
           </ScrollView>

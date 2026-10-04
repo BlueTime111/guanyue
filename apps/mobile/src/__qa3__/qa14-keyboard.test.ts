@@ -35,6 +35,7 @@ jest.mock('react-native', () => {
   const listeners = { remove() {} };
   Object.assign(mockRN, {
     View: host('View'), Text: host('Text'), TextInput: host('TextInput'), ScrollView, Pressable,
+    KeyboardAvoidingView: host('KeyboardAvoidingView'),
     Modal: (p: any) => (p.visible ? h('Modal', p, p.children) : null),
     ActivityIndicator: host('ActivityIndicator'),
     Keyboard: {
@@ -77,10 +78,19 @@ jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('@/time/Timezone', () => ({ usePhoneTime: () => ({ timeZone: 'Asia/Shanghai', now: 0 }) }));
 jest.mock('@/db/repository', () => ({
   getWork: async () => ({ id: 'w1', title: '葬送的芙莉莲', type: 'MOVIE', createdAt: 1, updatedAt: 1 }),
+  getEntry: async () => null,
+  entryExists: async () => false,
   insertWorkOnce: async () => {},
+  insertEntry: async () => {},
   listWorkSummaries: async () => [],
   updateWork: async () => {},
+  updateEntryNote: async () => {},
 }));
+jest.mock('react-native-svg', () => {
+  const { createElement: h } = require('react');
+  const host = (name: string) => (props: any) => h(name, props, props.children);
+  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path') };
+});
 
 const { createElement } = require('react');
 const TR = require('react-test-renderer');
@@ -90,6 +100,9 @@ const { ThemeProvider } = require('@/theme/Theme');
 const ui = require('@/components/ui');
 const { WorkForm } = require('@/screens/WorkForm');
 const dock = require('@/keyboard/dock');
+const { RecordForm } = require('@/screens/RecordForm');
+const { FontScaleProvider } = require('@/theme/scale');
+const { cappedTextLineHeight } = require('@guanyue/shared');
 
 const trees: any[] = [];
 function render(el: any) {
@@ -124,30 +137,33 @@ function emitHide() {
     for (const cb of [...mockBridge.hide]) cb();
   });
 }
-function dockStyle(tree: any, label: string) {
+function buttonGap(tree: any, label: string) {
   let node = tree.root.findAll((n: any) => n.props.accessibilityLabel === label)[0];
   expect(node).toBeTruthy();
   while (node) {
     const style = flat(node.props?.style);
-    if (style.position === 'absolute') return style;
+    if (style.paddingHorizontal === 16 && style.paddingBottom != null) return style.paddingBottom;
     node = node.parent;
   }
-  return {};
+  return undefined;
+}
+function avoiding(tree: any) {
+  return tree.root.findAll((n: any) => n.type === 'KeyboardAvoidingView')[0];
 }
 function formScroll(tree: any) {
   return tree.root.findAll((n: any) => n.type === 'ScrollView' && n.props.contentContainerStyle)[0];
 }
 
 describe('qa14 按钮跟着键盘', () => {
-  it('键盘弹起 bottom = keyboardHeight + 12，收起 = insets.bottom + 16', () => {
+  it('键盘弹起时按钮距键盘上沿 12，收起 = insets.bottom + 16；窗口底边距还要加上键盘高度', () => {
+    expect(dock.dockedButtonGap(300, INSET)).toBe(12);
+    expect(dock.dockedButtonGap(0, INSET)).toBe(INSET + 16);
     expect(dock.dockedButtonOffset(300, INSET)).toBe(312);
     expect(dock.dockedButtonOffset(0, INSET)).toBe(INSET + 16);
-    expect(dock.dockedButtonOffset(0, 0)).toBe(16);
   });
 
-  it('滚动预留 = 按钮高度 52 + 按钮底边距（含键盘）', () => {
-    expect(dock.formScrollPadding(300, INSET)).toBe(52 + 312);
-    expect(dock.formScrollPadding(0, INSET)).toBe(52 + INSET + 16);
+  it('滚动区不再把键盘高度加第二次', () => {
+    expect(dock.formScrollPadding()).toBe(16);
   });
 
   it('下拉天花板取键盘上沿和按钮上沿里更高的一条', () => {
@@ -164,16 +180,18 @@ describe('qa14 按钮跟着键盘', () => {
   });
 
   it('字段已经在预留区之上时不用滚；被挡住时滚到预留区上沿', () => {
-    expect(dock.scrollToClear(10, 52, 700, dock.formScrollPadding(0, INSET))).toBe(0);
-    expect(dock.scrollToClear(400, 52, 700, dock.formScrollPadding(300, INSET))).toBe(116);
+    expect(dock.scrollToClear(10, 52, 700, dock.formScrollPadding())).toBe(0);
+    expect(dock.scrollToClear(400, 52, 200, dock.formScrollPadding())).toBe(268);
   });
 
   it('新建页：创建作品随键盘上移，名称保持自动聚焦，聚焦输入滚出来', () => {
     const tree = render(createElement(WorkForm, { mode: 'new' }));
     const input = tree.root.findByProps({ accessibilityLabel: '作品名称，必填，最多 100 个字' });
     expect(input.props.autoFocus).toBe(true);
-    expect(dockStyle(tree, '创建作品')).toMatchObject({ position: 'absolute', bottom: INSET + 16 });
-    expect(flat(formScroll(tree).props.contentContainerStyle).paddingBottom).toBe(52 + INSET + 16);
+    expect(avoiding(tree).props.behavior).toBe('padding');
+    expect(buttonGap(tree, '创建作品')).toBe(INSET + 16);
+    expect(flat(formScroll(tree).props.contentContainerStyle).paddingBottom).toBe(16);
+    expect(formScroll(tree).props.keyboardShouldPersistTaps).toBe('handled');
     expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(736);
 
     act(() => {
@@ -182,10 +200,13 @@ describe('qa14 按钮跟着键盘', () => {
     });
     mockBridge.scrolls.length = 0;
     emitShow(300);
-    expect(dockStyle(tree, '创建作品').bottom).toBe(312);
-    expect(flat(formScroll(tree).props.contentContainerStyle).paddingBottom).toBe(364);
+    expect(buttonGap(tree, '创建作品')).toBe(12);
+    expect(flat(formScroll(tree).props.contentContainerStyle).paddingBottom).toBe(16);
     expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(488);
-    expect(mockBridge.scrolls).toEqual([{ y: 116, animated: false }]);
+    act(() => {
+      formScroll(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 200 } } });
+    });
+    expect(mockBridge.scrolls).toEqual([{ y: 268, animated: false }]);
 
     const typeField = tree.root.findByProps({ accessibilityLabel: '作品类型，必选，当前未选择' });
     act(() => {
@@ -195,11 +216,10 @@ describe('qa14 按钮跟着键盘', () => {
     act(() => {
       typeField.props.onPress();
     });
-    expect(mockBridge.scrolls).toEqual([{ y: 236, animated: false }]);
+    expect(mockBridge.scrolls).toEqual([{ y: 388, animated: false }]);
 
     emitHide();
-    expect(dockStyle(tree, '创建作品').bottom).toBe(INSET + 16);
-    expect(flat(formScroll(tree).props.contentContainerStyle).paddingBottom).toBe(52 + INSET + 16);
+    expect(buttonGap(tree, '创建作品')).toBe(INSET + 16);
     expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(736);
   });
 
@@ -214,9 +234,11 @@ describe('qa14 按钮跟着键盘', () => {
     });
     const input = tree.root.findByProps({ accessibilityLabel: '作品名称，必填，最多 100 个字' });
     expect(input.props.autoFocus).toBe(false);
-    expect(dockStyle(tree, '保存').bottom).toBe(INSET + 16);
+    expect(avoiding(tree).props.behavior).toBe('padding');
+    expect(buttonGap(tree, '保存')).toBe(INSET + 16);
     emitShow(300);
-    expect(dockStyle(tree, '保存').bottom).toBe(312);
+    expect(buttonGap(tree, '保存')).toBe(12);
+    expect(tree.root.findByProps({ accessibilityLabel: '保存' })).toBeTruthy();
   });
 
   it('下拉可用高度按这条天花板收短；不传时首页「更多」仍用屏幕底', () => {
@@ -234,16 +256,47 @@ describe('qa14 按钮跟着键盘', () => {
     expect(frame(dock.menuCeilingY(WINDOW, 300, INSET)).maxHeight).toBeLessThan(frame().maxHeight);
   });
 
-  it('安卓 softwareKeyboardLayoutMode 仍是 resize，和记录页同一套；作品页不再叠 KeyboardAvoidingView', () => {
+  it('记录页：键盘弹起时保存记录仍在，横线跟实测行高', async () => {
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(
+        createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: 2 }, createElement(RecordForm, { workId: 'w1' }))),
+      );
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(avoiding(tree).props.behavior).toBe('padding');
+    expect(buttonGap(tree, '保存记录')).toBe(INSET + 16);
+    const note = tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' });
+    expect(flat(note.props.style).lineHeight).toBeCloseTo(cappedTextLineHeight(30, 2, true));
+    expect(flat(note.parent.props.style).height).toBeCloseTo(30 * 1.3 * 7);
+    const probe = tree.root.findByProps({ testID: 'paper-line-probe' });
+    act(() => {
+      probe.props.onTextLayout({ nativeEvent: { lines: [{ height: 33, text: '字' }] } });
+    });
+    expect(flat(note.parent.props.style).height).toBeCloseTo(33 * 7);
+    expect(flat(note.props.style).height).toBeCloseTo(33 * 7);
+    expect(flat(note.props.style).lineHeight).toBeCloseTo(19.5);
+    const guide = note.parent.findAll((node: any) => node.type === 'View' && flat(node.props.style).position === 'absolute')[0];
+    expect(flat(guide.props.style).top).toBeCloseTo(32);
+    emitShow(300);
+    expect(buttonGap(tree, '保存记录')).toBe(12);
+    expect(tree.root.findByProps({ accessibilityLabel: '保存记录' })).toBeTruthy();
+  });
+
+  it('安卓 softwareKeyboardLayoutMode 仍是 resize；两端 KeyboardAvoidingView 都是 padding', () => {
     const app = JSON.parse(readFileSync(join(process.cwd(), 'app.json'), 'utf8'));
     expect(app.expo.android.softwareKeyboardLayoutMode).toBe('resize');
     const record = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
     const work = readFileSync(join(process.cwd(), 'src/screens/WorkForm.tsx'), 'utf8');
-    expect(record).toContain('useKeyboardHeight');
-    expect(record).toContain("behavior={Platform.OS === 'ios' ? 'padding' : undefined}");
-    expect(record).toContain('paddingBottom: insets.bottom + 16');
-    expect(work).toContain('autoFocus={mode === \'new\'}');
-    expect(work).not.toContain('KeyboardAvoidingView');
+    expect(record).toContain('behavior="padding"');
+    expect(work).toContain('behavior="padding"');
+    expect(record).not.toContain("Platform.OS === 'ios' ? 'padding'");
+    expect(work).toContain("autoFocus={mode === 'new'}");
     expect(work).not.toMatch(/position:\s*'fixed'/);
+    expect(record).toContain('onTextLayout');
+    expect(record).toContain('paperBlockHeight');
   });
 });

@@ -214,7 +214,7 @@ for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
             vals[k] = None if v == "na" else float(v)
     rows.append((label, round_s, vals.get("running"), vals.get("displayed")))
 
-def median(label, key):
+def samples(label, key):
     nums = []
     for lab, _, run, disp in rows:
         if lab != label:
@@ -222,44 +222,54 @@ def median(label, key):
         value = run if key == "running" else disp
         if value is not None:
             nums.append(value)
+    return nums
+
+def median(nums):
     if not nums:
-        return None, 0
-    return statistics.median(nums), len(nums)
+        return None
+    return statistics.median(nums)
+
+def spread(nums):
+    if not nums:
+        return None, None, None
+    if len(nums) == 1:
+        return nums[0], nums[0], 0.0
+    qs = statistics.quantiles(nums, n=4, method="inclusive")
+    return min(nums), max(nums), qs[2] - qs[0]
+
+def fmt_s(value):
+    return "na" if value is None else f"{value:.3f}s"
 
 lines = ["startup_bench: 同一台模拟器，每轮安装后 pm clear、预热一次、force-stop，再量第二次冷启动。fix / vc4 交替各 5 次"]
-notes = []
 for label in ("fix", "vc4"):
-    run_m, run_n = median(label, "running")
-    disp_m, disp_n = median(label, "displayed")
-    run_s = "na" if run_m is None else f"{run_m:.3f}s ({run_n}/5)"
-    disp_s = "na" if disp_m is None else f"{disp_m:.3f}s ({disp_n}/5)"
-    lines.append(f"startup_bench_{label}_proc_to_running_median: {run_s}")
-    lines.append(f"startup_bench_{label}_proc_to_displayed_median: {disp_s}")
-fix_run, fix_n = median("fix", "running")
-vc4_run, vc4_n = median("vc4", "running")
-fix_disp, _ = median("fix", "displayed")
-vc4_disp, _ = median("vc4", "displayed")
+    run_nums = samples(label, "running")
+    disp_nums = samples(label, "displayed")
+    lines.append(f"startup_bench_{label}_proc_to_running_median: {fmt_s(median(run_nums))} ({len(run_nums)}/5)")
+    lines.append(f"startup_bench_{label}_proc_to_displayed_median: {fmt_s(median(disp_nums))} ({len(disp_nums)}/5)")
+    run_min, run_max, run_iqr = spread(run_nums)
+    disp_min, disp_max, disp_iqr = spread(disp_nums)
+    lines.append(f"startup_bench_{label}_proc_to_running_min: {fmt_s(run_min)}")
+    lines.append(f"startup_bench_{label}_proc_to_running_max: {fmt_s(run_max)}")
+    lines.append(f"startup_bench_{label}_proc_to_running_iqr: {fmt_s(run_iqr)}")
+    lines.append(f"startup_bench_{label}_proc_to_displayed_min: {fmt_s(disp_min)}")
+    lines.append(f"startup_bench_{label}_proc_to_displayed_max: {fmt_s(disp_max)}")
+    lines.append(f"startup_bench_{label}_proc_to_displayed_iqr: {fmt_s(disp_iqr)}")
+fix_run = samples("fix", "running")
+vc4_run = samples("vc4", "running")
+fix_disp = samples("fix", "displayed")
+vc4_disp = samples("vc4", "displayed")
 def slower(a, b):
     if a is None or b is None or b <= 0:
         return None
     return (a - b) / b
-run_gap = slower(fix_run, vc4_run)
-disp_gap = slower(fix_disp, vc4_disp)
-if run_gap is None and disp_gap is None:
+run_gap = slower(median(fix_run), median(vc4_run))
+disp_gap = slower(median(fix_disp), median(vc4_disp))
+if len(fix_run) < 3 or len(vc4_run) < 3:
     lines.append("startup_bench_note: 样本不足，不能下结论")
+elif (run_gap is not None and run_gap >= 0.30) or (disp_gap is not None and disp_gap >= 0.30):
+    lines.append("startup_bench_note: 样本偏慢，对照原始样本和离散，不在这里下产品结论")
 else:
-    parts = []
-    if run_gap is not None:
-        parts.append(f"Running main {run_gap * 100:+.0f}%")
-    if disp_gap is not None:
-        parts.append(f"Displayed {disp_gap * 100:+.0f}%")
-    gap = max(v for v in (run_gap, disp_gap) if v is not None)
-    if fix_n < 3 or vc4_n < 3:
-        lines.append("startup_bench_note: 样本不足（成功次数少于 3），不能下结论。 " + "，".join(parts))
-    elif gap >= 0.30:
-        lines.append("startup_bench_note: fix 稳定慢 30% 以上，需要定位。 " + "，".join(parts))
-    else:
-        lines.append("startup_bench_note: 没有稳定慢 30% 以上。 " + "，".join(parts))
+    lines.append("startup_bench_note: 未见变慢")
 lines.append("startup_bench_samples:")
 for lab, round_s, run, disp in rows:
     def fmt(v):

@@ -17,7 +17,7 @@ import {
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -31,7 +31,8 @@ import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
-import { useKeyboardHeight } from '@/keyboard/dock';
+import { dockedButtonGap, useKeyboardHeight } from '@/keyboard/dock';
+import { paperBlockHeight, paperLineFallback } from '@/text/paperPitch';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
@@ -52,7 +53,8 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const timeType = useType(48, 54);
   const timeCompact = useType(34, 40);
   const paperType = useType(17);
-  const keyboard = useKeyboardHeight() > 0;
+  const keyboardHeight = useKeyboardHeight();
+  const keyboard = keyboardHeight > 0;
   const [work, setWork] = useState<Work | null>(null);
   const [ready, setReady] = useState(false);
   const [note, setNote] = useState('');
@@ -70,7 +72,9 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const saving = useRef(false);
   const pending = useRef<Readonly<{ type: string }> | null>(null);
   const draftKey = editing ? `draft:entry:${entryId}` : `draft:entry:new:${workId}`;
-  const lineHeight = cappedTextLineHeight(30, fontScale, Platform.OS !== 'web');
+  const textLineHeight = cappedTextLineHeight(30, fontScale, Platform.OS !== 'web');
+  const [linePitch, setLinePitch] = useState(() => paperLineFallback(30, fontScale));
+  const measuredPitch = useRef(false);
   const rows = keyboard ? 3 : 7;
 
   useEffect(() => {
@@ -112,6 +116,17 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     if (!ready) return;
     rememberDraft(draftKey, JSON.stringify({ id: formId, note }), note !== initialNote);
   }, [ready, draftKey, formId, note, initialNote]);
+
+  useEffect(() => {
+    measuredPitch.current = false;
+    setLinePitch(paperLineFallback(30, fontScale));
+  }, [fontScale]);
+
+  function acceptLinePitch(height: number) {
+    if (!(height > 0)) return;
+    measuredPitch.current = true;
+    setLinePitch((prev) => (Math.abs(prev - height) < 0.5 ? prev : height));
+  }
 
   useEffect(() => {
     if (editing) return;
@@ -184,7 +199,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const shownTime = keyboard ? timeCompact : timeType;
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
       <View style={{ minHeight: structuralSize(APP_BAR_BASE, fontScale), flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="back" size={22} color={palette.accent} />
@@ -192,6 +207,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         <Text style={{ flex: 1, textAlign: 'center', color: palette.text, fontSize: barType.fontSize, fontWeight: '700' }}>{editing ? '编辑记录' : '记下这一刻'}</Text>
         <View style={{ width: 48 }} />
       </View>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 16 }}>
       <View style={{ marginHorizontal: 16, marginTop: 8, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.card, overflow: 'hidden' }}>
         <View style={{ paddingTop: 16, paddingRight: 16, paddingBottom: 14, paddingLeft: 18 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
@@ -223,7 +239,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           <Text style={{ color: palette.text2, fontSize: px(12) }}>写一句话</Text>
           <Text style={{ color: palette.text2, fontSize: px(12) }}>选填</Text>
         </View>
-        <View onLayout={(event) => setPaperWidth(event.nativeEvent.layout.width - 36)} style={{ marginTop: 2, marginHorizontal: 18, height: lineHeight * rows }}>
+        <View onLayout={(event) => setPaperWidth(event.nativeEvent.layout.width - 36)} style={{ marginTop: 2, marginHorizontal: 18, height: paperBlockHeight(linePitch, rows) }}>
           {Array.from({ length: rows }).map((_, index) => (
             <View
               key={index}
@@ -232,7 +248,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
                 position: 'absolute',
                 left: 0,
                 right: 0,
-                top: lineHeight * (index + 1) - 1,
+                top: linePitch * (index + 1) - 1,
                 height: focused && index === cursorLine ? 1.5 : 1,
                 backgroundColor: focused && index === cursorLine ? (tooLong || over ? palette.danger : palette.guideOn) : palette.guide,
               }}
@@ -250,6 +266,12 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             onSelectionChange={(event) => setCursor(event.nativeEvent.selection.start)}
+            onContentSizeChange={(event) => {
+              if (measuredPitch.current) return;
+              const height = event.nativeEvent.contentSize?.height ?? 0;
+              const breaks = Math.max(1, note.split('\n').length);
+              if (height > 0) acceptLinePitch(height / breaks);
+            }}
             placeholder="写一句话吧（可不填）"
             placeholderTextColor={palette.placeholder}
             underlineColorAndroid="transparent"
@@ -257,18 +279,38 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
               color: palette.text,
               fontFamily: serif,
               fontSize: paperType.fontSize,
-              lineHeight,
-              height: lineHeight * rows,
+              lineHeight: textLineHeight,
+              height: paperBlockHeight(linePitch, rows),
               padding: 0,
               textAlignVertical: 'top',
               backgroundColor: 'transparent',
             }}
           />
+          <Text
+            testID="paper-line-probe"
+            accessible={false}
+            pointerEvents="none"
+            importantForAccessibility="no"
+            onTextLayout={(event) => {
+              const height = event.nativeEvent.lines[0]?.height;
+              if (height) acceptLinePitch(height);
+            }}
+            style={{
+              position: 'absolute',
+              opacity: 0,
+              left: 0,
+              top: 0,
+              fontFamily: serif,
+              fontSize: paperType.fontSize,
+              lineHeight: textLineHeight,
+            }}>
+            字
+          </Text>
           {paperWidth > 0 ? (
             <MeasureText
               text={note.slice(0, cursor) || ' '}
               width={paperWidth}
-              style={{ fontFamily: serif, fontSize: paperType.fontSize, lineHeight }}
+              style={{ fontFamily: serif, fontSize: paperType.fontSize, lineHeight: textLineHeight }}
               onLines={(next) => {
                 const line = Math.max(0, next.length - 1);
                 setCursorLine((current) => (current === line ? current : line));
@@ -283,8 +325,8 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           <Text style={{ color: tooLong || over ? palette.danger : palette.text2, fontWeight: tooLong || over ? '600' : '400', fontSize: px(12) }}>{count} / 1000</Text>
         </View>
       </View>
-      <View style={{ flex: 1 }} />
-      <View style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
+      </ScrollView>
+      <View style={{ paddingHorizontal: 16, paddingBottom: dockedButtonGap(keyboardHeight, insets.bottom) }}>
         <PrimaryButton label="保存记录" icon="check" busy={busy} busyLabel="正在保存…" onPress={() => void save()} />
       </View>
       <Dialog

@@ -103,6 +103,17 @@ ime_shown() {
   printf '%s\n' "$dump" | grep -q 'mInputShown=true'
 }
 
+wait_keyboard() {
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if ime_shown; then
+      return 0
+    fi
+    sleep 0.3
+  done
+  return 1
+}
+
 hide_keyboard() {
   # 键盘没弹出来时不要发 ESC / Back，否则会把已经出现的确认框关掉。
   if ! ime_shown; then
@@ -713,28 +724,36 @@ open_type_menu() {
   wait_screen 8 "漫画" "电影" "剧集"
 }
 
-# 添加页一打开就聚焦名称，键盘还在。主按钮必须跟着键盘上移，所以不收键盘，直接等「创建作品」出现在无障碍树里。
+fail_open_add() {
+  local tag="$1" why="$2"
+  mark_fail "$why ($tag)"
+  screen_ok "添加作品" "作品名称" "创建作品" || true
+  capture "FAIL-open-add-$tag" || true
+  return 1
+}
+
+# 添加页一打开就聚焦名称，键盘还在。不收键盘，直接等「创建作品」出现并可点。
 open_add() {
   local tag="${1:-add}" i j
   for i in 1 2 3; do
     if screen_ok -q "添加作品" "作品名称"; then
+      if ! wait_keyboard; then
+        fail_open_add "$tag" "添加页键盘没有弹起"
+        return 1
+      fi
       for j in 1 2 3 4 5 6 7 8; do
         if screen_ok -q "创建作品"; then
           return 0
         fi
         sleep 0.4
       done
-      mark_fail "添加页上看不见创建作品 ($tag)"
-      screen_ok "创建作品" || true
-      capture "FAIL-open-add-$tag" || true
+      fail_open_add "$tag" "键盘弹起后看不见创建作品"
       return 1
     fi
     tap "添加作品" || true
     sleep 0.8
   done
-  mark_fail "打不开添加作品 ($tag)"
-  screen_ok "添加作品" "作品名称" || true
-  capture "FAIL-open-add-$tag" || true
+  fail_open_add "$tag" "打不开添加作品"
   return 1
 }
 
@@ -794,6 +813,16 @@ shoot_record() {
     mark_fail "点不开添加记录 ($suffix)"
     return 1
   fi
+  if ! wait_keyboard; then
+    mark_fail "记录页键盘没有弹起 ($suffix)"
+    capture "FAIL-record-${suffix}-keyboard" || true
+    return 1
+  fi
+  if ! screen_ok -q "保存记录"; then
+    mark_fail "记录页键盘弹起后看不见保存记录 ($suffix)"
+    capture "FAIL-record-${suffix}-keyboard" || true
+    return 1
+  fi
   shot_if "record-${suffix}" "保存记录" "写一句话" || return 1
   if [[ ! -f "$OUT/record-saved" ]]; then
     tap_desc "写一句话，选填" || true
@@ -811,6 +840,47 @@ shoot_record() {
   leave_record_if_open
 }
 
+leave_edit() {
+  local i
+  for i in 1 2 3 4; do
+    if screen_ok -q "放弃修改？"; then
+      tap "放弃" || true
+      sleep 0.3
+      continue
+    fi
+    if screen_ok -q "记录足迹" && ! screen_ok -q "保存"; then
+      return 0
+    fi
+    hide_keyboard
+    back_key
+  done
+}
+
+# 编辑页不自动聚焦。点名称把键盘叫出来，再确认「保存」看得见，并截一张键盘还在的图。
+shoot_edit_keyboard() {
+  local suffix="$1"
+  tap "作品操作" || { mark_fail "编辑前点不开作品操作 ($suffix)"; return 1; }
+  sleep 0.3
+  tap "编辑作品" || { mark_fail "点不开编辑作品 ($suffix)"; leave_edit; return 1; }
+  sleep 0.4
+  tap_desc "作品名称，必填" || tap "作品名称" || true
+  sleep 0.3
+  if ! wait_keyboard; then
+    mark_fail "编辑页键盘没有弹起 ($suffix)"
+    capture "FAIL-edit-${suffix}-keyboard" || true
+    leave_edit
+    return 1
+  fi
+  if ! screen_ok -q "保存"; then
+    mark_fail "编辑页键盘弹起后看不见保存 ($suffix)"
+    capture "FAIL-edit-${suffix}-keyboard" || true
+    leave_edit
+    return 1
+  fi
+  shot_if "edit-${suffix}-keyboard" "编辑作品" "保存" || { leave_edit; return 1; }
+  leave_edit
+}
+
 shoot_detail() {
   local suffix="$1"
   if ! wait_screen 16 "Frieren" "记录足迹" "添加记录"; then
@@ -820,6 +890,8 @@ shoot_detail() {
     return 1
   fi
   shot_if "detail-${suffix}" "Frieren" "记录足迹" "添加记录" "!给喜欢的故事，留一个位置。" || return 1
+  shoot_edit_keyboard "$suffix" || mark_fail "编辑页键盘流程中断 ($suffix)"
+  wait_screen 8 "Frieren" "记录足迹" "添加记录" || true
   press_shot "添加记录" "detail-${suffix}-pressed" "Frieren" "记录足迹" "添加记录" || mark_fail "没截到主按钮按压 ($suffix)"
   leave_record_if_open
   wait_screen 8 "Frieren" "记录足迹" || true
@@ -886,6 +958,18 @@ pass_create() {
   sleep 0.4
   if ! wait_screen 8 "Frieren" "电影"; then
     mark_fail "继续编辑后类型没有选上"
+    capture "FAIL-create-${suffix}" || true
+    return 1
+  fi
+  tap_desc "作品名称，必填" || true
+  sleep 0.3
+  if ! wait_keyboard; then
+    mark_fail "提交前键盘没有弹起"
+    capture "FAIL-create-${suffix}" || true
+    return 1
+  fi
+  if ! screen_ok -q "创建作品"; then
+    mark_fail "键盘弹起后看不见创建作品"
     capture "FAIL-create-${suffix}" || true
     return 1
   fi
@@ -965,6 +1049,10 @@ shoot_font_pass() {
   tap "Frieren" || { mark_fail "${tag} 进不了详情"; return 1; }
   shot_if "detail-light-${tag}" "Frieren" "记录足迹" "添加记录" || mark_fail "${tag} 详情不对"
   tap "添加记录" || mark_fail "${tag} 点不开记录页"
+  if ! wait_keyboard; then
+    mark_fail "${tag} 记录页键盘没有弹起"
+    capture "FAIL-record-light-${tag}-keyboard" || true
+  fi
   shot_if "record-light-${tag}" "保存记录" "写一句话" || mark_fail "${tag} 记录页不对"
   leave_record_if_open
   wait_screen 8 "Frieren" "记录足迹" || true
@@ -1027,12 +1115,35 @@ if modes:
         chunks.append((current, buf))
     if not chunks:
         chunks = [(mode, text) for mode in modes]
+    def running_count(buf):
+        # 同一次进程会把 Running "main" 打两遍。按 logcat 的 pid 去重，换了 pid 才另算一次。
+        seen = set()
+        extra = 0
+        for line in buf:
+            if 'Running "main"' not in line and "Running main" not in line:
+                continue
+            parts = line.split()
+            pid = parts[2] if len(parts) >= 3 and parts[2].isdigit() else ""
+            if pid:
+                seen.add(pid)
+            else:
+                extra += 1
+        return len(seen) + extra
     for mode, buf in chunks:
-        n = sum(1 for line in buf if 'Running "main"' in line or "Running main" in line)
-        counts.append((mode, n))
+        counts.append((mode, running_count(buf)))
 else:
-    total = sum(1 for line in text if 'Running "main"' in line or "Running main" in line)
-    counts.append(("all", total))
+    seen = set()
+    extra = 0
+    for line in text:
+        if 'Running "main"' not in line and "Running main" not in line:
+            continue
+        parts = line.split()
+        pid = parts[2] if len(parts) >= 3 and parts[2].isdigit() else ""
+        if pid:
+            seen.add(pid)
+        else:
+            extra += 1
+    counts.append(("all", len(seen) + extra))
 lines = [f"{mode} {n}" for mode, n in counts]
 open(out_path, "w", encoding="utf-8").write("\n".join(lines) + ("\n" if lines else ""))
 print("\n".join(lines))

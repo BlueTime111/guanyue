@@ -9,17 +9,21 @@ export const DOCK_ABOVE_KEYBOARD = 12;
 export const DOCK_REST_GAP = 16;
 
 /**
- * 主按钮的 `bottom`。
- * 键盘高度只加这一次：不要再套 KeyboardAvoidingView 的 padding，否则 iOS 会抬两次。
- * 安卓 `softwareKeyboardLayoutMode: "resize"` 在全屏绘制时不会把这棵树缩短，所以这里用键盘高度把按钮抬上去。
+ * 按钮自己的底内边距。根上的 KeyboardAvoidingView `behavior="padding"` 已经按键盘重叠把整页垫上去，
+ * 这里键盘弹起时只再留 12，收起时回到安全区 + 16。不要把键盘高度再加进这个值，否则会抬两次。
  */
-export function dockedButtonOffset(keyboardHeight: number, insetBottom: number): number {
-  return keyboardHeight > 0 ? keyboardHeight + DOCK_ABOVE_KEYBOARD : insetBottom + DOCK_REST_GAP;
+export function dockedButtonGap(keyboardHeight: number, insetBottom: number): number {
+  return keyboardHeight > 0 ? DOCK_ABOVE_KEYBOARD : insetBottom + DOCK_REST_GAP;
 }
 
-/** 表单滚动区底部要留出按钮本身，再加上按钮的底边距（里面已经含键盘）。 */
-export function formScrollPadding(keyboardHeight: number, insetBottom: number, buttonHeight = DOCK_BUTTON_HEIGHT): number {
-  return buttonHeight + dockedButtonOffset(keyboardHeight, insetBottom);
+/** 按钮底边到窗口底边的距离。等于键盘避让垫起的高度，再加上按钮自己的底内边距。 */
+export function dockedButtonOffset(keyboardHeight: number, insetBottom: number): number {
+  return keyboardHeight > 0 ? keyboardHeight + dockedButtonGap(keyboardHeight, insetBottom) : dockedButtonGap(keyboardHeight, insetBottom);
+}
+
+/** 表单在滚动区里，按钮在滚动区下面。键盘高度由避让视图承担，内容底部只留一点空隙。 */
+export function formScrollPadding(): number {
+  return 16;
 }
 
 /**
