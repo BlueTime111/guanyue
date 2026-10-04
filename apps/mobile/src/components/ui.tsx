@@ -86,6 +86,7 @@ export function PrimaryButton({
   busyLabel,
   danger,
   disabled,
+  compact,
 }: {
   label: string;
   icon?: IconName;
@@ -94,10 +95,13 @@ export function PrimaryButton({
   busyLabel?: string;
   danger?: boolean;
   disabled?: boolean;
+  /** 确认框按钮高 44。页面主按钮保持 52。 */
+  compact?: boolean;
 }) {
   const { palette } = useTheme();
   const type = useType(16, 22);
   const locked = Boolean(busy || disabled);
+  const height = compact ? 44 : 52;
   return (
     <Pressable
       accessibilityRole="button"
@@ -106,7 +110,8 @@ export function PrimaryButton({
       disabled={locked}
       onPress={onPress}
       style={({ pressed }) => ({
-        minHeight: 52,
+        height,
+        minHeight: height,
         borderRadius: 14,
         paddingHorizontal: 16,
         backgroundColor: disabled ? palette.surfaceDisabled : danger ? (pressed ? palette.dangerPress : palette.danger) : pressed ? palette.accentPress : palette.accent,
@@ -148,6 +153,7 @@ export function QuietButton({
       onPress={onPress}
       style={({ pressed }) => ({
         flex: 1,
+        height: 44,
         minHeight: 44,
         borderRadius: 14,
         alignItems: 'center',
@@ -226,7 +232,7 @@ export function Dialog({
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
             {cancelLabel && onCancel ? <QuietButton label={cancelLabel} onPress={onCancel} disabled={busy} /> : null}
             <View style={{ flex: 1 }}>
-              <PrimaryButton label={confirmLabel} danger={danger} busy={busy} busyLabel={busyLabel} onPress={onConfirm} />
+              <PrimaryButton compact label={confirmLabel} danger={danger} busy={busy} busyLabel={busyLabel} onPress={onConfirm} />
             </View>
           </View>
         </Pressable>
@@ -367,20 +373,26 @@ export function AnchoredMenu({
   anchor,
   onClose,
   items,
+  pin = 'anchor',
 }: {
   visible: boolean;
   anchor: { x: number; y: number; width: number; height: number } | null;
   onClose: () => void;
   items: MenuItem[];
+  /** anchor：跟触发框左对齐、同宽、上距 4。end：「更多」菜单固定 top 88、right 16。 */
+  pin?: 'anchor' | 'end';
 }) {
   const { palette } = useTheme();
   const type = useType(15, 20);
-  const top = anchor ? anchor.y + anchor.height + 4 : 88;
-  const right = 16;
+  const top = pin === 'end' ? 88 : anchor ? anchor.y + anchor.height + 4 : 88;
+  const frame =
+    pin === 'end'
+      ? { position: 'absolute' as const, top, right: 16, minWidth: 176 }
+      : { position: 'absolute' as const, top, left: anchor?.x ?? 16, width: anchor?.width };
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1 }}>
-        <View style={{ position: 'absolute', top, right, minWidth: 176, borderRadius: 14, backgroundColor: palette.surface, paddingVertical: 6, elevation: 8, borderWidth: 1, borderColor: palette.cardLine }}>
+        <View style={{ ...frame, borderRadius: 14, backgroundColor: palette.surface, paddingVertical: 6, elevation: 8, borderWidth: 1, borderColor: palette.cardLine }}>
           {items.map((item) => (
             <Pressable
               key={item.label}

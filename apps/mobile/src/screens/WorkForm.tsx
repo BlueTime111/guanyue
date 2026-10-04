@@ -231,15 +231,17 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         </View>
       </View>
       <View style={{ flex: 1 }} />
-      <View style={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) }}>
+      <View style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
         <PrimaryButton label={mode === 'new' ? '创建作品' : '保存'} busy={busy} onPress={() => void persist(false)} />
       </View>
       <AnchoredMenu
+        pin="anchor"
         visible={menu.open}
         anchor={menu.anchor}
         onClose={() => menu.setOpen(false)}
         items={WORK_TYPES.map((item) => ({
           label: WORK_TYPE_LABEL[item],
+          icon: workTypeIcon(item),
           selected: type === item,
           onPress: () => {
             setType(item);

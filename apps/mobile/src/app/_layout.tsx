@@ -1,5 +1,3 @@
-import '../global.css';
-
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
 import * as SplashScreen from 'expo-splash-screen';

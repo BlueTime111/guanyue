@@ -292,7 +292,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         </View>
       </View>
       <View style={{ flex: 1 }} />
-      <View style={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 12) }}>
+      <View style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
         <PrimaryButton label="保存记录" icon="check" busy={busy} busyLabel="正在保存…" onPress={() => void save()} />
       </View>
       <Dialog

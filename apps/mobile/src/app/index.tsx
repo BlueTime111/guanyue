@@ -166,6 +166,7 @@ export default function WorksScreen() {
               data={rows}
               keyExtractor={(item) => item.key}
               stickyHeaderIndices={sticky}
+              removeClippedSubviews={false}
               contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + 84 + 16 + 52 * k }}
               ListHeaderComponent={
                 <View style={{ minHeight: 36, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -216,10 +217,11 @@ export default function WorksScreen() {
         ))}
       </Sheet>
       <AnchoredMenu
+        pin="end"
         visible={more.open}
         anchor={more.anchor}
         onClose={() => more.setOpen(false)}
-        items={[{ label: '数据与备份', icon: 'download', onPress: () => router.push('/settings') }]}
+        items={[{ label: '数据与备份', icon: 'db', onPress: () => router.push('/settings') }]}
       />
     </View>
   );

@@ -194,6 +194,7 @@ export default function TimelineScreen() {
           data={rows}
           keyExtractor={(item) => item.key}
           stickyHeaderIndices={rows.flatMap((row, index) => (row.kind === 'date' ? [index] : []))}
+          removeClippedSubviews={false}
           onScroll={(event) => {
             scrollY.current = event.nativeEvent.contentOffset.y;
           }}
@@ -255,7 +256,7 @@ export default function TimelineScreen() {
           );
         })}
       </Sheet>
-      <AnchoredMenu visible={more.open} anchor={more.anchor} onClose={() => more.setOpen(false)} items={[{ label: '数据与备份', icon: 'download', onPress: () => router.push('/settings') }]} />
+      <AnchoredMenu pin="end" visible={more.open} anchor={more.anchor} onClose={() => more.setOpen(false)} items={[{ label: '数据与备份', icon: 'db', onPress: () => router.push('/settings') }]} />
     </View>
   );
 }

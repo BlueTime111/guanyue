@@ -23,6 +23,7 @@ const NAMES = {
   download: 'download-outline',
   upload: 'cloud-upload-outline',
   phone: 'phone-portrait-outline',
+  db: 'server-outline',
   arrow: 'chevron-forward',
   down: 'chevron-down',
   file: 'document-outline',
