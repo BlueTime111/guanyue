@@ -207,6 +207,7 @@ export default function WorkDetailScreen() {
         confirmLabel="删除"
         danger
         busy={busy}
+        a11yBusyLabel="正在删除"
         onCancel={() => setConfirmEntry(null)}
         onConfirm={() => void removeEntry()}>
         {confirmEntry ? (
@@ -228,6 +229,7 @@ export default function WorkDetailScreen() {
         confirmLabel="删除"
         danger
         busy={busy}
+        a11yBusyLabel="正在删除"
         onCancel={() => setConfirmWork(false)}
         onConfirm={() => void removeWork()}
       />

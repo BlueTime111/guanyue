@@ -84,6 +84,7 @@ export function PrimaryButton({
   onPress,
   busy,
   busyLabel,
+  a11yBusyLabel,
   danger,
   disabled,
   compact,
@@ -92,7 +93,10 @@ export function PrimaryButton({
   icon?: IconName;
   onPress: () => void;
   busy?: boolean;
+  /** 加载中显示这段文字，读屏也念它。目前只有「正在保存…」和「正在恢复…」。 */
   busyLabel?: string;
+  /** 加载中不显示文字，只给读屏。删除确认用「正在删除」。 */
+  a11yBusyLabel?: string;
   danger?: boolean;
   disabled?: boolean;
   /** 确认框按钮高 44。页面主按钮保持 52。 */
@@ -106,11 +110,12 @@ export function PrimaryButton({
   const minHeight = compact ? 44 : 52;
   const ink = disabled ? palette.text4 : danger ? palette.dangerInk : palette.accentInk;
   const showBusyText = Boolean(busy && busyLabel);
+  const spoken = busy ? busyLabel ?? a11yBusyLabel ?? label : label;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ busy: Boolean(busy), disabled: locked }}
-      accessibilityLabel={busy && busyLabel ? busyLabel : label}
+      accessibilityLabel={spoken}
       disabled={locked}
       onPress={onPress}
       style={({ pressed }) => ({
@@ -189,6 +194,7 @@ export function Dialog({
   danger,
   busy,
   busyLabel,
+  a11yBusyLabel,
   onCancel,
   onConfirm,
   onBackdrop,
@@ -207,7 +213,10 @@ export function Dialog({
   confirmLabel: string;
   danger?: boolean;
   busy?: boolean;
+  /** 传给确认按钮：加载中显示这段文字。恢复备份用「正在恢复…」。 */
   busyLabel?: string;
+  /** 传给确认按钮：加载中不显示，只给读屏。删除确认用「正在删除」。 */
+  a11yBusyLabel?: string;
   onCancel?: () => void;
   onConfirm: () => void;
   onBackdrop?: () => void;
@@ -236,7 +245,6 @@ export function Dialog({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={() => { if (!busy && backdropCloses) (onBackdrop ?? onCancel)?.(); }}>
       <Pressable
         accessibilityViewIsModal
-        accessibilityLabel={busy && busyLabel ? busyLabel : undefined}
         onPress={() => { if (!busy && backdropCloses) (onBackdrop ?? onCancel)?.(); }}
         style={{ flex: 1, backgroundColor: palette.scrim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: inset }}>
         <Pressable
@@ -259,7 +267,7 @@ export function Dialog({
               </View>
             ) : null}
             <View style={{ flex: 1 }}>
-              <PrimaryButton compact label={confirmLabel} danger={danger} busy={busy} onPress={onConfirm} />
+              <PrimaryButton compact label={confirmLabel} danger={danger} busy={busy} busyLabel={busyLabel} a11yBusyLabel={a11yBusyLabel} onPress={onConfirm} />
             </View>
           </View>
         </Pressable>

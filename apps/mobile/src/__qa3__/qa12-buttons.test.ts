@@ -2,7 +2,9 @@
 // qa12 — 按钮规格裁定（PR #9 440e026 起）：
 //  - 中号按钮（确认框）：取消 = QuietButton 15/600，确认 = PrimaryButton compact 15/700；两者都是 左右 18、圆角 14、minHeight 44（不写死 height）。
 //  - 大号主按钮：minHeight 52、16。
-//  - 保存中：只有「保存记录」显示 转圈 + 文字；其它按钮只转圈，原文字/图标留在布局里（opacity 0）所以宽度不变，转圈绝对定位叠在上面。
+//  - 加载中显示文字的只有两个：保存记录 →「正在保存…」；替换并恢复 →「正在恢复…」（busyLabel）。
+//    其余只转圈，原文字/图标留在布局里（opacity 0）所以宽度不变，转圈绝对定位叠在上面。
+//  - 读屏：有 busyLabel 念 busyLabel；删除确认用 a11yBusyLabel「正在删除」（屏幕上没有字）；其他念原文字，并标 accessibilityState.busy。
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -110,8 +112,8 @@ describe('qa12 按钮规格', () => {
     });
   }
 
-  it('保存中（确认框「删除」，带 busyLabel）：只转圈，不显示任何文字；原文字留在布局里（opacity 0、样式不变），转圈绝对定位叠在上面', () => {
-    const props = { visible: true, title: 't', cancelLabel: '取消', confirmLabel: '删除', danger: true, busyLabel: '正在删除…', onCancel: noop, onConfirm: noop };
+  it('加载中（确认框「删除」）：屏幕上没有文字，读屏念「正在删除」；原文字留在布局里（opacity 0），转圈绝对定位', () => {
+    const props = { visible: true, title: 't', cancelLabel: '取消', confirmLabel: '删除', danger: true, a11yBusyLabel: '正在删除', onCancel: noop, onConfirm: noop };
     const idle = buttons(render(createElement(ui.Dialog, { ...props, busy: false })))[1];
     const busy = buttons(render(createElement(ui.Dialog, { ...props, busy: true })))[1];
     const spinners = busy.findAll((n: any) => n.type === 'ActivityIndicator');
@@ -120,6 +122,8 @@ describe('qa12 按钮规格', () => {
     while (overlay && overlay.type !== 'View') overlay = overlay.parent;
     expect(flat(overlay.props.style)).toMatchObject({ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 });
     expect(visibleTexts(busy)).toEqual([]);
+    expect(busy.props.accessibilityLabel).toBe('正在删除');
+    expect(busy.props.accessibilityState).toMatchObject({ busy: true });
     const idleLabel = texts(idle).find((x: any) => textOf(x) === '删除');
     const busyLabel = texts(busy).find((x: any) => textOf(x) === '删除');
     expect(busyLabel).toBeDefined();
@@ -131,6 +135,25 @@ describe('qa12 按钮规格', () => {
     expect(flat(busy.props.style)).toMatchObject({ minHeight: 44, paddingHorizontal: 18 });
   });
 
+  it('加载中（「替换并恢复」）：显示「正在恢复…」，读屏念同一句', () => {
+    const t = render(createElement(ui.Dialog, {
+      visible: true,
+      title: '用这份备份恢复？',
+      cancelLabel: '取消',
+      confirmLabel: '替换并恢复',
+      danger: true,
+      busy: true,
+      busyLabel: '正在恢复…',
+      onCancel: noop,
+      onConfirm: noop,
+    }));
+    const confirm = buttons(t)[1];
+    expect(visibleTexts(confirm)).toEqual(['正在恢复…']);
+    expect(confirm.props.accessibilityLabel).toBe('正在恢复…');
+    expect(confirm.props.accessibilityState).toMatchObject({ busy: true });
+    expect(confirm.findAll((n: any) => n.type === 'ActivityIndicator')).toHaveLength(1);
+  });
+
   it('保存中（大号「创建作品」带图标）：只转圈；图标和文字都留在布局里 opacity 0', () => {
     const t = render(createElement(ui.PrimaryButton, { label: '创建作品', icon: 'check', busy: true, onPress: noop }));
     const [b] = buttons(t);
@@ -139,6 +162,8 @@ describe('qa12 按钮规格', () => {
     const icon = b.find((n: any) => n.type === 'Icon');
     expect(flat(icon.props.style).opacity).toBe(0);
     expect(texts(b).map(textOf)).toContain('创建作品');
+    expect(b.props.accessibilityLabel).toBe('创建作品');
+    expect(b.props.accessibilityState).toMatchObject({ busy: true });
   });
 
   it('保存中（「保存记录」）：转圈 + 文字「正在保存…」，图标让位给转圈', () => {
@@ -150,13 +175,21 @@ describe('qa12 按钮规格', () => {
     while (par && par.type !== 'View' && par.type !== 'Pressable') par = par.parent;
     expect(par.type).toBe('Pressable');
     expect(visibleTexts(b)).toEqual(['正在保存…']);
+    expect(b.props.accessibilityLabel).toBe('正在保存…');
+    expect(b.props.accessibilityState).toMatchObject({ busy: true });
     expect(b.findAll((n: any) => n.type === 'Icon')).toHaveLength(0);
   });
 
-  it('源码：只有记录页的主按钮叫「保存记录」（ui.tsx 靠这个文案区分）', () => {
+  it('源码：保存记录和替换并恢复才带 busyLabel，两处删除确认只给读屏「正在删除」', () => {
     const SRC = join(process.cwd(), 'src');
     const rf = readFileSync(join(SRC, 'screens/RecordForm.tsx'), 'utf8');
-    expect(rf).toMatch(/<PrimaryButton label="保存记录"[^>]*busy=\{busy\}/);
+    expect(rf).toMatch(/<PrimaryButton label="保存记录"[^>]*busy=\{busy\}[^>]*busyLabel="正在保存…"/);
+    const settings = readFileSync(join(SRC, 'app/settings.tsx'), 'utf8');
+    expect(settings).toContain('confirmLabel="替换并恢复"');
+    expect(settings).toContain('busyLabel="正在恢复…"');
+    const detail = readFileSync(join(SRC, 'app/work/[id]/index.tsx'), 'utf8');
+    expect(detail.match(/a11yBusyLabel="正在删除"/g)).toHaveLength(2);
+    expect(detail).not.toContain('busyLabel=');
     for (const f of ['screens/WorkForm.tsx', 'app/settings.tsx', 'app/work/[id]/index.tsx']) {
       expect(readFileSync(join(SRC, f), 'utf8')).not.toContain('保存记录');
     }
