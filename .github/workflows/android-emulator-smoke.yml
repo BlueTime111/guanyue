@@ -1,10 +1,13 @@
 name: Android emulator smoke
 
 on:
+  push:
+    branches:
+      - cursor/fix-white-buttons-912b
   workflow_dispatch:
     inputs:
       ref:
-        description: 要构建并截图的 git ref。留空则用触发这次工作流的提交。
+        description: 只构建这一个 git ref。留空则同时跑当前提交和 d15e5b5。
         required: false
         type: string
         default: ''
@@ -16,15 +19,23 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: fix
+            checkout: ${{ github.event.inputs.ref || github.sha }}
+          - label: vc4
+            checkout: d15e5b5
     steps:
       - name: Checkout the requested ref
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
+          ref: ${{ matrix.checkout }}
           fetch-depth: 1
 
       - name: Overlay smoke script and qa9 from this workflow commit
-        if: ${{ inputs.ref != '' }}
+        if: ${{ matrix.checkout != github.sha }}
         run: |
           git fetch --depth=1 origin "${{ github.sha }}"
           git checkout FETCH_HEAD -- \
@@ -139,7 +150,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: emu-smoke
+          name: emu-${{ matrix.label }}
           path: |
             emu-out/*.png
             emu-out/meta.txt
