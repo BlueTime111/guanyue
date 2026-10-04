@@ -15,7 +15,8 @@ import { Pressable, Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { foldingDisplay } from '@/list/foldYield';
-import { INLINE_DOT, tailFitsInline, unbreakable } from '@/list/miniTail';
+import { workNameHit } from '@/list/hitArea';
+import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
 import { STUB_CLOCK_TEXT } from '@/text/stubClock';
@@ -191,7 +192,7 @@ export function FoldingNote({
           accessibilityState={{ expanded }}
           hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
           onPress={() => onToggle(!expanded)}
-          style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}>
+          style={{ marginTop: 2, minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}>
           <Text style={{ color: palette.accent, fontSize: foldType.fontSize, lineHeight: foldType.lineHeight, fontWeight: '600' }}>{expanded ? '收起' : '展开'}</Text>
         </Pressable>
       ) : null}
@@ -215,8 +216,8 @@ export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: 
   const [lastW, setLastW] = useState(0);
   const [tailW, setTailW] = useState(0);
   const inline = width > 0 && tailW > 0 && tailFitsInline(lastW, 0, tailW, width);
-  const leadMark = leadSerif ? '\u00A0›' : '';
-  const tailMark = `${leadMark}${INLINE_DOT}${unbreakable(tail)}`;
+  const glue = leadSerif ? inlineChevronDot() : INLINE_DOT;
+  const tailMark = `${glue}${unbreakable(tail)}`;
   const leadStyle = {
     color: palette.text,
     fontFamily: leadSerif ? serif : undefined,
@@ -249,15 +250,14 @@ export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: 
       {inline ? (
         <Text style={{ fontSize: type.fontSize, lineHeight: type.lineHeight, includeFontPadding: false }}>
           <Text style={leadStyle}>{lead}</Text>
-          {leadSerif ? <Text style={{ color: palette.text3 }}>{'\u00A0›'}</Text> : null}
-          <Text style={{ color: palette.text3 }}>{INLINE_DOT}</Text>
+          <Text style={{ color: palette.text3 }}>{glue}</Text>
           {tailNode}
         </Text>
       ) : (
         <View>
           <Text style={leadStyle}>
             {lead}
-            {leadSerif ? <Text style={{ color: palette.text3 }}>{'\u00A0›'}</Text> : null}
+            {leadSerif ? <Text style={{ color: palette.text3 }}>{INLINE_CHEVRON}</Text> : null}
           </Text>
           <Text style={{ color: palette.text3, fontSize: type.fontSize, lineHeight: type.lineHeight }}>{unbreakable(tail)}</Text>
         </View>
@@ -397,7 +397,7 @@ export function TimelineTicket({
         }
         body={
           <View>
-            <Pressable accessibilityRole="link" accessibilityLabel={`打开作品 ${title}`} onPress={onOpen} hitSlop={{ top: 14, bottom: 14 }} style={{ alignSelf: 'flex-start' }}>
+            <Pressable accessibilityRole="link" accessibilityLabel={`打开作品 ${title}`} onPress={onOpen} hitSlop={workNameHit().hitSlop} style={{ alignSelf: 'flex-start', minWidth: workNameHit().minWidth }}>
               <Text style={{ color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false }}>
                 {title}
                 <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>

@@ -27,6 +27,7 @@ import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getWork, insertEntry, updateEntryNote } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, writeMemoryDraft } from '@/draft/memory';
+import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
@@ -65,6 +66,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const [cursorLine, setCursorLine] = useState(0);
   const [paperWidth, setPaperWidth] = useState(0);
   const allowLeave = useRef(false);
+  const saving = useRef(false);
   const pending = useRef<Readonly<{ type: string }> | null>(null);
   const draftKey = editing ? `draft:entry:${entryId}` : `draft:entry:new:${workId}`;
   const lineHeight = cappedTextLineHeight(30, fontScale, Platform.OS !== 'web');
@@ -147,11 +149,16 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   }, [navigation, dirty]);
 
   async function save() {
+    if (!tryEnter(saving)) return;
+    if (!work) {
+      leave(saving);
+      return;
+    }
     const savedAt = nowMs();
-    if (busy || !work) return;
     const checked = validateNote(note);
     if (!checked.ok) {
       setOver(true);
+      leave(saving);
       return;
     }
     setOver(false);
@@ -174,6 +181,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     } catch {
       toast({ tone: 'err', message: '没有保存，请再试一次', detail: '文字还在' });
       setBusy(false);
+      leave(saving);
     }
   }
 

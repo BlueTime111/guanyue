@@ -10,6 +10,7 @@ import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } 
 import { workTypeIcon } from '@/copy/dialogs';
 import { getWork, insertWorkOnce, listWorkSummaries, updateWork } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, writeMemoryDraft } from '@/draft/memory';
+import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
 import { pickSameTitle } from '@/list/works';
 import { usePx, useType } from '@/theme/scale';
@@ -43,6 +44,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const [askLeave, setAskLeave] = useState(false);
   const menu = useAnchor();
   const allowLeave = useRef(false);
+  const saving = useRef(false);
   const pending = useRef<Readonly<{ type: string; payload?: object; source?: string; target?: string }> | null>(null);
   const draftKey = mode === 'edit' && workId ? `draft:work:${workId}` : 'draft:work:new';
 
@@ -111,12 +113,15 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   }, [db, now, timeZone]);
 
   async function persist(force: boolean) {
-    if (busy) return;
+    if (!tryEnter(saving)) return;
     const checked = validateTitle(title);
     const missingType = type == null;
     setTitleError(checked.ok ? '' : checked.message);
     setTypeError(missingType ? '请选择类型' : '');
-    if (!checked.ok || !type) return;
+    if (!checked.ok || !type) {
+      leave(saving);
+      return;
+    }
     if (mode === 'edit' && workId && initial.type && checked.title === trimTitleEdges(initial.title) && isWorkUnchanged(initial.title, initial.type, title, type)) {
       clearMemoryDraft(draftKey);
       allowLeave.current = true;
@@ -130,6 +135,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         if (hit) {
           setSame(hit);
           setBusy(false);
+          leave(saving);
           return;
         }
       }
@@ -146,6 +152,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
     } catch {
       toast({ tone: 'err', message: '没有保存，请再试一次' });
       setBusy(false);
+      leave(saving);
     }
   }
 
