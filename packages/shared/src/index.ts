@@ -46,7 +46,7 @@ export {
   sliceTimeline,
 } from './timeline.ts';
 
-export type { BackupErrorCode, BackupFile, BackupResult, ParsedAutoBackupName } from './backup.ts';
+export type { BackupErrorCode, BackupFailure, BackupFile, BackupResult, ParsedAutoBackupName } from './backup.ts';
 export {
   AUTO_BACKUP_KEEP,
   BACKUP_ERROR_TEXT,

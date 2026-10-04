@@ -41,9 +41,11 @@ export const BACKUP_ERROR_TEXT: Record<BackupErrorCode, string> = {
   orphan: '备份里有找不到所属作品的记录',
 };
 
-export type BackupResult = { ok: true; backup: BackupFile } | { ok: false; code: BackupErrorCode; message: string };
+export type BackupFailure = { ok: false; code: BackupErrorCode; message: string };
 
-function fail(code: BackupErrorCode): BackupResult {
+export type BackupResult = { ok: true; backup: BackupFile } | BackupFailure;
+
+function fail(code: BackupErrorCode): BackupFailure {
   return { ok: false, code, message: BACKUP_ERROR_TEXT[code] };
 }
 
@@ -59,7 +61,7 @@ function trimEnds(value: string): string {
   return value.replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
 }
 
-function checkWork(item: unknown, seen: ReadonlySet<string>): { ok: true; work: Work } | BackupResult {
+function checkWork(item: unknown, seen: ReadonlySet<string>): { ok: true; work: Work } | BackupFailure {
   if (!isObject(item)) return fail('incomplete');
   const { id, title, type, createdAt, updatedAt } = item;
   if (typeof id !== 'string' || id.length === 0 || typeof title !== 'string' || !('type' in item) || !('createdAt' in item) || !('updatedAt' in item)) {
@@ -78,7 +80,7 @@ function checkEntry(
   item: unknown,
   seen: ReadonlySet<string>,
   workIds: ReadonlySet<string>,
-): { ok: true; entry: Entry } | BackupResult {
+): { ok: true; entry: Entry } | BackupFailure {
   if (!isObject(item)) return fail('incomplete');
   const { id, workId, note, recordedAt, updatedAt } = item;
   if (
