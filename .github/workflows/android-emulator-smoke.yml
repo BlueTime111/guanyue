@@ -145,9 +145,16 @@ jobs:
           mkdir -p emu-out
           sha=$(sha256sum "$apk" | awk '{print $1}')
           code=$(python3 -c 'import json; print(json.load(open("apps/mobile/app.json"))["expo"]["android"]["versionCode"])')
+          aapt=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name aapt | sort | tail -1)
+          abi="x86_64"
+          if [[ -n "${aapt:-}" ]]; then
+            abi=$("$aapt" dump badging "$apk" | sed -n "s/.*native-code: '\\([^']*\\)'.*/\\1/p" | head -1)
+            abi=${abi:-x86_64}
+          fi
           {
             echo "commit: $(git rev-parse HEAD)"
             echo "versionCode: $code"
+            echo "abi: $abi"
             echo "sha256: $sha"
           } > emu-out/meta.txt
           cat emu-out/meta.txt

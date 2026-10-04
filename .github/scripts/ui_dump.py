@@ -1,44 +1,135 @@
-"""Read a uiautomator dump and print the center of a matching node."""
+"""Read a uiautomator dump.
 
-import re
+  ui_dump.py <dump.xml> <needle>
+      Print the center of the best matching node.
+
+  ui_dump.py desc <dump.xml> <content-desc prefix>
+      Print the center of the clickable node whose content-desc starts with the prefix.
+
+  ui_dump.py contains <dump.xml> <needle>...
+      Exit 0 when every needle is an exact text or content-desc.
+      A needle starting with ! must be absent as an exact value.
+"""
+
 import sys
 import xml.etree.ElementTree as ET
 
 
 def center(bounds: str):
-    match = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', bounds or '')
-    if not match:
+    if not bounds.startswith('[') or '][' not in bounds:
         return None
-    x1, y1, x2, y2 = (int(part) for part in match.groups())
-    return (x1 + x2) // 2, (y1 + y2) // 2
+    try:
+        left, rest = bounds[1:].split('][', 1)
+        right = rest[:-1]
+        x1, y1 = (int(part) for part in left.split(','))
+        x2, y2 = (int(part) for part in right.split(','))
+    except ValueError:
+        return None
+    return (x1 + x2) // 2, (y1 + y2) // 2, abs(x2 - x1) * abs(y2 - y1)
 
 
-def matches(node, needle: str) -> bool:
-    text = node.attrib.get('text') or ''
-    desc = node.attrib.get('content-desc') or ''
-    if needle in (text, desc):
-        return True
-    return text.startswith(needle) or desc.startswith(needle)
+def values(node):
+    return node.attrib.get('text') or '', node.attrib.get('content-desc') or ''
+
+
+def exact(node, needle: str) -> bool:
+    text, desc = values(node)
+    return needle in (text, desc)
+
+
+def ranked(node, needle: str):
+    text, desc = values(node)
+    clickable = node.attrib.get('clickable') == 'true'
+    point = center(node.attrib.get('bounds', ''))
+    if point is None:
+        return None
+    if clickable and (text == needle or desc == needle or desc.startswith(needle)):
+        rank = 0
+    elif text == needle or desc == needle:
+        rank = 1
+    elif text.startswith(needle) or desc.startswith(needle):
+        rank = 2
+    else:
+        return None
+    return (rank, -point[2], point[0], point[1])
+
+
+def load(path):
+    try:
+        return ET.parse(path)
+    except (ET.ParseError, OSError):
+        return None
+
+
+def point_of(tree, needle: str, desc_only: bool = False):
+    best = None
+    for node in tree.iter('node'):
+        if desc_only:
+            desc = node.attrib.get('content-desc') or ''
+            if node.attrib.get('clickable') != 'true' or not desc.startswith(needle):
+                continue
+            point = center(node.attrib.get('bounds', ''))
+            if point is None:
+                continue
+            rank = (0, -point[2], point[0], point[1])
+        else:
+            rank = ranked(node, needle)
+            if rank is None:
+                continue
+        if best is None or rank < best:
+            best = rank
+    if best is None:
+        return None
+    return best[2], best[3]
+
+
+def contains(tree, needles) -> list[str]:
+    present = set()
+    for node in tree.iter('node'):
+        text, desc = values(node)
+        if text:
+            present.add(text)
+        if desc:
+            present.add(desc)
+    missing = []
+    for needle in needles:
+        if needle.startswith('!'):
+            if needle[1:] in present:
+                missing.append(needle)
+        elif needle not in present:
+            missing.append(needle)
+    return missing
 
 
 def main() -> int:
-    if len(sys.argv) != 3:
-        print('usage: ui_dump.py <dump.xml> <needle>', file=sys.stderr)
+    args = sys.argv[1:]
+    if len(args) < 2:
+        print('usage: ui_dump.py <dump.xml> <needle> | desc <dump.xml> <prefix> | contains <dump.xml> <needle>...', file=sys.stderr)
         return 2
-    path, needle = sys.argv[1], sys.argv[2]
-    try:
-        tree = ET.parse(path)
-    except (ET.ParseError, OSError):
-        return 1
-    for node in tree.iter('node'):
-        if not matches(node, needle):
-            continue
-        point = center(node.attrib.get('bounds', ''))
-        if point is None:
-            continue
-        print(f'{point[0]} {point[1]}')
+    if args[0] == 'contains':
+        tree = load(args[1])
+        if tree is None:
+            print('dump unreadable', file=sys.stderr)
+            return 1
+        missing = contains(tree, args[2:])
+        if missing:
+            print('missing: ' + ', '.join(missing), file=sys.stderr)
+            return 1
         return 0
-    return 1
+    if args[0] == 'desc':
+        tree = load(args[1])
+        if tree is None or len(args) != 3:
+            return 1
+        point = point_of(tree, args[2], desc_only=True)
+    else:
+        tree = load(args[0])
+        if tree is None or len(args) != 2:
+            return 1
+        point = point_of(tree, args[1])
+    if point is None:
+        return 1
+    print(f'{point[0]} {point[1]}')
+    return 0
 
 
 if __name__ == '__main__':

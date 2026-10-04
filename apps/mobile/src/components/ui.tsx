@@ -105,6 +105,7 @@ export function PrimaryButton({
   const locked = Boolean(busy || disabled);
   const minHeight = compact ? 44 : 52;
   const ink = disabled ? palette.text4 : danger ? palette.dangerInk : palette.accentInk;
+  const showBusyText = Boolean(busy && busyLabel);
   return (
     <Pressable
       accessibilityRole="button"
@@ -124,23 +125,23 @@ export function PrimaryButton({
         gap: 6,
         transform: [{ scale: pressed && !locked ? 0.96 : 1 }],
       })}>
-      {busy && label !== '保存记录' ? (
+      {busy && !showBusyText ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={ink} />
+          <ActivityIndicator color={ink} size={18} />
         </View>
       ) : null}
-      {busy && label === '保存记录' ? <ActivityIndicator color={ink} /> : null}
-      {icon && !(busy && label === '保存记录') ? <Icon name={icon} size={20} color={ink} style={{ opacity: busy ? 0 : 1 }} /> : null}
+      {showBusyText ? <ActivityIndicator color={ink} size={18} /> : null}
+      {icon && !showBusyText ? <Icon name={icon} size={20} color={ink} style={busy ? { opacity: 0 } : undefined} /> : null}
       <Text
         style={{
           flexShrink: 1,
-          opacity: busy && label !== '保存记录' ? 0 : 1,
+          opacity: busy && !showBusyText ? 0 : 1,
           color: ink,
           fontSize: type.fontSize,
-          lineHeight: busy && label === '保存记录' ? undefined : type.lineHeight,
+          lineHeight: showBusyText ? undefined : type.lineHeight,
           fontWeight: '700',
         }}>
-        {busy && label === '保存记录' ? busyLabel ?? '正在保存…' : label}
+        {showBusyText ? busyLabel : label}
       </Text>
     </Pressable>
   );
@@ -225,6 +226,7 @@ export function Dialog({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={() => { if (!busy && backdropCloses) (onBackdrop ?? onCancel)?.(); }}>
       <Pressable
         accessibilityViewIsModal
+        accessibilityLabel={busy && busyLabel ? busyLabel : undefined}
         onPress={() => { if (!busy && backdropCloses) (onBackdrop ?? onCancel)?.(); }}
         style={{ flex: 1, backgroundColor: palette.scrim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}>
         <Pressable
@@ -243,7 +245,7 @@ export function Dialog({
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
             {cancelLabel && onCancel ? <QuietButton label={cancelLabel} onPress={onCancel} disabled={busy} /> : null}
             <View style={{ flex: 1 }}>
-              <PrimaryButton compact label={confirmLabel} danger={danger} busy={busy} busyLabel={busyLabel} onPress={onConfirm} />
+              <PrimaryButton compact label={confirmLabel} danger={danger} busy={busy} onPress={onConfirm} />
             </View>
           </View>
         </Pressable>

@@ -1,0 +1,164 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+// qa12 — 按钮规格裁定（PR #9 440e026 起）：
+//  - 中号按钮（确认框）：取消 = QuietButton 15/600，确认 = PrimaryButton compact 15/700；两者都是 左右 18、圆角 14、minHeight 44（不写死 height）。
+//  - 大号主按钮：minHeight 52、16。
+//  - 保存中：只有「保存记录」显示 转圈 + 文字；其它按钮只转圈，原文字/图标留在布局里（opacity 0）所以宽度不变，转圈绝对定位叠在上面。
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+const mockRN: any = {};
+jest.mock('react-native', () => {
+  const React = require('react');
+  const h = React.createElement;
+  const host = (name: string) => {
+    const C = React.forwardRef((props: any, ref: any) => h(name, { ...props, ref }, props.children));
+    C.displayName = name;
+    return C;
+  };
+  const Pressable = React.forwardRef((props: any, ref: any) => {
+    const isFn = typeof props.style === 'function';
+    const style = isFn ? props.style({ pressed: false }) : props.style;
+    const children = typeof props.children === 'function' ? props.children({ pressed: false }) : props.children;
+    return h('Pressable', { ...props, style, ref }, children);
+  });
+  const listeners = { remove() {} };
+  Object.assign(mockRN, {
+    View: host('View'), Text: host('Text'), ScrollView: host('ScrollView'), ActivityIndicator: host('ActivityIndicator'),
+    Modal: (p: any) => (p.visible ? h('Modal', p, p.children) : null), Pressable,
+    Platform: { OS: 'android', Version: 35, select: (o: any) => (o.android ?? o.native ?? o.default) },
+    StyleSheet: { create: (s: any) => s, flatten: (s: any) => (Array.isArray(s) ? Object.assign({}, ...s.flat(Infinity).filter(Boolean)) : s ?? {}), hairlineWidth: 1, absoluteFill: {} },
+    PixelRatio: { get: () => 3, getFontScale: () => 1, roundToNearestPixel: (n: number) => n },
+    Dimensions: { get: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }), addEventListener: () => listeners },
+    Appearance: { getColorScheme: () => 'light', addChangeListener: () => listeners },
+    AppState: { currentState: 'active', addEventListener: () => listeners },
+    BackHandler: { addEventListener: () => listeners },
+    useColorScheme: () => 'light',
+    useWindowDimensions: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }),
+  });
+  return mockRN;
+});
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 32, bottom: 48, left: 0, right: 0 }) }));
+jest.mock('@/components/Icon', () => {
+  const { createElement: h } = require('react');
+  return { Icon: (p: any) => h('Icon', p) };
+});
+jest.mock('@/theme/font', () => ({ useSerif: () => 'serif' }));
+
+const { createElement } = require('react');
+const TR = require('react-test-renderer');
+const { act } = TR;
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+const { ThemeProvider } = require('@/theme/Theme');
+const ui = require('@/components/ui');
+
+function render(el: any) {
+  let tree: any;
+  act(() => {
+    tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, el));
+  });
+  return tree;
+}
+const flat = (s: any): any => mockRN.StyleSheet.flatten(s) ?? {};
+const textOf = (n: any) => ([] as unknown[]).concat(n.props.children).filter((c) => typeof c === 'string').join('');
+const buttons = (t: any) => t.root.findAll((n: any) => n.type === 'Pressable' && n.props.accessibilityRole === 'button');
+const texts = (n: any) => n.findAll((x: any) => x.type === 'Text');
+const visibleTexts = (n: any) => texts(n).filter((x: any) => flat(x.props.style).opacity !== 0).map(textOf).filter(Boolean);
+const noop = () => {};
+
+function expectMedium(btn: any) {
+  const s = flat(btn.props.style);
+  expect(s).toMatchObject({ minHeight: 44, paddingHorizontal: 18, borderRadius: 14 });
+  expect(s.height).toBeUndefined();
+}
+
+describe('qa12 按钮规格', () => {
+  it('QuietButton（取消）：15/600、左右 18、圆角 14、minHeight 44、无固定 height', () => {
+    const t = render(createElement(ui.QuietButton, { label: '取消', onPress: noop }));
+    const [b] = buttons(t);
+    expectMedium(b);
+    const label = texts(b).find((x: any) => textOf(x) === '取消');
+    expect(flat(label.props.style)).toMatchObject({ fontSize: 15, fontWeight: '600' });
+  });
+
+  it('PrimaryButton compact（确认）：15/700、左右 18、圆角 14、minHeight 44', () => {
+    const t = render(createElement(ui.PrimaryButton, { compact: true, label: '确定', onPress: noop }));
+    const [b] = buttons(t);
+    expectMedium(b);
+    const label = texts(b).find((x: any) => textOf(x) === '确定');
+    expect(flat(label.props.style)).toMatchObject({ fontSize: 15, fontWeight: '700' });
+  });
+
+  it('PrimaryButton 大号：minHeight 52、16/700、无固定 height', () => {
+    const t = render(createElement(ui.PrimaryButton, { label: '创建作品', onPress: noop }));
+    const [b] = buttons(t);
+    const s = flat(b.props.style);
+    expect(s.minHeight).toBe(52);
+    expect(s.height).toBeUndefined();
+    expect(flat(texts(b)[0].props.style)).toMatchObject({ fontSize: 16, fontWeight: '700' });
+  });
+
+  for (const danger of [false, true]) {
+    it(`Dialog${danger ? '（danger）' : ''}：取消 600、确认 700，两个都是中号规格`, () => {
+      const t = render(createElement(ui.Dialog, { visible: true, title: 't', cancelLabel: '取消', confirmLabel: danger ? '删除' : '放弃', danger, onCancel: noop, onConfirm: noop }));
+      const bs = buttons(t);
+      expect(bs).toHaveLength(2);
+      const [cancel, confirm] = bs;
+      expectMedium(cancel);
+      expectMedium(confirm);
+      expect(flat(texts(cancel)[0].props.style)).toMatchObject({ fontSize: 15, fontWeight: '600' });
+      expect(flat(texts(confirm)[0].props.style)).toMatchObject({ fontSize: 15, fontWeight: '700' });
+    });
+  }
+
+  it('保存中（确认框「删除」，带 busyLabel）：只转圈，不显示任何文字；原文字留在布局里（opacity 0、样式不变），转圈绝对定位叠在上面', () => {
+    const props = { visible: true, title: 't', cancelLabel: '取消', confirmLabel: '删除', danger: true, busyLabel: '正在删除…', onCancel: noop, onConfirm: noop };
+    const idle = buttons(render(createElement(ui.Dialog, { ...props, busy: false })))[1];
+    const busy = buttons(render(createElement(ui.Dialog, { ...props, busy: true })))[1];
+    const spinners = busy.findAll((n: any) => n.type === 'ActivityIndicator');
+    expect(spinners).toHaveLength(1);
+    let overlay = spinners[0].parent;
+    while (overlay && overlay.type !== 'View') overlay = overlay.parent;
+    expect(flat(overlay.props.style)).toMatchObject({ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 });
+    expect(visibleTexts(busy)).toEqual([]);
+    const idleLabel = texts(idle).find((x: any) => textOf(x) === '删除');
+    const busyLabel = texts(busy).find((x: any) => textOf(x) === '删除');
+    expect(busyLabel).toBeDefined();
+    const { opacity, ...rest } = flat(busyLabel.props.style);
+    expect(opacity).toBe(0);
+    const { opacity: o2, ...idleRest } = flat(idleLabel.props.style);
+    expect(o2 ?? 1).toBe(1);
+    expect(rest).toEqual(idleRest);
+    expect(flat(busy.props.style)).toMatchObject({ minHeight: 44, paddingHorizontal: 18 });
+  });
+
+  it('保存中（大号「创建作品」带图标）：只转圈；图标和文字都留在布局里 opacity 0', () => {
+    const t = render(createElement(ui.PrimaryButton, { label: '创建作品', icon: 'check', busy: true, onPress: noop }));
+    const [b] = buttons(t);
+    expect(b.findAll((n: any) => n.type === 'ActivityIndicator')).toHaveLength(1);
+    expect(visibleTexts(b)).toEqual([]);
+    const icon = b.find((n: any) => n.type === 'Icon');
+    expect(flat(icon.props.style).opacity).toBe(0);
+    expect(texts(b).map(textOf)).toContain('创建作品');
+  });
+
+  it('保存中（「保存记录」）：转圈 + 文字「正在保存…」，图标让位给转圈', () => {
+    const t = render(createElement(ui.PrimaryButton, { label: '保存记录', icon: 'check', busy: true, busyLabel: '正在保存…', onPress: noop }));
+    const [b] = buttons(t);
+    const sp = b.findAll((n: any) => n.type === 'ActivityIndicator');
+    expect(sp).toHaveLength(1);
+    let par = sp[0].parent;
+    while (par && par.type !== 'View' && par.type !== 'Pressable') par = par.parent;
+    expect(par.type).toBe('Pressable');
+    expect(visibleTexts(b)).toEqual(['正在保存…']);
+    expect(b.findAll((n: any) => n.type === 'Icon')).toHaveLength(0);
+  });
+
+  it('源码：只有记录页的主按钮叫「保存记录」（ui.tsx 靠这个文案区分）', () => {
+    const SRC = join(process.cwd(), 'src');
+    const rf = readFileSync(join(SRC, 'screens/RecordForm.tsx'), 'utf8');
+    expect(rf).toMatch(/<PrimaryButton label="保存记录"[^>]*busy=\{busy\}/);
+    for (const f of ['screens/WorkForm.tsx', 'app/settings.tsx', 'app/work/[id]/index.tsx']) {
+      expect(readFileSync(join(SRC, f), 'utf8')).not.toContain('保存记录');
+    }
+  });
+});
