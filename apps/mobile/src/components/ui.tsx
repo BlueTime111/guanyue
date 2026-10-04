@@ -3,7 +3,8 @@ import { BackHandler, Modal, Pressable, Text, View, type StyleProp, type ViewSty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
-import { useType } from '@/theme/scale';
+import { useSerif } from '@/theme/font';
+import { usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import type { Palette } from '@/theme/palette';
 
@@ -153,6 +154,7 @@ export function Dialog({
   visible,
   title,
   body,
+  icon,
   children,
   cancelLabel,
   confirmLabel,
@@ -167,6 +169,7 @@ export function Dialog({
   visible: boolean;
   title: string;
   body?: string;
+  icon?: IconName;
   children?: ReactNode;
   cancelLabel?: string;
   confirmLabel: string;
@@ -201,6 +204,11 @@ export function Dialog({
         <Pressable
           onPress={() => {}}
           style={{ width: '100%', maxWidth: 360, borderRadius: 20, backgroundColor: palette.surface, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 18 }}>
+          {icon ? (
+            <View style={{ alignSelf: 'center', width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface2, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+              <Icon name={icon} size={22} color={palette.text2} />
+            </View>
+          ) : null}
           <Text accessibilityRole="header" style={{ textAlign: 'center', color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>
             {title}
           </Text>
@@ -247,6 +255,90 @@ export function Sheet({
           <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.track, marginBottom: 14 }} />
           {title ? <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700', marginBottom: 8 }}>{title}</Text> : null}
           {children}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+export function ActionSheet({
+  visible,
+  caption,
+  captionSerif,
+  onClose,
+  items,
+}: {
+  visible: boolean;
+  caption: string;
+  captionSerif?: boolean;
+  onClose: () => void;
+  items: MenuItem[];
+}) {
+  const { palette } = useTheme();
+  const insets = useSafeAreaInsets();
+  const serif = useSerif();
+  const captionType = useType(13, 18);
+  const rowType = useType(15, 22);
+  const px = usePx();
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: palette.scrim, justifyContent: 'flex-end' }}>
+        <Pressable
+          onPress={() => {}}
+          style={{
+            backgroundColor: palette.surface,
+            borderTopLeftRadius: 24,
+            borderTopRightRadius: 24,
+            paddingTop: 8,
+            paddingHorizontal: 8,
+            paddingBottom: Math.max(insets.bottom, 16),
+            elevation: 16,
+          }}>
+          <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.track, marginBottom: 14 }} />
+          <Text
+            style={{
+              textAlign: 'center',
+              color: palette.text3,
+              fontFamily: captionSerif ? serif : undefined,
+              fontSize: captionType.fontSize,
+              lineHeight: captionType.lineHeight,
+              marginBottom: 6,
+              paddingHorizontal: 16,
+            }}>
+            {caption}
+          </Text>
+          {items.map((item, index) => (
+            <Pressable
+              key={item.label}
+              accessibilityRole="button"
+              onPress={() => {
+                onClose();
+                item.onPress();
+              }}
+              style={({ pressed }) => ({
+                minHeight: 52,
+                paddingHorizontal: 16,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 14,
+                borderTopWidth: index === 0 ? 0 : 1,
+                borderTopColor: palette.lineRow,
+                backgroundColor: pressed ? palette.surfacePressed : 'transparent',
+              })}>
+              {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} /> : <View style={{ width: px(18) }} />}
+              <Text style={{ flex: 1, color: item.danger ? palette.danger : palette.text, fontSize: rowType.fontSize, lineHeight: rowType.lineHeight, fontWeight: '600' }}>
+                {item.label}
+              </Text>
+            </Pressable>
+          ))}
         </Pressable>
       </Pressable>
     </Modal>

@@ -71,7 +71,7 @@ export default function SettingsScreen() {
       return;
     }
     await setMeta(db, 'lastExportAt', String(stamp), stamp);
-    toast({ tone: 'ok', message: '备份已导出', detail: filename });
+    toast({ tone: 'ok', message: '备份已导出' });
   }
 
   async function exportOne(row: AutoBackupRow) {
@@ -86,7 +86,7 @@ export default function SettingsScreen() {
       if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
       return;
     }
-    toast({ tone: 'ok', message: '备份已导出', detail: filename });
+    toast({ tone: 'ok', message: '备份已导出' });
   }
 
   async function chooseFile() {

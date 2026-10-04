@@ -19,7 +19,9 @@ import { Platform, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import type { Palette } from '@/theme/palette';
+import { ticketElevation } from '@/theme/elevation';
 import { useFontScale } from '@/theme/scale';
+import { useTheme } from '@/theme/Theme';
 
 export const SERIF = 'GySerif';
 
@@ -88,6 +90,7 @@ export function TicketCard({
   accessibilityLabel?: string;
 }) {
   const [height, setHeight] = useState(0);
+  const { scheme } = useTheme();
   const fontScale = useFontScale();
   const { stub: stubWidth, radius, corner, inset, minHeight } = metrics(variant, fontScale);
   const miniPad = 11 * ticketScale(fontScale);
@@ -102,8 +105,8 @@ export function TicketCard({
         borderColor: palette.cardLine,
         overflow: 'hidden',
         minHeight,
-        boxShadow: '0 1px 2px rgba(60, 50, 30, 0.06)',
-        elevation: 1,
+        boxShadow: scheme === 'dark' ? '0 2px 6px rgba(0, 0, 0, 0.55)' : '0 1px 2px rgba(60, 50, 30, 0.06)',
+        elevation: ticketElevation(scheme),
       }}>
       <View style={{ flexDirection: 'row', minHeight }}>
         <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>

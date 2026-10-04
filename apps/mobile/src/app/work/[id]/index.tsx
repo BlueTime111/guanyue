@@ -1,4 +1,4 @@
-import { WORK_TYPE_LABEL, countGraphemes, formatDateTime } from '@guanyue/shared';
+import { WORK_TYPE_LABEL, countGraphemes, formatClock, formatDate, formatDateTime } from '@guanyue/shared';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -7,8 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { DetailTicket, EmptyMark } from '@/components/rows';
-import { AnchoredMenu, Dialog, PrimaryButton, useAnchor, useToast } from '@/components/ui';
+import { ActionSheet, Dialog, PrimaryButton, useToast } from '@/components/ui';
+import { deleteWorkBody, entryDeletePreview, entryMenuCaption } from '@/copy/dialogs';
 import { deleteEntry, deleteWork, getWork, listEntries } from '@/db/repository';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useDataSignal } from '@/db/signal';
 import { useSerif } from '@/theme/font';
 import { useFontScale, usePx, useType } from '@/theme/scale';
@@ -30,15 +32,15 @@ export default function WorkDetailScreen() {
   const smallName = useType(22, 30);
   const metaType = useType(14, 20);
   const px = usePx();
+  const reduceMotion = useReduceMotion();
   const [work, setWork] = useState<Work | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
+  const [workMenu, setWorkMenu] = useState(false);
   const [confirmEntry, setConfirmEntry] = useState<Entry | null>(null);
   const [confirmWork, setConfirmWork] = useState(false);
   const [busy, setBusy] = useState(false);
-  const more = useAnchor();
-  const entryMenu = useAnchor();
   const listRef = useRef<FlatList<Entry>>(null);
   const listBox = useRef<View>(null);
   const scrollY = useRef(0);
@@ -69,7 +71,7 @@ export default function WorkDetailScreen() {
       listBox.current?.measureInWindow((_lx: number, listTop: number) => {
         const delta = listTop - cardTop;
         if (delta > 0) {
-          listRef.current?.scrollToOffset({ offset: Math.max(0, scrollY.current - delta + 8), animated: true });
+          listRef.current?.scrollToOffset({ offset: Math.max(0, scrollY.current - delta + 8), animated: !reduceMotion });
         }
       });
     });
@@ -119,7 +121,7 @@ export default function WorkDetailScreen() {
           <Icon name="back" size={22} color={palette.accent} />
         </Pressable>
         <View style={{ flex: 1 }} />
-        <Pressable ref={more.ref} accessibilityRole="button" accessibilityLabel="作品操作" onPress={more.measure} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="作品操作" onPress={() => setWorkMenu(true)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="more" size={22} color={palette.text2} />
         </Pressable>
       </View>
@@ -167,11 +169,7 @@ export default function WorkDetailScreen() {
               timeZone={timeZone}
               expanded={expanded.has(item.id)}
               onToggle={(next) => toggle(item.id, next, cardRefs.current[item.id] ?? null)}
-              onMore={(anchor) => {
-                setMenuEntry(item);
-                entryMenu.setAnchor(anchor);
-                entryMenu.setOpen(true);
-              }}
+              onMore={() => setMenuEntry(item)}
             />
           </View>
         )}
@@ -180,19 +178,20 @@ export default function WorkDetailScreen() {
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: Math.max(insets.bottom, 16) }}>
         <PrimaryButton label="添加记录" icon="plus" onPress={() => router.push(`/work/${work.id}/record`)} />
       </View>
-      <AnchoredMenu
-        visible={more.open}
-        anchor={more.anchor}
-        onClose={() => more.setOpen(false)}
+      <ActionSheet
+        visible={workMenu}
+        caption={work.title}
+        captionSerif
+        onClose={() => setWorkMenu(false)}
         items={[
           { label: '编辑作品', icon: 'pen', onPress: () => router.push(`/work/${work.id}/edit`) },
           { label: '删除作品', icon: 'trash', danger: true, onPress: () => setConfirmWork(true) },
         ]}
       />
-      <AnchoredMenu
-        visible={entryMenu.open}
-        anchor={entryMenu.anchor}
-        onClose={() => entryMenu.setOpen(false)}
+      <ActionSheet
+        visible={menuEntry != null && confirmEntry == null}
+        caption={menuEntry ? entryMenuCaption(formatDate(menuEntry.recordedAt, now, timeZone), formatClock(menuEntry.recordedAt, timeZone)) : ''}
+        onClose={() => setMenuEntry(null)}
         items={[
           { label: '编辑', icon: 'pen', onPress: () => menuEntry && router.push(`/entry/${menuEntry.id}`) },
           { label: '删除', icon: 'trash', danger: true, onPress: () => menuEntry && setConfirmEntry(menuEntry) },
@@ -207,12 +206,20 @@ export default function WorkDetailScreen() {
         danger
         busy={busy}
         onCancel={() => setConfirmEntry(null)}
-        onConfirm={() => void removeEntry()}
-      />
+        onConfirm={() => void removeEntry()}>
+        {confirmEntry ? (
+          <View style={{ marginTop: 12, borderRadius: 12, backgroundColor: palette.surface2, paddingVertical: 10, paddingHorizontal: 12 }}>
+            <Text style={{ textAlign: 'center', color: palette.text, fontSize: px(12), lineHeight: px(16), fontWeight: '600' }}>
+              {formatDate(confirmEntry.recordedAt, now, timeZone)} {formatClock(confirmEntry.recordedAt, timeZone)}
+            </Text>
+            <Text style={{ marginTop: 4, textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(18) }}>{entryDeletePreview(confirmEntry.note)}</Text>
+          </View>
+        ) : null}
+      </Dialog>
       <Dialog
         visible={confirmWork}
         title={`删除《${work.title}》？`}
-        body={entries.length === 0 ? '删除后无法恢复。' : `将同时删除这部作品的 ${entries.length} 条记录，删除后无法恢复。`}
+        body={deleteWorkBody(entries.length)}
         cancelLabel="取消"
         confirmLabel="删除"
         danger

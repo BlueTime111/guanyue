@@ -9,7 +9,7 @@ import {
   zonedParts,
   type WorkType,
 } from '@guanyue/shared';
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
@@ -17,6 +17,7 @@ import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { INLINE_DOT, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
+import { STUB_CLOCK_TEXT } from '@/text/stubClock';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useSerif } from '@/theme/font';
 import { useTheme } from '@/theme/Theme';
@@ -281,7 +282,7 @@ export function DetailTicket({
   timeZone: string;
   expanded: boolean;
   onToggle: (expand: boolean) => void;
-  onMore: (anchor: { x: number; y: number; width: number; height: number }) => void;
+  onMore: () => void;
 }) {
   const { palette } = useTheme();
   const px = usePx();
@@ -299,7 +300,11 @@ export function DetailTicket({
         <TicketCard
           variant="mini"
           palette={palette}
-          stub={<Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: px(18), fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>}
+          stub={
+            <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: px(18), fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+              {clock}
+            </Text>
+          }
           body={
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
@@ -319,7 +324,7 @@ export function DetailTicket({
       palette={palette}
       stub={
         <View accessibilityLabel={stubLabel} style={{ alignItems: 'center' }}>
-          <Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
+          <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
           {parts.year ? <Text style={{ marginTop: 2, color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>{parts.year}</Text> : null}
           <Text style={{ marginTop: parts.year ? 0 : 2, color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight, fontVariant: ['tabular-nums'] }}>{parts.date}</Text>
           {edited ? <Text style={{ marginTop: 3, color: palette.text3, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>已编辑</Text> : null}
@@ -368,7 +373,11 @@ export function TimelineTicket({
         <TicketCard
           variant="mini"
           palette={palette}
-          stub={<Text style={{ color: palette.text, fontWeight: '700', fontSize: px(13), lineHeight: px(18), fontVariant: ['tabular-nums'] }}>{clock}</Text>}
+          stub={
+            <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontWeight: '700', fontSize: px(13), lineHeight: px(18), fontVariant: ['tabular-nums'] }}>
+              {clock}
+            </Text>
+          }
           body={<MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]}${INLINE_DOT}记录了一次`} />}
         />
       </Pressable>
@@ -381,7 +390,7 @@ export function TimelineTicket({
         palette={palette}
         stub={
           <View accessibilityLabel={`${clock}，${WORK_TYPE_LABEL[type]}`} style={{ alignItems: 'center' }}>
-            <Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
+            <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
             <Text style={{ marginTop: 3, color: colors.fg, fontSize: kind.fontSize, fontWeight: '700', letterSpacing: 1 }}>{WORK_TYPE_LABEL[type]}</Text>
           </View>
         }
@@ -411,21 +420,17 @@ function MoreButton({
   compact,
 }: {
   label: string;
-  onPress: (anchor: { x: number; y: number; width: number; height: number }) => void;
+  onPress: () => void;
   floating?: boolean;
   compact?: boolean;
 }) {
   const { palette } = useTheme();
-  const ref = useRef<View>(null);
   return (
     <Pressable
-      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={floating || compact ? { top: 12, bottom: 12, left: 12, right: 10 } : undefined}
-      onPress={() => {
-        ref.current?.measureInWindow((x, y, width, height) => onPress({ x, y, width, height }));
-      }}
+      onPress={onPress}
       style={
         floating
           ? { position: 'absolute', right: -8, top: 0, width: 28, height: 26, alignItems: 'center', justifyContent: 'center' }

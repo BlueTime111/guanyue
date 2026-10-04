@@ -23,7 +23,8 @@ import { Icon } from '@/components/Icon';
 import { StampLine } from '@/components/Ticket';
 import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
-import { entryExists, getEntry, getMeta, getWork, insertEntry, setMeta, updateEntryNote } from '@/db/repository';
+import { entryExists, getEntry, getWork, insertEntry, updateEntryNote } from '@/db/repository';
+import { clearMemoryDraft, readMemoryDraft, writeMemoryDraft } from '@/draft/memory';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
@@ -73,7 +74,6 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       const entry = entryId ? await getEntry(db, entryId) : null;
       const ownerId = entry?.workId ?? workId;
       const owner = ownerId ? await getWork(db, ownerId) : null;
-      const draftRaw = await getMeta(db, draftKey);
       if (cancel) return;
       if (!owner || (editing && !entry)) {
         router.back();
@@ -81,6 +81,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       }
       setWork(owner);
       if (entry) setRecordedAt(entry.recordedAt);
+      const draftRaw = readMemoryDraft(draftKey);
       if (draftRaw) {
         try {
           const draft = JSON.parse(draftRaw) as { id?: string; note?: string };
@@ -104,7 +105,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
 
   useEffect(() => {
     if (!ready) return;
-    void setMeta(db, draftKey, JSON.stringify({ id: formId, note }), nowMs(), false);
+    writeMemoryDraft(draftKey, JSON.stringify({ id: formId, note }));
   }, [ready, db, draftKey, formId, note]);
 
   useEffect(() => {
@@ -153,7 +154,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     setBusy(true);
     try {
       if (editing && entryId) {
-        await updateEntryNote(db, entryId, checked.note, savedAt);
+        if (checked.note !== initialNote) await updateEntryNote(db, entryId, checked.note, savedAt);
       } else if (!(await entryExists(db, formId))) {
         await insertEntry(db, {
           id: formId,
@@ -163,7 +164,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           updatedAt: savedAt,
         });
       }
-      await setMeta(db, draftKey, '', savedAt);
+      clearMemoryDraft(draftKey);
       allowLeave.current = true;
       router.back();
     } catch {
@@ -295,7 +296,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         onConfirm={() => {
           allowLeave.current = true;
           setAskLeave(false);
-          void setMeta(db, draftKey, '', nowMs());
+          clearMemoryDraft(draftKey);
           const action = pending.current;
           if (action) navigation.dispatch(action);
           else router.back();

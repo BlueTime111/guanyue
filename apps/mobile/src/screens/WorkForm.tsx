@@ -7,7 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } from '@/components/ui';
-import { getMeta, getWork, insertWork, listWorkSummaries, setMeta, updateWork } from '@/db/repository';
+import { workTypeIcon } from '@/copy/dialogs';
+import { getWork, insertWorkOnce, listWorkSummaries, updateWork } from '@/db/repository';
+import { clearMemoryDraft, readMemoryDraft, writeMemoryDraft } from '@/draft/memory';
 import { createId, nowMs } from '@/lib/id';
 import { pickSameTitle } from '@/list/works';
 import { usePx, useType } from '@/theme/scale';
@@ -47,13 +49,13 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   useEffect(() => {
     let cancel = false;
     (async () => {
-      const draftRaw = await getMeta(db, draftKey);
       const existing = mode === 'edit' && workId ? await getWork(db, workId) : null;
       if (cancel) return;
       if (!existing && mode === 'edit') {
         router.back();
         return;
       }
+      const draftRaw = readMemoryDraft(draftKey);
       if (draftRaw) {
         try {
           const draft = JSON.parse(draftRaw) as { id?: string; title?: string; type?: WorkType | null };
@@ -79,7 +81,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
 
   useEffect(() => {
     if (!ready) return;
-    void setMeta(db, draftKey, JSON.stringify({ id: formIdentity, title, type }), nowMs(), false);
+    writeMemoryDraft(draftKey, JSON.stringify({ id: formIdentity, title, type }));
   }, [ready, db, draftKey, formIdentity, title, type]);
 
   const dirty = title !== initial.title || type !== initial.type;
@@ -113,6 +115,12 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
     setTitleError(checked.ok ? '' : checked.message);
     setTypeError(missingType ? '请选择类型' : '');
     if (!checked.ok || !type) return;
+    if (mode === 'edit' && workId && checked.title === initial.title && type === initial.type) {
+      clearMemoryDraft(draftKey);
+      allowLeave.current = true;
+      router.back();
+      return;
+    }
     setBusy(true);
     try {
       if (!force) {
@@ -125,11 +133,11 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       }
       const stamp = nowMs();
       if (mode === 'new') {
-        await insertWork(db, { id: formIdentity, title: checked.title, type, createdAt: stamp, updatedAt: stamp });
+        await insertWorkOnce(db, { id: formIdentity, title: checked.title, type, createdAt: stamp, updatedAt: stamp });
       } else if (workId) {
         await updateWork(db, workId, checked.title, type, stamp);
       }
-      await setMeta(db, draftKey, '', stamp);
+      clearMemoryDraft(draftKey);
       allowLeave.current = true;
       if (mode === 'new') router.replace(`/work/${formIdentity}`);
       else router.back();
@@ -234,6 +242,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       <Dialog
         visible={same != null}
         title="已有同名作品"
+        icon={same ? workTypeIcon(same.type) : undefined}
         body={same ? `已经有《${same.title}》了` : ''}
         confirmLabel={mode === 'new' ? '仍然添加' : '仍然保存'}
         cancelLabel="打开已有的"
@@ -241,6 +250,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         onBackdrop={() => setSame(null)}
         onCancel={() => {
           if (!same) return;
+          clearMemoryDraft(draftKey);
           allowLeave.current = true;
           setSame(null);
           router.replace(`/work/${same.id}`);
@@ -263,7 +273,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         onConfirm={() => {
           allowLeave.current = true;
           setAskLeave(false);
-          void setMeta(db, draftKey, '', nowMs());
+          clearMemoryDraft(draftKey);
           const action = pending.current;
           if (action) navigation.dispatch(action);
           else router.back();
