@@ -99,7 +99,9 @@ export function PrimaryButton({
   compact?: boolean;
 }) {
   const { palette } = useTheme();
-  const type = useType(16, 22);
+  const largeType = useType(16, 22);
+  const mediumType = useType(15, 20);
+  const type = compact ? mediumType : largeType;
   const locked = Boolean(busy || disabled);
   const minHeight = compact ? 44 : 52;
   const ink = disabled ? palette.text4 : danger ? palette.dangerInk : palette.accentInk;
@@ -113,7 +115,7 @@ export function PrimaryButton({
       style={({ pressed }) => ({
         minHeight,
         borderRadius: 14,
-        paddingHorizontal: 16,
+        paddingHorizontal: compact ? 18 : 16,
         backgroundColor: disabled ? palette.surfaceDisabled : danger ? (pressed ? palette.dangerPress : palette.danger) : pressed ? palette.accentPress : palette.accent,
         alignItems: 'center',
         justifyContent: 'center',
@@ -159,11 +161,12 @@ export function QuietButton({
         flex: 1,
         minHeight: 44,
         borderRadius: 14,
+        paddingHorizontal: 18,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: pressed ? palette.surfacePressed : palette.surface2,
       })}>
-      <Text style={{ flexShrink: 1, textAlign: 'center', color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ flexShrink: 1, textAlign: 'center', color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, fontWeight: '700' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -373,13 +376,14 @@ export interface MenuItem {
 
 type MenuAnchor = { x: number; y: number; width: number; height: number };
 
-/** 菜单放在触发框下沿再往下 4；下方放不下就翻到上沿再往上 4。量不到时用 insets.top + 52。 */
+/** 下拉：放在触发框下沿再往下 4，下方放不下就翻到上沿再往上 4。更多：始终贴在按钮下沿再往下 4、靠右 16。量不到时用 insets.top + 52。 */
 function placeAnchoredMenu(
   anchor: MenuAnchor | null,
   itemCount: number,
   contentHeight: number,
   windowHeight: number,
   insets: { top: number; bottom: number },
+  pin: 'anchor' | 'end',
 ): { top: number; maxHeight: number } {
   const margin = 16;
   const gap = 4;
@@ -389,13 +393,15 @@ function placeAnchoredMenu(
   const belowTop = measured ? anchor.y + anchor.height + gap : insets.top + 52;
   if (!measured) return { top: belowTop, maxHeight: screenMax };
   const spaceBelow = windowHeight - insets.bottom - margin - belowTop;
+  const downward = { top: belowTop, maxHeight: Math.max(48, Math.min(screenMax, spaceBelow)) };
+  if (pin === 'end') return downward;
   const spaceAbove = anchor.y - gap - (insets.top + margin);
   const want = Math.min(needed, screenMax);
   if (spaceBelow < want && spaceAbove > spaceBelow && spaceAbove > 0) {
     const maxHeight = Math.max(0, Math.min(want, spaceAbove, screenMax));
     return { top: anchor.y - gap - maxHeight, maxHeight };
   }
-  return { top: belowTop, maxHeight: Math.max(48, Math.min(screenMax, spaceBelow)) };
+  return downward;
 }
 
 export function AnchoredMenu({
@@ -409,7 +415,7 @@ export function AnchoredMenu({
   anchor: MenuAnchor | null;
   onClose: () => void;
   items: MenuItem[];
-  /** anchor：跟触发框左对齐、同宽。end：「更多」菜单靠右 16。垂直位置都按实测。 */
+  /** anchor：跟触发框左对齐、同宽，放不下可上翻。end：「更多」贴在按钮下沿再往下 4、靠右 16。 */
   pin?: 'anchor' | 'end';
 }) {
   const { palette, scheme } = useTheme();
@@ -420,7 +426,7 @@ export function AnchoredMenu({
   useEffect(() => {
     setContentHeight(0);
   }, [visible, items.length, anchor?.x, anchor?.y, anchor?.width, anchor?.height]);
-  const placed = placeAnchoredMenu(anchor, items.length, contentHeight, window.height, insets);
+  const placed = placeAnchoredMenu(anchor, items.length, contentHeight, window.height, insets, pin);
   const frame =
     pin === 'end'
       ? { position: 'absolute' as const, top: placed.top, right: 16, minWidth: 176, maxHeight: placed.maxHeight }
