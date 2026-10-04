@@ -165,6 +165,7 @@ export function StampLine({
   weight,
   color,
   width,
+  ...stampText
 }: {
   text: string;
   size: number;
@@ -172,7 +173,7 @@ export function StampLine({
   weight: '600' | '700';
   color: string;
   width: number;
-}) {
+} & Record<string, unknown>) {
   const ref = useRef<Text>(null);
   const [fit, setFit] = useState(1);
   useLayoutEffect(() => {
@@ -193,6 +194,12 @@ export function StampLine({
     <Text
       ref={ref}
       {...POSTMARK_LINE_TEXT}
+      {...stampText}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={POSTMARK_MIN_FONT_SCALE}
+      maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER}
+      ellipsizeMode="clip"
       style={
         {
           width,

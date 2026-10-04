@@ -1,12 +1,13 @@
 import {
   APP_BAR_BASE,
   POSTMARK_MAX_FONT_MULTIPLIER,
+  POSTMARK_MIN_FONT_SCALE,
   POSTMARK_ROTATION_DEG,
   WORK_TYPE_LABEL,
   cappedTextLineHeight,
   formatClock,
   formatDate,
-  isNoteUnchanged,
+  normalizeNote,
   noteExceedsLimit,
   noteLiveCount,
   postmarkDiameter,
@@ -155,7 +156,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     setBusy(true);
     try {
       if (editing && entryId) {
-        if (!isNoteUnchanged(initialNote, note)) await updateEntryNote(db, entryId, checked.note, savedAt);
+        if (checked.note !== normalizeNote(initialNote)) await updateEntryNote(db, entryId, checked.note, savedAt);
       } else if (!(await entryExists(db, formId))) {
         await insertEntry(db, {
           id: formId,
@@ -338,8 +339,8 @@ function AdmissionStamp() {
         <Circle cx={center} cy={center} r={center - 1} stroke={palette.stamp} strokeWidth={1.5} fill="none" />
         <Circle cx={center} cy={center} r={center - 4} stroke={palette.stamp} strokeWidth={1} strokeOpacity={0.75} fill="none" />
       </Svg>
-      <StampLine text="观阅" size={12 * factor} lineHeight={14 * factor} weight="700" color={palette.stamp} width={Math.max(24, diameter - 8)} />
-      <StampLine text="入场券" size={9 * factor} lineHeight={11 * factor} weight="700" color={palette.stamp} width={Math.max(24, diameter - 8)} />
+      <StampLine text="观阅" size={12 * factor} lineHeight={14 * factor} weight="700" color={palette.stamp} width={Math.max(24, diameter - 8)} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={POSTMARK_MIN_FONT_SCALE} maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER} ellipsizeMode="clip" />
+      <StampLine text="入场券" size={9 * factor} lineHeight={11 * factor} weight="700" color={palette.stamp} width={Math.max(24, diameter - 8)} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={POSTMARK_MIN_FONT_SCALE} maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER} ellipsizeMode="clip" />
     </View>
   );
 }

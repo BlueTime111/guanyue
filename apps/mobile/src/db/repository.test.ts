@@ -78,6 +78,33 @@ describe('作品和记录', () => {
     sqlite.close();
   });
 
+  it('备份带来的首尾空白不算修改，原文保持原样', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, { id: 'e1', workId: 'w1', note: '  海  ', recordedAt: 20, updatedAt: 20 });
+    await updateEntryNote(db, 'e1', '海', 99);
+    const row = await getEntry(db, 'e1');
+    expect(row?.note).toBe('  海  ');
+    expect(row?.updatedAt).toBe(20);
+    sqlite.close();
+  });
+
+  it('只改大小写或中间空白也写入', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, { id: 'e1', workId: 'w1', note: 'abc', recordedAt: 20, updatedAt: 20 });
+    await updateEntryNote(db, 'e1', 'ABC', 99);
+    expect((await getEntry(db, 'e1'))?.note).toBe('ABC');
+    await updateEntryNote(db, 'e1', 'a b', 100);
+    await updateEntryNote(db, 'e1', 'a  b', 101);
+    const spaced = await getEntry(db, 'e1');
+    expect(spaced?.note).toBe('a  b');
+    expect(spaced?.updatedAt).toBe(101);
+    sqlite.close();
+  });
+
   it('名称和类型都没变就保存，不改 updatedAt', async () => {
     const { sqlite, db } = openMemoryDatabase();
     await initDatabase(db);

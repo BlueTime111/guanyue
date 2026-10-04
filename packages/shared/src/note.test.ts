@@ -23,9 +23,12 @@ test('1000 个 emoji 可以保存，1001 个不行', () => {
   assert.equal(noteExceedsLimit(`\n${'啊'.repeat(1001)}\n`), true);
 });
 
-test('正文处理后与原文逐字相同才算没改，大小写不同算改了', () => {
+test('正文两边去掉首尾空白后逐字相同才算没改，大小写或中间空白不同算改了', () => {
   assert.equal(isNoteUnchanged('第一句', '  第一句 \n'), true);
+  assert.equal(isNoteUnchanged('  海  ', '海'), true);
+  assert.equal(isNoteUnchanged('海', '  海\n'), true);
   assert.equal(isNoteUnchanged('abc', 'ABC'), false);
+  assert.equal(isNoteUnchanged('a b', 'a  b'), false);
   assert.equal(isNoteUnchanged('第一句', '第一句。'), false);
 });
 

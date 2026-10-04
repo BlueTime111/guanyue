@@ -21,9 +21,9 @@ export function noteExceedsLimit(input: string): boolean {
   return countGraphemes(normalizeNote(input)) > 1000;
 }
 
-/** 编辑保存：正文按规则去掉首尾空白后与原文逐字相同。大小写不同算改了。 */
+/** 编辑保存：原正文和输入两边都去掉首尾空白后再逐字比较。大小写或中间空白不同算改了。 */
 export function isNoteUnchanged(original: string, input: string): boolean {
-  return normalizeNote(input) === original;
+  return normalizeNote(original) === normalizeNote(input);
 }
 
 export function validateNote(input: string): { ok: true; note: string } | { ok: false; message: string } {

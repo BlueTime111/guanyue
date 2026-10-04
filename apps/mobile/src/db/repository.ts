@@ -1,4 +1,4 @@
-import type { Entry, Work, WorkType } from '@guanyue/shared';
+import { normalizeNote, type Entry, type Work, type WorkType } from '@guanyue/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { notifyChanged } from '@/db/signal';
@@ -66,10 +66,10 @@ export async function insertEntry(db: SQLiteDatabase, entry: Entry): Promise<voi
   notifyChanged();
 }
 
-/** 只改正文和 updatedAt。recordedAt 保持第一次保存的时间。正文没变就不写，也不算已编辑。 */
+/** 只改正文和 updatedAt。recordedAt 保持第一次保存的时间。两边去掉首尾空白后相同就不写，库里的原文保持原样。 */
 export async function updateEntryNote(db: SQLiteDatabase, id: string, note: string, updatedAt: number): Promise<void> {
   const current = await getEntry(db, id);
-  if (!current || current.note === note) return;
+  if (!current || normalizeNote(current.note) === normalizeNote(note)) return;
   await db.runAsync('UPDATE entries SET note = ?, updated_at = ? WHERE id = ?', [note, updatedAt, id]);
   notifyChanged();
 }
