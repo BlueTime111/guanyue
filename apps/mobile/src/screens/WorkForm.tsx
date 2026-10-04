@@ -1,0 +1,274 @@
+import { WORK_TYPE_LABEL, WORK_TYPES, countGraphemes, formatDateTime, isSameTitle, validateTitle, type WorkType } from '@guanyue/shared';
+import { router, useNavigation } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Icon } from '@/components/Icon';
+import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } from '@/components/ui';
+import { getMeta, getWork, insertWork, listWorkSummaries, setMeta, updateWork } from '@/db/repository';
+import { createId, nowMs } from '@/lib/id';
+import { pickSameTitle } from '@/list/works';
+import { usePx, useType } from '@/theme/scale';
+import { useTheme } from '@/theme/Theme';
+import { usePhoneTime } from '@/time/Timezone';
+import { APP_BAR_BASE, structuralSize } from '@guanyue/shared';
+import { useFontScale } from '@/theme/scale';
+
+export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: string }) {
+  const db = useSQLiteContext();
+  const { palette } = useTheme();
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const toast = useToast();
+  const { now, timeZone } = usePhoneTime();
+  const fontScale = useFontScale();
+  const titleType = useType(29, 38);
+  const subType = useType(14, 20);
+  const labelType = useType(14, 20);
+  const inputType = useType(16, 24);
+  const px = usePx();
+  const [ready, setReady] = useState(mode === 'new');
+  const [formIdentity, setFormIdentity] = useState(() => createId());
+  const [title, setTitle] = useState('');
+  const [type, setType] = useState<WorkType | null>(null);
+  const [initial, setInitial] = useState({ title: '', type: null as WorkType | null });
+  const [titleError, setTitleError] = useState('');
+  const [typeError, setTypeError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [same, setSame] = useState<{ id: string; title: string; type: WorkType; summary: string } | null>(null);
+  const [askLeave, setAskLeave] = useState(false);
+  const menu = useAnchor();
+  const allowLeave = useRef(false);
+  const pending = useRef<Readonly<{ type: string; payload?: object; source?: string; target?: string }> | null>(null);
+  const draftKey = mode === 'edit' && workId ? `draft:work:${workId}` : 'draft:work:new';
+
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      const draftRaw = await getMeta(db, draftKey);
+      const existing = mode === 'edit' && workId ? await getWork(db, workId) : null;
+      if (cancel) return;
+      if (!existing && mode === 'edit') {
+        router.back();
+        return;
+      }
+      if (draftRaw) {
+        try {
+          const draft = JSON.parse(draftRaw) as { id?: string; title?: string; type?: WorkType | null };
+          if (draft.id) setFormIdentity(draft.id);
+          setTitle(draft.title ?? existing?.title ?? '');
+          setType(draft.type ?? existing?.type ?? null);
+        } catch {
+          setTitle(existing?.title ?? '');
+          setType(existing?.type ?? null);
+        }
+      } else if (existing) {
+        setTitle(existing.title);
+        setType(existing.type);
+        setFormIdentity(existing.id);
+      }
+      setInitial({ title: existing?.title ?? '', type: existing?.type ?? null });
+      setReady(true);
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [db, draftKey, mode, workId]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void setMeta(db, draftKey, JSON.stringify({ id: formIdentity, title, type }), nowMs(), false);
+  }, [ready, db, draftKey, formIdentity, title, type]);
+
+  const dirty = title !== initial.title || type !== initial.type;
+  useEffect(() => {
+    const sub = navigation.addListener('beforeRemove', (event) => {
+      if (allowLeave.current || !dirty) return;
+      event.preventDefault();
+      pending.current = event.data.action;
+      setAskLeave(true);
+    });
+    return sub;
+  }, [navigation, dirty]);
+
+  const liveCount = countGraphemes(title.replace(/\r\n|\n|\r/g, ' '));
+  const summaryFor = useMemo(() => {
+    return async (candidateType: WorkType, candidateTitle: string, exclude?: string) => {
+      const rows = await listWorkSummaries(db);
+      const matches = rows.filter((work) => work.type === candidateType && work.id !== exclude && isSameTitle(work.title, candidateTitle));
+      const picked = pickSameTitle(matches);
+      if (!picked) return null;
+      const recent = picked.latestRecordedAt ? `最近 ${formatDateTime(picked.latestRecordedAt, now, timeZone)}` : '暂无记录';
+      const summary = picked.entryCount === 0 ? `${WORK_TYPE_LABEL[picked.type]} · 暂无记录` : `${WORK_TYPE_LABEL[picked.type]} · ${picked.entryCount} 条记录 · ${recent}`;
+      return { id: picked.id, title: picked.title, type: picked.type, summary };
+    };
+  }, [db, now, timeZone]);
+
+  async function persist(force: boolean) {
+    if (busy) return;
+    const checked = validateTitle(title);
+    const missingType = type == null;
+    setTitleError(checked.ok ? '' : checked.message);
+    setTypeError(missingType ? '请选择类型' : '');
+    if (!checked.ok || !type) return;
+    setBusy(true);
+    try {
+      if (!force) {
+        const hit = await summaryFor(type, checked.title, mode === 'edit' ? workId : undefined);
+        if (hit) {
+          setSame(hit);
+          setBusy(false);
+          return;
+        }
+      }
+      const stamp = nowMs();
+      if (mode === 'new') {
+        await insertWork(db, { id: formIdentity, title: checked.title, type, createdAt: stamp, updatedAt: stamp });
+      } else if (workId) {
+        await updateWork(db, workId, checked.title, type, stamp);
+      }
+      await setMeta(db, draftKey, '', stamp);
+      allowLeave.current = true;
+      if (mode === 'new') router.replace(`/work/${formIdentity}`);
+      else router.back();
+    } catch {
+      toast({ tone: 'err', message: '没有保存，请再试一次' });
+      setBusy(false);
+    }
+  }
+
+  if (!ready) return <View style={{ flex: 1, backgroundColor: palette.bg }} />;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
+      <View style={{ minHeight: structuralSize(APP_BAR_BASE, fontScale), flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="back" size={22} color={palette.accent} />
+        </Pressable>
+      </View>
+      <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
+        <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>{mode === 'new' ? '添加作品' : '编辑作品'}</Text>
+        <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>
+          {mode === 'new' ? '给喜欢的故事，留一个位置。' : '改名或换类型，已有记录和时间都不变。'}
+        </Text>
+        <View style={{ marginTop: 28, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ color: palette.text, fontSize: labelType.fontSize, fontWeight: '600' }}>作品名称</Text>
+          <Text style={{ color: palette.text3, fontSize: px(12) }}>必填</Text>
+        </View>
+        <TextInput
+          accessibilityLabel="作品名称，必填，最多 100 个字"
+          autoFocus={mode === 'new'}
+          value={title}
+          onChangeText={(value) => {
+            setTitle(value.replace(/\r\n|\n|\r/g, ' '));
+            setTitleError('');
+          }}
+          placeholder="例如：葬送的芙莉莲"
+          placeholderTextColor={palette.placeholder}
+          style={{
+            marginTop: 8,
+            height: 52,
+            borderRadius: 14,
+            borderWidth: titleError ? 1.5 : 1,
+            borderColor: titleError ? palette.danger : palette.lineField,
+            backgroundColor: palette.surface,
+            paddingHorizontal: 16,
+            color: palette.text,
+            fontSize: inputType.fontSize,
+          }}
+        />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View style={{ flex: 1 }}>{titleError ? <FieldError message={titleError} /> : null}</View>
+          <Text style={{ marginTop: 6, color: liveCount > 100 ? palette.danger : palette.text3, fontWeight: liveCount > 100 ? '600' : '400', fontSize: px(12) }}>{liveCount} / 100</Text>
+        </View>
+        <View style={{ marginTop: 14, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ color: palette.text, fontSize: labelType.fontSize, fontWeight: '600' }}>作品类型</Text>
+          <Text style={{ color: palette.text3, fontSize: px(12) }}>必选</Text>
+        </View>
+        <Pressable
+          ref={menu.ref}
+          accessibilityRole="button"
+          accessibilityLabel={`作品类型，必选，当前${type ? WORK_TYPE_LABEL[type] : '未选择'}`}
+          onPress={menu.measure}
+          style={{
+            marginTop: 8,
+            minHeight: 52,
+            borderRadius: 14,
+            borderWidth: typeError ? 1.5 : 1,
+            borderColor: typeError ? palette.danger : palette.lineField,
+            backgroundColor: palette.surface,
+            paddingHorizontal: 16,
+            flexDirection: 'row',
+            alignItems: 'center',
+          }}>
+          <Text style={{ flex: 1, color: type ? palette.text : palette.placeholder, fontSize: inputType.fontSize }}>{type ? WORK_TYPE_LABEL[type] : '请选择类型'}</Text>
+          <Icon name="down" size={20} color={palette.text2} />
+        </Pressable>
+        {typeError ? <FieldError message={typeError} /> : null}
+        <View style={{ marginTop: 14, flexDirection: 'row', gap: 6 }}>
+          <Icon name="info" size={13} color={palette.text3} />
+          <Text style={{ flex: 1, color: palette.text3, fontSize: px(12), lineHeight: px(17) }}>
+            {mode === 'new' ? '创建后，就可以添加你的第一条记录。' : '修改只影响名称和类型，记录不会变。'}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flex: 1 }} />
+      <View style={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) }}>
+        <PrimaryButton label={mode === 'new' ? '创建作品' : '保存'} busy={busy} onPress={() => void persist(false)} />
+      </View>
+      <AnchoredMenu
+        visible={menu.open}
+        anchor={menu.anchor}
+        onClose={() => menu.setOpen(false)}
+        items={WORK_TYPES.map((item) => ({
+          label: WORK_TYPE_LABEL[item],
+          selected: type === item,
+          onPress: () => {
+            setType(item);
+            setTypeError('');
+          },
+        }))}
+      />
+      <Dialog
+        visible={same != null}
+        title="已有同名作品"
+        body={same ? `已经有《${same.title}》了` : ''}
+        confirmLabel={mode === 'new' ? '仍然添加' : '仍然保存'}
+        cancelLabel="打开已有的"
+        backdropCloses
+        onBackdrop={() => setSame(null)}
+        onCancel={() => {
+          if (!same) return;
+          allowLeave.current = true;
+          setSame(null);
+          router.replace(`/work/${same.id}`);
+        }}
+        onConfirm={() => {
+          setSame(null);
+          void persist(true);
+        }}>
+        {same ? <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text3, fontSize: px(12) }}>{same.summary}</Text> : null}
+      </Dialog>
+      <Dialog
+        visible={askLeave}
+        title="放弃修改？"
+        body="还没有保存，离开后这次填写不会保留。"
+        cancelLabel="继续编辑"
+        confirmLabel="放弃"
+        danger
+        backdropCloses
+        onCancel={() => setAskLeave(false)}
+        onConfirm={() => {
+          allowLeave.current = true;
+          setAskLeave(false);
+          void setMeta(db, draftKey, '', nowMs());
+          const action = pending.current;
+          if (action) navigation.dispatch(action);
+          else router.back();
+        }}
+      />
+    </View>
+  );
+}

@@ -1,5 +1,253 @@
-import { PlaceholderPage } from '@/components/PlaceholderPage';
+import { TIMELINE_FETCH_SIZE, WORK_TYPE_LABEL, WORK_TYPES, formatDate, pageFromFetch, zonedParts, type WorkType } from '@guanyue/shared';
+import { router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Icon } from '@/components/Icon';
+import { DateHeader, EmptyMark, TimelineTicket } from '@/components/rows';
+import { AnchoredMenu, Sheet, useAnchor } from '@/components/ui';
+import { getMeta, queryTimeline, setMeta, type TimelineItem } from '@/db/repository';
+import { useDataSignal } from '@/db/signal';
+import { useFontScale, usePx, useType } from '@/theme/scale';
+import { useTheme } from '@/theme/Theme';
+import { usePhoneTime } from '@/time/Timezone';
+import { APP_BAR_BASE, structuralSize } from '@guanyue/shared';
+
+type Filter = 'ALL' | WorkType;
+
+type Row =
+  | { kind: 'date'; key: string; label: string; year?: string; date: string }
+  | { kind: 'entry'; key: string; item: TimelineItem };
+
+function isFilter(value: string | null): value is Filter {
+  return value === 'ALL' || value === 'MANGA' || value === 'MOVIE' || value === 'SERIES';
+}
 
 export default function TimelineScreen() {
-  return <PlaceholderPage title="时间线" subtitle="把看过的日子，慢慢串起来。" />;
+  const db = useSQLiteContext();
+  const version = useDataSignal();
+  const { palette } = useTheme();
+  const { now, timeZone } = usePhoneTime();
+  const insets = useSafeAreaInsets();
+  const fontScale = useFontScale();
+  const titleType = useType(29, 38);
+  const subType = useType(14, 20);
+  const px = usePx();
+  const [filter, setFilter] = useState<Filter>('ALL');
+  const [items, setItems] = useState<TimelineItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [cursor, setCursor] = useState<{ recordedAt: number; id: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [sheet, setSheet] = useState(false);
+  const more = useAnchor();
+  const listRef = useRef<FlatList<Row>>(null);
+  const listBox = useRef<View>(null);
+  const scrollY = useRef(0);
+  const cardRefs = useRef<Record<string, View | null>>({});
+  const request = useRef(0);
+
+  useEffect(() => {
+    let cancel = false;
+    getMeta(db, 'timelineType').then((value) => {
+      if (!cancel && isFilter(value)) setFilter(value);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [db, version]);
+
+  const loadFirst = useCallback(async () => {
+    const token = request.current + 1;
+    request.current = token;
+    setLoading(true);
+    const fetched = await queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit: TIMELINE_FETCH_SIZE });
+    if (request.current !== token) return;
+    const page = pageFromFetch(fetched);
+    setItems(page.items);
+    setHasMore(page.hasMore);
+    setCursor(page.nextCursor);
+    setLoading(false);
+  }, [db, filter]);
+
+  useEffect(() => {
+    void loadFirst();
+  }, [loadFirst, version]);
+
+  useFocusEffect(useCallback(() => () => setExpanded(new Set()), []));
+
+  async function loadMore() {
+    if (!hasMore || !cursor || loadingMore) return;
+    setLoadingMore(true);
+    const fetched = await queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor, limit: TIMELINE_FETCH_SIZE });
+    const page = pageFromFetch(fetched);
+    setItems((current) => {
+      const seen = new Set(current.map((item) => item.id));
+      return [...current, ...page.items.filter((item) => !seen.has(item.id))];
+    });
+    setHasMore(page.hasMore);
+    setCursor(page.nextCursor);
+    setLoadingMore(false);
+  }
+
+  async function choose(next: Filter) {
+    setFilter(next);
+    setSheet(false);
+    await setMeta(db, 'timelineType', next, Date.now());
+  }
+
+  const rows: Row[] = [];
+  let lastDay = '';
+  for (const item of items) {
+    const parts = zonedParts(item.recordedAt, timeZone);
+    const today = zonedParts(now, timeZone);
+    const date = `${parts.month}月${parts.day}日`;
+    const previous = parts.year !== today.year;
+    const label = formatDate(item.recordedAt, now, timeZone);
+    const dayKey = `${parts.year}-${parts.month}-${parts.day}`;
+    if (dayKey !== lastDay) {
+      rows.push({ kind: 'date', key: `d-${dayKey}`, label, year: previous ? `${parts.year}年` : undefined, date });
+      lastDay = dayKey;
+    }
+    rows.push({ kind: 'entry', key: item.id, item });
+  }
+
+  function toggle(id: string, next: boolean) {
+    setExpanded((current) => {
+      const copy = new Set(current);
+      if (next) copy.add(id);
+      else copy.delete(id);
+      return copy;
+    });
+    if (next) return;
+    const view = cardRefs.current[id];
+    view?.measureInWindow((_x, cardTop) => {
+      listBox.current?.measureInWindow((_lx: number, listTop: number) => {
+        const delta = listTop - cardTop;
+        if (delta > 0) listRef.current?.scrollToOffset({ offset: Math.max(0, scrollY.current - delta + 8), animated: true });
+      });
+    });
+  }
+
+  const filterLabel = filter === 'ALL' ? '全部' : WORK_TYPE_LABEL[filter];
+
+  return (
+    <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
+      <View style={{ minHeight: structuralSize(APP_BAR_BASE, fontScale) + 20, paddingLeft: 24, paddingRight: 8, flexDirection: 'row', alignItems: 'flex-start' }}>
+        <View style={{ flex: 1, paddingTop: 8 }}>
+          <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>时间线</Text>
+          <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>把看过的日子，慢慢串起来。</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`调整：类型筛选，当前${filterLabel}`}
+          onPress={() => setSheet(true)}
+          style={{ minHeight: 48, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' }}>
+          {filter === 'ALL' ? (
+            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="filter" size={17} color={palette.accent} />
+            </View>
+          ) : (
+            <View style={{ height: 40, borderRadius: 20, paddingLeft: 10, paddingRight: 12, backgroundColor: palette.accent, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Icon name="filter" size={15} color={palette.accentInk} />
+              <Text style={{ color: palette.accentInk, fontSize: px(13), fontWeight: '700' }}>{filterLabel}</Text>
+            </View>
+          )}
+        </Pressable>
+        <Pressable ref={more.ref} accessibilityRole="button" accessibilityLabel="更多" onPress={more.measure} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="more" size={22} color={palette.text2} />
+        </Pressable>
+      </View>
+      {loading ? (
+        <ActivityIndicator color={palette.accent} style={{ marginTop: 48 }} />
+      ) : items.length === 0 ? (
+        <EmptyMark
+          title={filter === 'ALL' ? '还没有记录' : '这个类型还没有记录'}
+          body={filter === 'ALL' ? '去「作品」里选一部作品，添加第一条吧' : `当前只看「${filterLabel}」。`}
+          action={
+            filter === 'ALL' ? (
+              <Pressable accessibilityRole="button" onPress={() => router.replace('/')} style={{ minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: palette.lineField, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: palette.accent, fontWeight: '600' }}>去作品</Text>
+              </Pressable>
+            ) : (
+              <Pressable accessibilityRole="button" onPress={() => void choose('ALL')} style={{ minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: palette.lineField, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: palette.accent, fontWeight: '600' }}>看全部</Text>
+              </Pressable>
+            )
+          }
+        />
+      ) : (
+        <View ref={listBox} style={{ flex: 1 }}>
+        <FlatList
+          ref={listRef}
+          data={rows}
+          keyExtractor={(item) => item.key}
+          stickyHeaderIndices={rows.flatMap((row, index) => (row.kind === 'date' ? [index] : []))}
+          onScroll={(event) => {
+            scrollY.current = event.nativeEvent.contentOffset.y;
+          }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 96 }}
+          renderItem={({ item }) =>
+            item.kind === 'date' ? (
+              <DateHeader label={item.label} year={item.year} date={item.date} />
+            ) : (
+              <View ref={(node) => { cardRefs.current[item.item.id] = node; }}>
+                <TimelineTicket
+                  title={item.item.title}
+                  type={item.item.type}
+                  recordedAt={item.item.recordedAt}
+                  note={item.item.note}
+                  timeZone={timeZone}
+                  expanded={expanded.has(item.item.id)}
+                  onToggle={(next) => toggle(item.item.id, next)}
+                  onOpen={() => router.push(`/work/${item.item.workId}`)}
+                />
+              </View>
+            )
+          }
+          ListFooterComponent={
+            hasMore ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="加载更早的记录"
+                accessibilityState={{ busy: loadingMore, disabled: loadingMore }}
+                disabled={loadingMore}
+                onPress={() => void loadMore()}
+                style={{ marginHorizontal: 16, marginTop: 8, height: 48, borderRadius: 14, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
+                {loadingMore ? <ActivityIndicator color={palette.accent} /> : (
+                  <>
+                    <Text style={{ color: palette.accent, fontSize: px(15), fontWeight: '600' }}>更早的记录</Text>
+                    <Icon name="down" size={16} color={palette.accent} />
+                  </>
+                )}
+              </Pressable>
+            ) : (
+              <View style={{ marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                <View style={{ width: 36, height: 1, backgroundColor: palette.line }} />
+                <Text style={{ color: palette.text3, fontSize: px(12) }}>没有更早的记录了</Text>
+                <View style={{ width: 36, height: 1, backgroundColor: palette.line }} />
+              </View>
+            )
+          }
+        />
+        </View>
+      )}
+      <Sheet visible={sheet} title="只看这类记录" onClose={() => setSheet(false)}>
+        {(['ALL', ...WORK_TYPES] as const).map((item) => {
+          const label = item === 'ALL' ? '全部' : WORK_TYPE_LABEL[item];
+          const selected = filter === item;
+          return (
+            <Pressable key={item} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => void choose(item)} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: selected ? 6 : 2, borderColor: selected ? palette.accent : palette.track }} />
+              <Text style={{ color: selected ? palette.accent : palette.text, fontSize: px(16), fontWeight: selected ? '600' : '400' }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </Sheet>
+      <AnchoredMenu visible={more.open} anchor={more.anchor} onClose={() => more.setOpen(false)} items={[{ label: '数据与备份', icon: 'download', onPress: () => router.push('/settings') }]} />
+    </View>
+  );
 }

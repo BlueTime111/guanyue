@@ -19,6 +19,30 @@ export interface Palette {
   series: string;
   danger: string;
   line: string;
+  surface: string;
+  surface2: string;
+  surface3: string;
+  surfaceDisabled: string;
+  lineRow: string;
+  lineField: string;
+  track: string;
+  placeholder: string;
+  text4: string;
+  tabIdle: string;
+  accentPress: string;
+  accentSoft: string;
+  accentLine: string;
+  dangerPress: string;
+  dangerInk: string;
+  dangerSoft: string;
+  mangaBg: string;
+  movieBg: string;
+  seriesBg: string;
+  toastFg: string;
+  toastFg2: string;
+  toastOk: string;
+  toastErr: string;
+  scrim: string;
 }
 
 export const lightPalette: Palette = {
@@ -40,6 +64,30 @@ export const lightPalette: Palette = {
   series: '#3D5D72',
   danger: '#B23A2E',
   line: '#E4DFD3',
+  surface: '#FFFEFA',
+  surface2: '#F1EEE6',
+  surface3: '#2B3530',
+  surfaceDisabled: '#EEEBE3',
+  lineRow: '#ECE8DE',
+  lineField: '#D8D2C4',
+  track: '#D3CCBD',
+  placeholder: '#66625A',
+  text4: '#ABA597',
+  tabIdle: '#5E5A50',
+  accentPress: '#2A4C3A',
+  accentSoft: '#E9EFE5',
+  accentLine: 'rgba(52,94,72,0.22)',
+  dangerPress: '#962F25',
+  dangerInk: '#FFFFFF',
+  dangerSoft: '#F9EAE6',
+  mangaBg: '#EAF0E6',
+  movieBg: '#F4EADF',
+  seriesBg: '#E5ECF0',
+  toastFg: '#F4F3EE',
+  toastFg2: '#C3C9C1',
+  toastOk: '#A9D3B8',
+  toastErr: '#F0A090',
+  scrim: 'rgba(35,46,40,0.36)',
 };
 
 export const darkPalette: Palette = {
@@ -61,6 +109,30 @@ export const darkPalette: Palette = {
   series: '#9EC2DB',
   danger: '#F38D86',
   line: '#363E47',
+  surface: '#272E36',
+  surface2: '#313840',
+  surface3: '#363E47',
+  surfaceDisabled: '#1F242A',
+  lineRow: '#2F363E',
+  lineField: '#3E4650',
+  track: '#4A535D',
+  placeholder: '#ADA89C',
+  text4: '#626A73',
+  tabIdle: '#ADA89C',
+  accentPress: '#6FA383',
+  accentSoft: 'rgba(134,188,154,0.14)',
+  accentLine: 'rgba(134,188,154,0.28)',
+  dangerPress: '#D2625B',
+  dangerInk: '#2B0B09',
+  dangerSoft: 'rgba(243,141,134,0.12)',
+  mangaBg: 'rgba(156,203,174,0.16)',
+  movieBg: 'rgba(227,185,143,0.16)',
+  seriesBg: 'rgba(158,194,219,0.16)',
+  toastFg: '#FFFFFF',
+  toastFg2: '#B9B4A8',
+  toastOk: '#86BC9A',
+  toastErr: '#EF7B73',
+  scrim: 'rgba(0,0,0,0.55)',
 };
 
 export type ColorScheme = 'light' | 'dark';

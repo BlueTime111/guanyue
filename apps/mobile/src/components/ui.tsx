@@ -1,0 +1,377 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { BackHandler, Modal, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Icon, type IconName } from '@/components/Icon';
+import { useType } from '@/theme/scale';
+import { useTheme } from '@/theme/Theme';
+import type { Palette } from '@/theme/palette';
+
+type ToastInput = { message: string; detail?: string; tone: 'ok' | 'err' };
+
+const ToastContext = createContext<(toast: ToastInput) => void>(() => {});
+
+export function useToast(): (toast: ToastInput) => void {
+  return useContext(ToastContext);
+}
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const { palette } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [toast, setToast] = useState<ToastInput | null>(null);
+  const messageType = useType(15, 20);
+  const detailType = useType(12, 16);
+  const show = useCallback((next: ToastInput) => setToast(next), []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  return (
+    <ToastContext.Provider value={show}>
+      {children}
+      {toast ? (
+        <View
+          pointerEvents="none"
+          accessibilityLiveRegion="polite"
+          style={{
+            position: 'absolute',
+            left: 24,
+            right: 24,
+            bottom: Math.max(insets.bottom, 12) + 24,
+            minHeight: 56,
+            borderRadius: 14,
+            backgroundColor: palette.surface3,
+            paddingVertical: 10,
+            paddingHorizontal: 14,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            elevation: 12,
+          }}>
+          <Icon name={toast.tone === 'ok' ? 'check' : 'alert'} size={20} color={toast.tone === 'ok' ? palette.toastOk : palette.toastErr} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: palette.toastFg, fontSize: messageType.fontSize, lineHeight: messageType.lineHeight, fontWeight: '600' }}>
+              {toast.message}
+            </Text>
+            {toast.detail ? (
+              <Text numberOfLines={1} style={{ color: palette.toastFg2, fontSize: detailType.fontSize, lineHeight: detailType.lineHeight }}>
+                {toast.detail}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+    </ToastContext.Provider>
+  );
+}
+
+export function PrimaryButton({
+  label,
+  icon,
+  onPress,
+  busy,
+  busyLabel,
+  danger,
+  disabled,
+}: {
+  label: string;
+  icon?: IconName;
+  onPress: () => void;
+  busy?: boolean;
+  busyLabel?: string;
+  danger?: boolean;
+  disabled?: boolean;
+}) {
+  const { palette } = useTheme();
+  const type = useType(16, 22);
+  const locked = Boolean(busy || disabled);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ busy: Boolean(busy), disabled: locked }}
+      accessibilityLabel={busy ? busyLabel ?? '正在保存' : label}
+      disabled={locked}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 52,
+        borderRadius: 14,
+        paddingHorizontal: 16,
+        backgroundColor: disabled ? palette.surfaceDisabled : danger ? (pressed ? palette.dangerPress : palette.danger) : pressed ? palette.accentPress : palette.accent,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexDirection: 'row',
+        gap: 6,
+        transform: [{ scale: pressed && !locked ? 0.96 : 1 }],
+      })}>
+      {busy ? (
+        <Text style={{ color: danger ? palette.dangerInk : palette.accentInk, fontSize: type.fontSize, fontWeight: '700' }}>{busyLabel ?? '正在保存…'}</Text>
+      ) : (
+        <>
+          {icon ? <Icon name={icon} size={20} color={disabled ? palette.text4 : danger ? palette.dangerInk : palette.accentInk} /> : null}
+          <Text style={{ color: disabled ? palette.text4 : danger ? palette.dangerInk : palette.accentInk, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: '700' }}>
+            {label}
+          </Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+export function QuietButton({
+  label,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const { palette } = useTheme();
+  const type = useType(15, 20);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        minHeight: 44,
+        borderRadius: 14,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: pressed ? palette.surfacePressed : palette.surface2,
+      })}>
+      <Text style={{ color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Dialog({
+  visible,
+  title,
+  body,
+  children,
+  cancelLabel,
+  confirmLabel,
+  danger,
+  busy,
+  busyLabel,
+  onCancel,
+  onConfirm,
+  onBackdrop,
+  backdropCloses = true,
+}: {
+  visible: boolean;
+  title: string;
+  body?: string;
+  children?: ReactNode;
+  cancelLabel?: string;
+  confirmLabel: string;
+  danger?: boolean;
+  busy?: boolean;
+  busyLabel?: string;
+  onCancel?: () => void;
+  onConfirm: () => void;
+  onBackdrop?: () => void;
+  backdropCloses?: boolean;
+}) {
+  const { palette } = useTheme();
+  const titleType = useType(17, 24);
+  const bodyType = useType(13.5, 21);
+
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (busy) return true;
+      if (backdropCloses) (onBackdrop ?? onCancel)?.();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, busy, backdropCloses, onCancel, onBackdrop]);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => { if (!busy && backdropCloses) (onBackdrop ?? onCancel)?.(); }}>
+      <Pressable
+        accessibilityViewIsModal
+        onPress={() => { if (!busy && backdropCloses) (onBackdrop ?? onCancel)?.(); }}
+        style={{ flex: 1, backgroundColor: palette.scrim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}>
+        <Pressable
+          onPress={() => {}}
+          style={{ width: '100%', maxWidth: 360, borderRadius: 20, backgroundColor: palette.surface, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 18 }}>
+          <Text accessibilityRole="header" style={{ textAlign: 'center', color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>
+            {title}
+          </Text>
+          {body ? <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text2, fontSize: bodyType.fontSize, lineHeight: bodyType.lineHeight }}>{body}</Text> : null}
+          {children}
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+            {cancelLabel && onCancel ? <QuietButton label={cancelLabel} onPress={onCancel} disabled={busy} /> : null}
+            <View style={{ flex: 1 }}>
+              <PrimaryButton label={confirmLabel} danger={danger} busy={busy} busyLabel={busyLabel} onPress={onConfirm} />
+            </View>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+export function Sheet({
+  visible,
+  title,
+  onClose,
+  children,
+}: {
+  visible: boolean;
+  title?: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { palette } = useTheme();
+  const insets = useSafeAreaInsets();
+  const titleType = useType(17, 24);
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: palette.scrim, justifyContent: 'flex-end' }}>
+        <Pressable onPress={() => {}} style={{ backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 24) }}>
+          <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.track, marginBottom: 14 }} />
+          {title ? <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700', marginBottom: 8 }}>{title}</Text> : null}
+          {children}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+export interface MenuItem {
+  label: string;
+  icon?: IconName;
+  danger?: boolean;
+  selected?: boolean;
+  onPress: () => void;
+}
+
+export function AnchoredMenu({
+  visible,
+  anchor,
+  onClose,
+  items,
+}: {
+  visible: boolean;
+  anchor: { x: number; y: number; width: number; height: number } | null;
+  onClose: () => void;
+  items: MenuItem[];
+}) {
+  const { palette } = useTheme();
+  const type = useType(15, 20);
+  const top = anchor ? anchor.y + anchor.height + 4 : 88;
+  const right = 16;
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1 }}>
+        <View style={{ position: 'absolute', top, right, minWidth: 176, borderRadius: 14, backgroundColor: palette.surface, paddingVertical: 6, elevation: 8, borderWidth: 1, borderColor: palette.cardLine }}>
+          {items.map((item) => (
+            <Pressable
+              key={item.label}
+              accessibilityRole="button"
+              onPress={() => {
+                onClose();
+                item.onPress();
+              }}
+              style={({ pressed }) => ({
+                minHeight: 48,
+                paddingHorizontal: 16,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                backgroundColor: pressed ? palette.surfacePressed : 'transparent',
+              })}>
+              {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} /> : null}
+              <Text style={{ flex: 1, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, fontWeight: item.selected ? '600' : '400' }}>
+                {item.label}
+              </Text>
+              {item.selected ? <Icon name="check" size={18} color={palette.accent} /> : null}
+            </Pressable>
+          ))}
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+export function useAnchor() {
+  const ref = useRef<View>(null);
+  const [anchor, setAnchor] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const measure = () => {
+    ref.current?.measureInWindow((x, y, width, height) => {
+      setAnchor({ x, y, width, height });
+      setOpen(true);
+    });
+  };
+  return { ref, anchor, open, setOpen, setAnchor, measure };
+}
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const { palette } = useTheme();
+  const type = useType(14, 20);
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={{ top: 7, bottom: 7 }}
+      style={{
+        height: 34,
+        paddingHorizontal: 14,
+        borderRadius: 17,
+        borderWidth: 1,
+        borderStyle: selected ? 'solid' : 'dashed',
+        borderColor: selected ? palette.accent : palette.track,
+        backgroundColor: selected ? palette.accent : palette.surface,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
+      <Text style={{ color: selected ? palette.accentInk : palette.text2, fontSize: type.fontSize, fontWeight: selected ? '600' : '500' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function FieldError({ message }: { message: string }) {
+  const { palette } = useTheme();
+  const type = useType(12, 17);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 }}>
+      <Icon name="alert" size={13} color={palette.danger} />
+      <Text style={{ color: palette.danger, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: '500' }}>{message}</Text>
+    </View>
+  );
+}
+
+export function cardShadow(palette: Palette, scheme: 'light' | 'dark'): StyleProp<ViewStyle> {
+  return {
+    borderWidth: 1,
+    borderColor: palette.cardLine,
+    backgroundColor: palette.card,
+    elevation: scheme === 'dark' ? 2 : 1,
+  };
+}

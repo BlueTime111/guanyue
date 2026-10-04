@@ -1,0 +1,12 @@
+import { tailFitsInline, unbreakable } from './miniTail';
+
+describe('迷你票根后段换行', () => {
+  it('剩余宽度不够时整组换行', () => {
+    expect(tailFitsInline(80, 8, 40, 120)).toBe(false);
+    expect(tailFitsInline(40, 8, 40, 120)).toBe(true);
+  });
+
+  it('组内插入词连接符', () => {
+    expect(unbreakable('记录了一次')).toBe('记\u2060录\u2060了\u2060一\u2060次');
+  });
+});

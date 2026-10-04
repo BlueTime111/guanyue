@@ -4,6 +4,10 @@ import {
   MINI_TEAR_RADIUS,
   PERFORATION_CENTER_SPACING,
   PERFORATION_DIAMETER,
+  POSTMARK_DATE_FONT,
+  POSTMARK_MAX_FONT_MULTIPLIER,
+  POSTMARK_MIN_FONT_SCALE,
+  POSTMARK_PREVIOUS_DATE_FONT,
   POSTMARK_ROTATION_DEG,
   TEAR_RADIUS,
   postmarkDiameter,
@@ -11,17 +15,18 @@ import {
   ticketScale,
 } from '@guanyue/shared';
 import { useState, type ReactNode } from 'react';
-import { PixelRatio, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import type { Palette } from '@/theme/palette';
+import { useFontScale } from '@/theme/scale';
 
 export const SERIF = 'GySerif';
 
 export type TicketVariant = 'record' | 'mini' | 'list';
 
-function metrics(variant: TicketVariant) {
-  const scale = ticketScale(PixelRatio.getFontScale());
+function metrics(variant: TicketVariant, fontScale: number) {
+  const scale = ticketScale(fontScale);
   if (variant === 'list') {
     return { stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10, inset: LIST_TEAR_RADIUS + 3, minHeight: 65 };
   }
@@ -83,7 +88,7 @@ export function TicketCard({
   accessibilityLabel?: string;
 }) {
   const [height, setHeight] = useState(0);
-  const { stub: stubWidth, radius, corner, inset, minHeight } = metrics(variant);
+  const { stub: stubWidth, radius, corner, inset, minHeight } = metrics(variant, useFontScale());
   return (
     <View
       accessibilityLabel={accessibilityLabel}
@@ -122,8 +127,13 @@ export function Postmark({
   date: string;
   year?: string;
 }) {
-  const diameter = postmarkDiameter(PixelRatio.getFontScale());
+  const fontScale = useFontScale();
+  const diameter = postmarkDiameter(fontScale);
   const center = diameter / 2;
+  const dateSize = year ? POSTMARK_PREVIOUS_DATE_FONT : POSTMARK_DATE_FONT;
+  const dateLine = year ? 13 : 14;
+  const webFactor = Platform.OS === 'web' ? Math.min(fontScale, POSTMARK_MAX_FONT_MULTIPLIER) : 1;
+  const textWidth = Math.max(24, diameter - 16);
   return (
     <View
       accessibilityElementsHidden
@@ -133,13 +143,23 @@ export function Postmark({
         <Circle cx={center} cy={center} r={center - 1} stroke={palette.stamp} strokeWidth={1.5} fill="none" />
         <Circle cx={center} cy={center} r={center - 4} stroke={palette.stamp} strokeWidth={1} strokeOpacity={0.75} fill="none" />
       </Svg>
-      <View style={{ alignItems: 'center' }}>
+      <View style={{ width: textWidth, alignItems: 'center' }}>
         {year ? (
-          <Text maxFontSizeMultiplier={1.15} style={{ color: palette.stamp, fontSize: 9, lineHeight: 11, fontWeight: '600' }}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={POSTMARK_MIN_FONT_SCALE}
+            maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER}
+            style={{ color: palette.stamp, fontSize: 9 * webFactor, lineHeight: 11 * webFactor, fontWeight: '600', textAlign: 'center' }}>
             {year}
           </Text>
         ) : null}
-        <Text maxFontSizeMultiplier={1.15} style={{ color: palette.stamp, fontSize: 12, lineHeight: 14, fontWeight: '700' }}>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={POSTMARK_MIN_FONT_SCALE}
+          maxFontSizeMultiplier={POSTMARK_MAX_FONT_MULTIPLIER}
+          style={{ color: palette.stamp, fontSize: dateSize * webFactor, lineHeight: dateLine * webFactor, fontWeight: '700', textAlign: 'center' }}>
           {date}
         </Text>
       </View>

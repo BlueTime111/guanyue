@@ -1,0 +1,418 @@
+import {
+  SECTION_HEADER_BASE,
+  WORK_TYPE_LABEL,
+  countGraphemes,
+  formatClock,
+  formatDate,
+  isEntryEdited,
+  structuralSize,
+  zonedParts,
+  type WorkType,
+} from '@guanyue/shared';
+import { useRef, useState, type ReactNode } from 'react';
+import { Pressable, Text, View } from 'react-native';
+
+import { Icon } from '@/components/Icon';
+import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
+import { tailFitsInline, unbreakable } from '@/list/miniTail';
+import { workInitial, type WorkSummary } from '@/list/works';
+import { MeasureText } from '@/text/lines';
+import { useFontScale, usePx, useType } from '@/theme/scale';
+import { useSerif } from '@/theme/font';
+import { useTheme } from '@/theme/Theme';
+import type { Palette } from '@/theme/palette';
+
+function typeColor(palette: Palette, type: WorkType): { fg: string; bg: string } {
+  if (type === 'MOVIE') return { fg: palette.movie, bg: palette.movieBg };
+  if (type === 'SERIES') return { fg: palette.series, bg: palette.seriesBg };
+  return { fg: palette.manga, bg: palette.mangaBg };
+}
+
+export function DateHeader({ label, year, date }: { label: string; year?: string; date: string }) {
+  const { palette } = useTheme();
+  const [width, setWidth] = useState(120);
+  return (
+    <View
+      accessibilityRole="header"
+      accessibilityLabel={label}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 6, paddingBottom: 4, paddingLeft: 18, paddingRight: 16, backgroundColor: palette.bg }}>
+      <Postmark palette={palette} date={date} year={year} />
+      <View style={{ flex: 1 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+        <WaveRule palette={palette} width={width} />
+      </View>
+    </View>
+  );
+}
+
+export function SectionLabel({ title }: { title: string }) {
+  const { palette } = useTheme();
+  const fontScale = useFontScale();
+  const type = useType(12, 16);
+  if (!title) return null;
+  return (
+    <View style={{ minHeight: structuralSize(SECTION_HEADER_BASE, fontScale), justifyContent: 'center', paddingHorizontal: 24, backgroundColor: palette.bg }}>
+      <Text accessibilityRole="header" style={{ color: palette.accent, fontSize: type.fontSize, fontWeight: '700', letterSpacing: 2 }}>
+        {title}
+      </Text>
+    </View>
+  );
+}
+
+export function ListWorkRow({
+  work,
+  sortAdded,
+  now,
+  timeZone,
+  onPress,
+}: {
+  work: WorkSummary;
+  sortAdded: boolean;
+  now: number;
+  timeZone: string;
+  onPress: () => void;
+}) {
+  const { palette, scheme } = useTheme();
+  const serif = useSerif();
+  const px = usePx();
+  const longName = countGraphemes(work.title) > 24;
+  const nameType = useType(longName ? 14.5 : 16, longName ? 21 : 23);
+  const metaType = useType(13, 20);
+  const timeType = useType(11.5, 16);
+  const colors = typeColor(palette, work.type);
+  const when = sortAdded
+    ? `添加于 ${formatDate(work.createdAt, now, timeZone)}`
+    : work.latestRecordedAt
+      ? `${formatDate(work.latestRecordedAt, now, timeZone)} ${formatClock(work.latestRecordedAt, timeZone)}`
+      : '';
+  const note = work.entryCount === 0 ? '暂无记录' : work.latestNote ? work.latestNote.replace(/\s+/g, ' ') : '记录了一次';
+  const label = work.entryCount === 0
+    ? `${work.title}，${WORK_TYPE_LABEL[work.type]}，暂无记录`
+    : `${work.title}，${WORK_TYPE_LABEL[work.type]}，${work.entryCount} 次记录，最近 ${when}，最近一条：${note}`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({ marginHorizontal: 16, marginBottom: 8, borderRadius: 10, backgroundColor: pressed ? palette.surfacePressed : 'transparent' })}>
+      <TicketCard
+        variant="list"
+        palette={palette}
+        stub={
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 40, height: 40, borderRadius: 9, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: px(18), fontWeight: '700', color: colors.fg }}>
+              {workInitial(work.title)}
+            </Text>
+          </View>
+        }
+        body={
+          <View>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+              <Text style={{ flex: 1, color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false }}>
+                {work.title}
+              </Text>
+              {when ? (
+                <Text style={{ marginLeft: 10, color: palette.text2, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontVariant: ['tabular-nums'] }}>
+                  {when}
+                </Text>
+              ) : null}
+            </View>
+            <Text numberOfLines={1} style={{ marginTop: 2, color: palette.text2, fontSize: metaType.fontSize, lineHeight: metaType.lineHeight }}>
+              <Text style={{ color: colors.fg, fontWeight: '700' }}>{WORK_TYPE_LABEL[work.type]}</Text>
+              {work.entryCount === 0 ? <Text style={{ color: palette.text3 }}> · 暂无记录</Text> : <Text>{` · ${work.entryCount} 次 · `}</Text>}
+              {work.entryCount > 0 ? <Text style={{ color: work.latestNote ? palette.text2 : palette.text3 }}>{note}</Text> : null}
+            </Text>
+          </View>
+        }
+      />
+    </Pressable>
+  );
+}
+
+export function FoldingNote({
+  text,
+  expanded,
+  onToggle,
+}: {
+  text: string;
+  expanded: boolean;
+  onToggle: (expand: boolean) => void;
+}) {
+  const { palette } = useTheme();
+  const serif = useSerif();
+  const type = useType(16, 26);
+  const foldType = useType(13, 20);
+  const [width, setWidth] = useState(0);
+  const [lines, setLines] = useState(0);
+  const overflow = lines > 3;
+  const style = { color: palette.text, fontFamily: serif, fontSize: type.fontSize, lineHeight: type.lineHeight, includeFontPadding: false as const };
+  return (
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {width > 0 ? (
+        <MeasureText
+          text={text}
+          width={width}
+          style={style}
+          onLines={(next) => setLines((current) => (current === next.length ? current : next.length))}
+        />
+      ) : null}
+      <Text accessibilityLabel={text} numberOfLines={!expanded && overflow ? 3 : undefined} style={style}>
+        {text}
+      </Text>
+      {overflow ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? '收起' : '展开全文'}
+          accessibilityState={{ expanded }}
+          hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
+          onPress={() => onToggle(!expanded)}
+          style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}>
+          <Text style={{ color: palette.accent, fontSize: foldType.fontSize, lineHeight: foldType.lineHeight, fontWeight: '600' }}>{expanded ? '收起' : '展开'}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function dateParts(ms: number, now: number, timeZone: string): { year?: string; date: string; full: string } {
+  const parts = zonedParts(ms, timeZone);
+  const today = zonedParts(now, timeZone);
+  const date = `${parts.month}月${parts.day}日`;
+  if (parts.year === today.year) return { date, full: date };
+  return { year: `${parts.year}年`, date, full: `${parts.year}年${date}` };
+}
+
+export function MiniBody({ lead, leadSerif, tail }: { lead: string; leadSerif?: boolean; tail: string }) {
+  const { palette } = useTheme();
+  const serif = useSerif();
+  const type = useType(13, 18);
+  const [width, setWidth] = useState(0);
+  const [lastW, setLastW] = useState(0);
+  const [tailW, setTailW] = useState(0);
+  const inline = width > 0 && tailW > 0 && tailFitsInline(lastW, 0, tailW, width);
+  const leadStyle = {
+    color: palette.text,
+    fontFamily: leadSerif ? serif : undefined,
+    fontSize: type.fontSize,
+    lineHeight: type.lineHeight,
+    includeFontPadding: false as const,
+  };
+  const tailNode = <Text style={{ color: palette.text3 }}>{unbreakable(tail)}</Text>;
+  return (
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {width > 0 ? (
+        <MeasureText
+          text={`${lead}${leadSerif ? '  ' : ''}`}
+          width={width}
+          style={leadStyle}
+          onLines={(next) => {
+            const measured = next[next.length - 1]?.width ?? 0;
+            setLastW((current) => (current === measured ? current : measured));
+          }}
+        />
+      ) : null}
+      <MeasureText
+        text={` · ${unbreakable(tail)}`}
+        style={{ fontSize: type.fontSize, lineHeight: type.lineHeight }}
+        onLines={(next) => {
+          const measured = next[0]?.width ?? 0;
+          setTailW((current) => (current === measured ? current : measured));
+        }}
+      />
+      {inline ? (
+        <Text style={leadStyle}>
+          {lead}
+          {leadSerif ? <Text style={{ color: palette.text3 }}>{'  ›'}</Text> : null}
+          <Text style={{ color: palette.text3 }}>{` · `}</Text>
+          {tailNode}
+        </Text>
+      ) : (
+        <View>
+          <Text style={leadStyle}>
+            {lead}
+            {leadSerif ? <Text style={{ color: palette.text3 }}>{'  ›'}</Text> : null}
+          </Text>
+          <Text style={{ color: palette.text3, fontSize: type.fontSize, lineHeight: type.lineHeight }}>{unbreakable(tail)}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function DetailTicket({
+  recordedAt,
+  updatedAt,
+  note,
+  now,
+  timeZone,
+  expanded,
+  onToggle,
+  onMore,
+}: {
+  recordedAt: number;
+  updatedAt: number;
+  note: string;
+  now: number;
+  timeZone: string;
+  expanded: boolean;
+  onToggle: (expand: boolean) => void;
+  onMore: (anchor: { x: number; y: number; width: number; height: number }) => void;
+}) {
+  const { palette } = useTheme();
+  const px = usePx();
+  const timeType = useType(15, 20);
+  const dateType = useType(11, 15);
+  const edited = isEntryEdited({ recordedAt, updatedAt });
+  const clock = formatClock(recordedAt, timeZone);
+  const parts = dateParts(recordedAt, now, timeZone);
+  const spokenDate = formatDate(recordedAt, now, timeZone);
+  if (!note) {
+    const tail = edited ? '记录了一次 · 已编辑' : '记录了一次';
+    const label = `${spokenDate} ${clock}，${edited ? '记录了一次，已编辑' : '记录了一次'}`;
+    return (
+      <View accessibilityLabel={label}>
+        <TicketCard
+          variant="mini"
+          palette={palette}
+          stub={<Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: px(18), fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>}
+          body={
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+              <View style={{ flex: 1, paddingRight: 36 }}>
+                <MiniBody lead={parts.year ? `${parts.year}${parts.date}` : parts.date} tail={tail} />
+              </View>
+              <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} />
+            </View>
+          }
+        />
+      </View>
+    );
+  }
+  const stubLabel = edited ? `${spokenDate} ${clock}，已编辑` : `${spokenDate} ${clock}`;
+  return (
+    <TicketCard
+      variant="record"
+      palette={palette}
+      stub={
+        <View accessibilityLabel={stubLabel} style={{ alignItems: 'center' }}>
+          <Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
+          {parts.year ? <Text style={{ marginTop: 2, color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>{parts.year}</Text> : null}
+          <Text style={{ marginTop: parts.year ? 0 : 2, color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight, fontVariant: ['tabular-nums'] }}>{parts.date}</Text>
+          {edited ? <Text style={{ marginTop: 3, color: palette.text3, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>已编辑</Text> : null}
+        </View>
+      }
+      body={
+        <View>
+          <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} floating />
+          <View style={{ paddingRight: 28 }}>
+            <FoldingNote text={note} expanded={expanded} onToggle={onToggle} />
+          </View>
+        </View>
+      }
+    />
+  );
+}
+
+export function TimelineTicket({
+  title,
+  type,
+  recordedAt,
+  note,
+  timeZone,
+  expanded,
+  onToggle,
+  onOpen,
+}: {
+  title: string;
+  type: WorkType;
+  recordedAt: number;
+  note: string;
+  timeZone: string;
+  expanded: boolean;
+  onToggle: (expand: boolean) => void;
+  onOpen: () => void;
+}) {
+  const { palette } = useTheme();
+  const serif = useSerif();
+  const px = usePx();
+  const timeType = useType(15, 20);
+  const nameType = useType(14, 20);
+  const kind = useType(11, 15);
+  const colors = typeColor(palette, type);
+  const clock = formatClock(recordedAt, timeZone);
+  if (!note) {
+    return (
+      <Pressable accessibilityRole="link" accessibilityLabel={`${clock}，打开作品 ${title}，${WORK_TYPE_LABEL[type]}，记录了一次`} onPress={onOpen} style={{ marginHorizontal: 16, marginBottom: 6 }}>
+        <TicketCard
+          variant="mini"
+          palette={palette}
+          stub={<Text style={{ color: palette.text, fontWeight: '700', fontSize: px(13), lineHeight: px(18), fontVariant: ['tabular-nums'] }}>{clock}</Text>}
+          body={<MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]} · 记录了一次`} />}
+        />
+      </Pressable>
+    );
+  }
+  return (
+    <View style={{ marginHorizontal: 16, marginBottom: 8 }}>
+      <TicketCard
+        variant="record"
+        palette={palette}
+        stub={
+          <View accessibilityLabel={`${clock}，${WORK_TYPE_LABEL[type]}`} style={{ alignItems: 'center' }}>
+            <Text style={{ color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
+            <Text style={{ marginTop: 3, color: colors.fg, fontSize: kind.fontSize, fontWeight: '700', letterSpacing: 1 }}>{WORK_TYPE_LABEL[type]}</Text>
+          </View>
+        }
+        body={
+          <View>
+            <Pressable accessibilityRole="link" accessibilityLabel={`打开作品 ${title}`} onPress={onOpen} hitSlop={{ top: 14, bottom: 14 }} style={{ minHeight: 48, justifyContent: 'center', flexDirection: 'row', alignItems: 'flex-start' }}>
+              <Text style={{ flex: 1, color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false }}>{title}</Text>
+              <Icon name="arrow" size={12} color={palette.text3} />
+            </Pressable>
+            <FoldingNote text={note} expanded={expanded} onToggle={onToggle} />
+          </View>
+        }
+      />
+    </View>
+  );
+}
+
+function MoreButton({ label, onPress, floating }: { label: string; onPress: (anchor: { x: number; y: number; width: number; height: number }) => void; floating?: boolean }) {
+  const { palette } = useTheme();
+  const ref = useRef<View>(null);
+  return (
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        ref.current?.measureInWindow((x, y, width, height) => onPress({ x, y, width, height }));
+      }}
+      style={{
+        width: 48,
+        height: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: floating ? 'absolute' : 'relative',
+        right: floating ? -8 : 0,
+        top: floating ? -10 : 0,
+      }}>
+      <Icon name="more" size={20} color={palette.text3} />
+    </Pressable>
+  );
+}
+
+export function EmptyMark({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
+  const { palette } = useTheme();
+  const titleType = useType(20, 28);
+  const bodyType = useType(14, 21);
+  return (
+    <View style={{ alignItems: 'center', paddingHorizontal: 24, paddingTop: 72 }}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 1.5, borderColor: palette.stamp, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }], marginBottom: 18 }}>
+        <View style={{ position: 'absolute', width: 54, height: 54, borderRadius: 27, borderWidth: 1, borderColor: palette.stamp, opacity: 0.7 }} />
+        <Icon name="book" size={26} color={palette.stamp} />
+      </View>
+      <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700', textAlign: 'center' }}>{title}</Text>
+      <Text style={{ marginTop: 6, maxWidth: 290, textAlign: 'center', color: palette.text2, fontSize: bodyType.fontSize, lineHeight: bodyType.lineHeight }}>{body}</Text>
+      {action ? <View style={{ marginTop: 22, alignSelf: 'stretch' }}>{action}</View> : null}
+    </View>
+  );
+}

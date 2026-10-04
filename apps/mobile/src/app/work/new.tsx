@@ -1,5 +1,5 @@
-import { PlaceholderPage } from '@/components/PlaceholderPage';
+import { WorkForm } from '@/screens/WorkForm';
 
 export default function NewWorkScreen() {
-  return <PlaceholderPage title="添加作品" subtitle="给喜欢的故事，留一个位置。" back />;
+  return <WorkForm mode="new" />;
 }

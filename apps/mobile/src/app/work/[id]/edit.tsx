@@ -1,5 +1,8 @@
-import { PlaceholderPage } from '@/components/PlaceholderPage';
+import { useLocalSearchParams } from 'expo-router';
+
+import { WorkForm } from '@/screens/WorkForm';
 
 export default function EditWorkScreen() {
-  return <PlaceholderPage title="编辑作品" back />;
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <WorkForm mode="edit" workId={id} />;
 }
