@@ -133,6 +133,79 @@ capture() {
   log "shot $name"
 }
 
+# 平均亮度低于 0.02 的帧是纯黑，不能当成对照画面。
+frame_is_blank() {
+  local path="$1" mean
+  if ! command -v convert >/dev/null 2>&1 || [[ ! -f "$path" ]]; then
+    return 1
+  fi
+  mean=$(convert "$path" -colorspace Gray -format '%[fx:mean]' info: 2>/dev/null || true)
+  python3 - "$mean" <<'PY'
+import sys
+raw = (sys.argv[1] or "").strip()
+if not raw:
+    sys.exit(0)
+try:
+    sys.exit(0 if float(raw) < 0.02 else 1)
+except ValueError:
+    sys.exit(0)
+PY
+}
+
+# zygote 刚起来时 am start 的 result code 会是 -92（类还解析不到），而且命令本身仍可能返回 0。
+# 以 logcat 里的 result code >= 0 为准，没拉起就重试。logcat 还没接上时退回单次启动。
+start_activity() {
+  local comp="$1" i code mark
+  if [[ ! -f "$OUT/logcat.pid" ]] || ! kill -0 "$(cat "$OUT/logcat.pid")" 2>/dev/null; then
+    adb shell am start -n "$comp" >/dev/null
+    return
+  fi
+  for i in $(seq 1 30); do
+    mark=$(wc -c <"$OUT/logcat-full.txt" 2>/dev/null || echo 0)
+    adb shell am start -n "$comp" >/dev/null 2>&1 || true
+    sleep 0.7
+    code=$(python3 - "$OUT/logcat-full.txt" "$mark" "$comp" <<'PY'
+import sys
+path, mark, comp = sys.argv[1], int(sys.argv[2] or "0"), sys.argv[3]
+try:
+    data = open(path, encoding="utf-8", errors="replace").read()
+except OSError:
+    sys.exit(0)
+code = None
+for line in data[mark:].splitlines():
+    if comp not in line or "result code=" not in line:
+        continue
+    try:
+        code = int(line.rsplit("result code=", 1)[1].split()[0])
+    except ValueError:
+        continue
+if code is not None:
+    print(code)
+PY
+)
+    if [[ -n "${code:-}" && "$code" -ge 0 ]]; then
+      return 0
+    fi
+    if (( i % 5 == 0 )); then
+      log "还没拉起 $comp（result ${code:-无}）"
+    fi
+    sleep 0.8
+  done
+  return 1
+}
+
+wait_user_packages() {
+  local i
+  for i in $(seq 1 30); do
+    if adb shell pm path "$PKG" >/dev/null 2>&1 && adb shell pm path "$CONTROL_PKG" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  mark_fail "zygote 重启后包还解析不到"
+  return 1
+}
+
 splash_only() {
   refresh_ui || return 1
   python3 - "$DUMP" <<'PY'
@@ -293,17 +366,24 @@ enter_demo() {
 shot_control() {
   local name="$1" i
   adb shell am force-stop "$CONTROL_PKG" || true
-  if ! adb shell am start -n "$CONTROL_PKG/.MainActivity" >/dev/null; then
+  if ! start_activity "$CONTROL_PKG/.MainActivity"; then
     mark_fail "对照应用没有打开 ($name)"
+    capture "FAIL-$name" || true
     return 1
   fi
-  for i in $(seq 1 10); do
+  for i in $(seq 1 20); do
     if splash_only; then
       sleep 0.4
       continue
     fi
     if screen_ok -q "CONTROL"; then
       capture "$name" || return 1
+      if frame_is_blank "$OUT/$name.png"; then
+        rm -f "$OUT/$name.png"
+        log "对照画面近黑，继续等 ($name)"
+        sleep 0.4
+        continue
+      fi
       adb shell am force-stop "$CONTROL_PKG" || true
       return 0
     fi
@@ -413,6 +493,7 @@ set_force_dark() {
     return 1
   fi
   ensure_root || return 1
+  wait_user_packages || return 1
   got=$(adb shell getprop debug.hwui.force_dark | tr -d '\r')
   if [[ "$got" != "$expect" ]]; then
     mark_fail "force_dark 属性没有生效（期望 $expect，得到 ${got:-空}）"
@@ -450,7 +531,11 @@ cold_start() {
   adb shell log -t GuanyueSmoke "COLD_START $mode" || true
   adb shell am force-stop "$PKG" || true
   sleep 0.4
-  adb shell am start -n "$ACT" >/dev/null
+  if ! start_activity "$ACT"; then
+    mark_fail "冷启动没有拉起进程 ($mode)"
+    capture "FAIL-boot-$(theme_suffix "$mode")" || true
+    return 1
+  fi
   for i in $(seq 1 40); do
     if app_crashed; then
       mark_fail "冷启动日志里观阅崩溃了 ($mode)"
