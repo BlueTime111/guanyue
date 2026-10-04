@@ -3,7 +3,7 @@ export { WORK_TYPE_LABEL, WORK_TYPES, isEntryEdited, isWorkType } from './types.
 
 export { countGraphemes } from './grapheme.ts';
 
-export { isSameTitle, isWorkUnchanged, normalizeTitle, titleGraphemeCount, validateTitle } from './title.ts';
+export { isSameTitle, isWorkUnchanged, normalizeTitle, titleGraphemeCount, trimTitleEdges, validateTitle } from './title.ts';
 
 export { isNoteUnchanged, normalizeNote, noteExceedsLimit, noteLiveCount, validateNote } from './note.ts';
 
