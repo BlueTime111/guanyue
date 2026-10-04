@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { isEntryEdited } from './types.ts';
+import {
+  allocateAutoBackupFileName,
+  autoBackupInstant,
+  compareAutoBackupNames,
+  parseBackup,
+  planAutoBackupRetention,
+} from './backup.ts';
+
+const work = {
+  id: 'w1',
+  title: '葬送的芙莉莲',
+  type: 'MANGA',
+  createdAt: 10,
+  updatedAt: 10,
+};
+
+const entry = {
+  id: 'e1',
+  workId: 'w1',
+  note: '有些故事，要走很远以后才读得懂。',
+  recordedAt: 20,
+  updatedAt: 20,
+};
+
+function file(extra: Record<string, unknown> = {}) {
+  return JSON.stringify({
+    app: 'guanyue',
+    schemaVersion: 1,
+    exportedAt: 30,
+    works: [work],
+    entries: [entry],
+    ...extra,
+  });
+}
+
+test('拒绝 WatchLog 备份', () => {
+  const result = parseBackup(JSON.stringify({ app: 'watchlog', libraryItems: [], media: [] }));
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.code, 'watchlog');
+    assert.equal(result.message, '这是 WatchLog 的备份，观阅不能导入');
+  }
+});
+
+test('合法观阅备份可以通过，别的 app 不行', () => {
+  const ok = parseBackup(file());
+  assert.equal(ok.ok, true);
+  const other = parseBackup(JSON.stringify({ app: 'other', schemaVersion: 1, works: [], entries: [], exportedAt: 1 }));
+  assert.equal(other.ok, false);
+  if (!other.ok) assert.equal(other.code, 'not-guanyue');
+  const broken = parseBackup('{');
+  assert.equal(broken.ok, false);
+  if (!broken.ok) assert.equal(broken.code, 'unreadable');
+});
+
+test('更高的 schema、缺字段、坏类型、超长、换行、重复、坏时间和孤儿记录', () => {
+  const newer = parseBackup(file({ schemaVersion: 2 }));
+  assert.equal(newer.ok, false);
+  if (!newer.ok) assert.equal(newer.code, 'newer-schema');
+
+  const badSchema = parseBackup(file({ schemaVersion: 0 }));
+  assert.equal(badSchema.ok, false);
+  if (!badSchema.ok) assert.equal(badSchema.code, 'bad-schema');
+
+  const missing = parseBackup(JSON.stringify({ app: 'guanyue', schemaVersion: 1, exportedAt: 1, works: [{}], entries: [] }));
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.equal(missing.code, 'incomplete');
+
+  const badType = parseBackup(file({ works: [{ ...work, type: 'show' }] }));
+  assert.equal(badType.ok, false);
+  if (!badType.ok) assert.equal(badType.code, 'bad-type');
+
+  const tooLong = parseBackup(file({ works: [{ ...work, title: '啊'.repeat(101) }] }));
+  assert.equal(tooLong.ok, false);
+  if (!tooLong.ok) assert.equal(tooLong.code, 'too-long');
+
+  const newline = parseBackup(file({ works: [{ ...work, title: '漫长的\n季节' }] }));
+  assert.equal(newline.ok, false);
+  if (!newline.ok) assert.equal(newline.code, 'bad-title');
+
+  const duplicate = parseBackup(file({ works: [work, work] }));
+  assert.equal(duplicate.ok, false);
+  if (!duplicate.ok) assert.equal(duplicate.code, 'duplicate');
+
+  const badTime = parseBackup(file({ works: [{ ...work, createdAt: -1 }] }));
+  assert.equal(badTime.ok, false);
+  if (!badTime.ok) assert.equal(badTime.code, 'bad-time');
+
+  const orphan = parseBackup(file({ entries: [{ ...entry, workId: 'missing' }] }));
+  assert.equal(orphan.ok, false);
+  if (!orphan.ok) assert.equal(orphan.code, 'orphan');
+});
+
+test('updatedAt 晚于 recordedAt 才算已编辑', () => {
+  assert.equal(isEntryEdited({ recordedAt: 20, updatedAt: 20 }), false);
+  assert.equal(isEntryEdited({ recordedAt: 20, updatedAt: 21 }), true);
+});
+
+test('自动备份文件名用 UTC，冲突加 -2、-3', () => {
+  const date = new Date(Date.parse('2026-10-03T19:38:00Z'));
+  assert.equal(allocateAutoBackupFileName(date, []), 'guanyue-20261003-193800Z.json');
+  assert.equal(
+    allocateAutoBackupFileName(date, ['guanyue-20261003-193800Z.json']),
+    'guanyue-20261003-193800Z-2.json',
+  );
+  assert.equal(
+    allocateAutoBackupFileName(date, ['guanyue-20261003-193800Z.json', 'guanyue-20261003-193800Z-2.json']),
+    'guanyue-20261003-193800Z-3.json',
+  );
+  assert.equal(autoBackupInstant('guanyue-20261003-193800Z-2.json'), Date.parse('2026-10-03T19:38:00Z'));
+});
+
+test('按文件名保留最新 3 份，且不删刚写入的那份', () => {
+  const names = [
+    'guanyue-20261001-000000Z.json',
+    'guanyue-20261002-000000Z.json',
+    'guanyue-20261003-000000Z.json',
+    'guanyue-20261003-000000Z-2.json',
+    'guanyue-20261003-000000Z-10.json',
+    'guanyue-20261003-000000Z-9.json',
+  ];
+  const sorted = [...names].sort(compareAutoBackupNames);
+  assert.deepEqual(sorted.slice(-4), [
+    'guanyue-20261003-000000Z.json',
+    'guanyue-20261003-000000Z-2.json',
+    'guanyue-20261003-000000Z-9.json',
+    'guanyue-20261003-000000Z-10.json',
+  ]);
+
+  const kept = planAutoBackupRetention(names, 'guanyue-20261003-000000Z-10.json');
+  assert.deepEqual(kept.keep, [
+    'guanyue-20261003-000000Z-2.json',
+    'guanyue-20261003-000000Z-9.json',
+    'guanyue-20261003-000000Z-10.json',
+  ]);
+
+  const old = 'guanyue-20261001-000000Z.json';
+  const forced = planAutoBackupRetention(names, old);
+  assert.equal(forced.keep.includes(old), true);
+  assert.equal(forced.remove.includes(old), false);
+  assert.equal(forced.keep.length, 4);
+});

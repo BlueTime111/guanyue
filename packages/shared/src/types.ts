@@ -1,0 +1,36 @@
+/** 作品类型。不沿用 WatchLog 的 show / manga / book。 */
+export const WORK_TYPES = ['MANGA', 'MOVIE', 'SERIES'] as const;
+
+export type WorkType = (typeof WORK_TYPES)[number];
+
+export const WORK_TYPE_LABEL: Record<WorkType, string> = {
+  MANGA: '漫画',
+  MOVIE: '电影',
+  SERIES: '剧集',
+};
+
+export function isWorkType(value: unknown): value is WorkType {
+  return value === 'MANGA' || value === 'MOVIE' || value === 'SERIES';
+}
+
+export interface Work {
+  id: string;
+  title: string;
+  type: WorkType;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Entry {
+  id: string;
+  workId: string;
+  /** 无文字时为空字符串，不使用 null。 */
+  note: string;
+  recordedAt: number;
+  updatedAt: number;
+}
+
+/** 作品详情里，改过正文才显示「已编辑」。 */
+export function isEntryEdited(entry: { recordedAt: number; updatedAt: number }): boolean {
+  return entry.updatedAt > entry.recordedAt;
+}
