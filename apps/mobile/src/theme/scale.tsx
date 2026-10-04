@@ -33,11 +33,13 @@ export function useStructuralScale(): number {
   return ticketScale(useFontScale());
 }
 
-/** 网页不会自动放大 Text，这里补上系统倍数。原生交给系统，避免叠乘。 */
+/** 网页不会自动放大 Text，字号和行高都乘系统倍数。
+ *  原生的 fontSize 走 sp，系统会乘，这里不再乘。显式 lineHeight 是 dp，系统不乘，所以这里乘。 */
 export function useType(size: number, lineHeight?: number): { fontSize: number; lineHeight?: number } {
   const scale = useFontScale();
-  if (Platform.OS !== 'web') return { fontSize: size, lineHeight };
-  return { fontSize: size * scale, lineHeight: lineHeight == null ? undefined : lineHeight * scale };
+  const scaledLine = lineHeight == null ? undefined : lineHeight * scale;
+  if (Platform.OS !== 'web') return { fontSize: size, lineHeight: scaledLine };
+  return { fontSize: size * scale, lineHeight: scaledLine };
 }
 
 /** 没有走 useType 的字号。网页按系统倍数放大，原生保持 1× 值交给系统。 */

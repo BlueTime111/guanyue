@@ -138,6 +138,13 @@ jobs:
           CI: '1'
           EXPO_NO_TELEMETRY: '1'
 
+      - name: Upload release apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.label }}
+          path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
       - name: Write meta.txt
         run: |
           set -euo pipefail
@@ -235,3 +242,95 @@ jobs:
           aapt2=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name aapt2 | sort | tail -1)
           test -n "$aapt2"
           QA_APK="$PWD/$apk" AAPT2="$aapt2" npx jest --watchman=false --forceExit src/__qa3__/qa9-colors.test.ts
+
+  startup-bench:
+    needs: smoke
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout this workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Download both apks
+        id: apks
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: apk-*
+          path: bench-apks
+
+      - name: Check both apks
+        id: have
+        if: steps.apks.outcome == 'success'
+        run: |
+          set -euo pipefail
+          fix=$(find bench-apks/apk-fix -name '*.apk' ! -name '*unaligned*' 2>/dev/null | head -1 || true)
+          vc4=$(find bench-apks/apk-vc4 -name '*.apk' ! -name '*unaligned*' 2>/dev/null | head -1 || true)
+          mkdir -p emu-out
+          if [[ -n "${fix:-}" && -n "${vc4:-}" ]]; then
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          else
+            echo 'startup_bench: 未测（缺少 fix 或 vc4 的 apk）' > emu-out/meta.txt
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Note missing apks
+        if: steps.apks.outcome != 'success'
+        run: |
+          mkdir -p emu-out
+          echo 'startup_bench: 未测（缺少 fix 或 vc4 的 apk）' > emu-out/meta.txt
+
+      - name: Enable KVM
+        if: steps.have.outputs.ok == '1'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install Android SDK
+        if: steps.have.outputs.ok == '1'
+        run: |
+          set -euo pipefail
+          sdk="$HOME/android-sdk"
+          mkdir -p "$sdk/cmdline-tools"
+          curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/cmdtools.zip -d "$sdk/cmdline-tools"
+          mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          export ANDROID_HOME="$sdk"
+          export ANDROID_SDK_ROOT="$sdk"
+          export PATH="$sdk/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Alternate cold starts
+        if: steps.have.outputs.ok == '1'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 2048M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2400
+          script: bash .github/scripts/android-startup-bench.sh
+
+      - name: Upload startup bench
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emu-startup-bench
+          path: |
+            emu-out/meta.txt
+            emu-out/bench.log
+          if-no-files-found: warn

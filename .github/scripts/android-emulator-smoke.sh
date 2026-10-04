@@ -21,9 +21,8 @@ mark_fail() { FAIL=1; log "FAIL: $*"; }
 refresh_ui() {
   local try
   for try in 1 2 3 4 5; do
-    # --windows 把弹窗所在的窗口也倒出来。只倒当前窗口时，确认框在另一层，dump 会对不上刚拍到的图。
-    if adb shell uiautomator dump --windows /sdcard/uidump.xml >/dev/null 2>&1 \
-      || adb shell uiautomator dump /sdcard/uidump.xml >/dev/null 2>&1; then
+    # 必须 --windows。不带这个参数时，ANR 弹窗会盖住下面的窗口，dump 里只剩对话框。
+    if adb shell uiautomator dump --windows /sdcard/uidump.xml >/dev/null 2>&1; then
       adb pull /sdcard/uidump.xml "$DUMP" >/dev/null 2>&1 && return 0
     fi
     sleep 0.4
@@ -105,6 +104,10 @@ ime_shown() {
 }
 
 hide_keyboard() {
+  # 键盘没弹出来时不要发 ESC / Back，否则会把已经出现的确认框关掉。
+  if ! ime_shown; then
+    return 0
+  fi
   adb shell input keyevent 111 >/dev/null || true
   sleep 0.35
   if ime_shown; then
@@ -117,8 +120,21 @@ hide_keyboard() {
   fi
 }
 
+# 截图前把 ANR / 系统崩溃框点掉，否则画面和判定都会停在对话框上。
+dismiss_anr() {
+  [[ -f "$DUMP" ]] || return 0
+  if ! grep -Eq "isn't responding|has stopped|keeps stopping" "$DUMP" 2>/dev/null; then
+    return 0
+  fi
+  log "关掉 ANR 或系统对话框"
+  tap "Wait" || tap "Close app" || tap "Close" || true
+  sleep 0.4
+}
+
 capture() {
   local name="$1"
+  refresh_ui || true
+  dismiss_anr
   if ! adb exec-out screencap -p >"$OUT/$name.png.tmp"; then
     mark_fail "截图失败 $name"
     return 1
@@ -156,6 +172,11 @@ PY
 # 以 logcat 里的 result code >= 0 为准，没拉起就重试。logcat 还没接上时退回单次启动。
 start_activity() {
   local comp="$1" i code mark
+  # 开机没完成就 am start，返回码会是 -92，画面停在桌面。返回码重试仍保留。
+  if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ]]; then
+    log "开机还没完成，先等 sys.boot_completed"
+    wait_boot || return 1
+  fi
   if [[ ! -f "$OUT/logcat.pid" ]] || ! kill -0 "$(cat "$OUT/logcat.pid")" 2>/dev/null; then
     adb shell am start -n "$comp" >/dev/null
     return
@@ -232,16 +253,42 @@ app_crashed() {
 import sys
 from pathlib import Path
 log_path, offset_path = sys.argv[1], sys.argv[2]
+offset = 0
+prev_ts = ""
 try:
-    offset = int(Path(offset_path).read_text() or "0")
+    parts = Path(offset_path).read_text().split()
+    if parts:
+        offset = int(parts[0])
+    if len(parts) > 1:
+        prev_ts = parts[1]
 except (OSError, ValueError):
     offset = 0
+    prev_ts = ""
 data = Path(log_path).read_bytes()
-Path(offset_path).write_text(str(len(data)))
 chunk = data[offset:].decode("utf-8", "replace").splitlines()
-for i, line in enumerate(chunk):
+
+def stamp(line):
+    if len(line) >= 18 and line[2] == "-" and line[5] == " ":
+        return line[:18]
+    return ""
+
+# -T 重连可能把边界上的同一毫秒再写一遍。已经扫过的时间戳不再算崩溃。
+kept = []
+for line in chunk:
+    ts = stamp(line)
+    if prev_ts and ts and ts <= prev_ts:
+        continue
+    kept.append(line)
+last = prev_ts
+tail = data[-6000:].decode("utf-8", "replace")
+for line in tail.splitlines():
+    ts = stamp(line)
+    if ts:
+        last = ts
+Path(offset_path).write_text(f"{len(data)} {last}".rstrip() + "\n")
+for i, line in enumerate(kept):
     if "AndroidRuntime" in line and "FATAL" in line:
-        window = "\n".join(chunk[i:i + 40])
+        window = "\n".join(kept[i:i + 40])
         if "Process: com.leonxgp.guanyue" in window:
             sys.exit(0)
 sys.exit(1)
@@ -354,11 +401,11 @@ restart_logcat() {
 }
 
 enter_demo() {
+  # 只锁时钟、电量和通知。network / mobile（带 subscriptionId）会让 SystemUI 崩溃并弹出 ANR。
   adb shell settings put global sysui_demo_allowed 1
   adb shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1200 >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command battery -e plugged false -e level 100 >/dev/null
-  adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
   sleep 0.4
 }
@@ -422,13 +469,14 @@ PY
     return 1
   fi
   for i in $(seq 1 20); do
-    # API 34 的 dumpsys 不写 fontScale=，字号是 mGlobalConfiguration={1.0 ...} 的第一个数。
+    # API 34 没有 fontScale= 这个标签。字号是 mGlobalConfiguration={1.0 …} 里的第一个数。
+    # settings get system font_scale 已经在上面交叉核对过。
     dump=$(adb shell dumpsys window 2>/dev/null | tr -d '\r' || true)
-    cfg=$(printf '%s\n' "$dump" | grep -o 'fontScale=[0-9.]*' | head -1 || true)
+    cfg=$(printf '%s\n' "$dump" | sed -n 's/.*mGlobalConfiguration={\([0-9.][0-9.]*\).*/\1/p' | head -1 || true)
     if [[ -z "$cfg" ]]; then
-      cfg=$(printf '%s\n' "$dump" | sed -n 's/.*mGlobalConfiguration={\([0-9.][0-9.]*\).*/fontScale=\1/p' | head -1 || true)
+      cfg=$(printf '%s\n' "$dump" | sed -n 's/.*fontScale=\([0-9.][0-9.]*\).*/\1/p' | head -1 || true)
     fi
-    if python3 - "${cfg#fontScale=}" "$want" <<'PY'
+    if python3 - "$cfg" "$want" <<'PY'
 import sys
 try:
     sys.exit(0 if abs(float(sys.argv[1]) - float(sys.argv[2])) < 0.01 else 1)
@@ -445,27 +493,81 @@ PY
     mark_fail "dumpsys fontScale 不是 $want（${cfg:-空}）"
     return 1
   fi
-  printf 'font_scale_%s: settings=%s dumpsys=%s\n' "$group" "$got" "${cfg#fontScale=}" >>"$OUT/font-scales.txt"
-  log "font_scale $group settings=$got dumpsys=${cfg#fontScale=}"
+  printf 'font_scale_%s: settings=%s dumpsys=%s\n' "$group" "$got" "$cfg" >>"$OUT/font-scales.txt"
+  log "font_scale $group settings=$got dumpsys=$cfg"
   adb shell am force-stop "$PKG" || true
+}
+
+# 日志里最后一条 threadtime 时间戳（MM-DD HH:MM:SS.mmm）。
+logcat_last_stamp() {
+  python3 - "$OUT/logcat-full.txt" <<'PY'
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+if not path.exists() or path.stat().st_size == 0:
+    sys.exit(0)
+data = path.read_bytes()[-12000:].decode("utf-8", "replace")
+last = ""
+for line in data.splitlines():
+    if len(line) >= 18 and line[2] == "-" and line[5] == " ":
+        last = line[:18]
+print(last)
+PY
 }
 
 ensure_logcat() {
   if [[ -f "$OUT/logcat.pid" ]] && kill -0 "$(cat "$OUT/logcat.pid")" 2>/dev/null; then
     return 0
   fi
-  adb logcat -v threadtime >>"$OUT/logcat-full.txt" &
+  local since bumped
+  since=$(logcat_last_stamp || true)
+  if [[ -n "${since:-}" ]]; then
+    # -T 含该时刻，加 1 毫秒，避免把同一行再写进文件，冷启动次数被数成 3 倍。
+    bumped=$(python3 - "$since" <<'PY'
+import sys
+from datetime import datetime, timedelta
+raw = sys.argv[1].strip()
+try:
+    t = datetime.strptime(raw, "%m-%d %H:%M:%S.%f") + timedelta(milliseconds=1)
+except ValueError:
+    print(raw)
+else:
+    print(t.strftime("%m-%d %H:%M:%S.%f")[:-3])
+PY
+)
+    log "logcat 从 $bumped 接着读"
+    adb logcat -v threadtime -T "$bumped" >>"$OUT/logcat-full.txt" &
+  else
+    adb logcat -v threadtime >>"$OUT/logcat-full.txt" &
+  fi
   echo $! >"$OUT/logcat.pid"
   log "logcat 流已重新接上"
 }
 
+# $1 旧的 system_server pid，$2 重启前设备时间（MM-DD HH:MM:SS.mmm）。
+# 先等新进程，再等 sys.boot_completed=1，并且 logcat 里出现这次重启之后的 Boot is finished。
 wait_system_server() {
-  local old_pid="$1" i new_pid
+  local old_pid="$1" since="${2:-}" i new_pid boot finished
   adb wait-for-device
-  for i in $(seq 1 40); do
+  for i in $(seq 1 90); do
     new_pid=$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)
-    if [[ -n "$new_pid" && "$new_pid" != "$old_pid" ]] && adb shell pm path android >/dev/null 2>&1; then
+    boot=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+    finished=0
+    if [[ -n "$since" ]]; then
+      # 只认重启之后的那一行。缓冲里更早的 Boot is finished 是上一次开机留下的。
+      boot_line=$(timeout 8 adb logcat -d -t 4000 -v threadtime 2>/dev/null | tr -d '\r' | grep "Boot is finished" | tail -1 || true)
+      boot_ts=${boot_line:0:18}
+      if [[ -n "$boot_ts" && "$boot_ts" > "$since" ]]; then
+        finished=1
+      fi
+    fi
+    if [[ -n "$new_pid" && "$new_pid" != "$old_pid" && "$boot" == "1" && "$finished" == 1 ]] \
+      && adb shell pm path android >/dev/null 2>&1; then
+      log "开机完成 system_server=$new_pid boot_completed=1"
       return 0
+    fi
+    if (( i % 5 == 0 )); then
+      log "还在等开机 pid=${new_pid:-无} boot=${boot:-空} finished=$finished"
     fi
     sleep 2
   done
@@ -473,7 +575,7 @@ wait_system_server() {
 }
 
 set_force_dark() {
-  local want="$1" got expect old_pid
+  local want="$1" got expect old_pid since
   if [[ "$FORCE_DARK_STATE" == "$want" ]]; then
     return 0
   fi
@@ -488,16 +590,18 @@ set_force_dark() {
     return 1
   fi
   old_pid=$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)
-  log "重启 zygote 使 force_dark=$expect"
+  since=$(adb shell date '+%m-%d %H:%M:%S.000' 2>/dev/null | tr -d '\r' || true)
+  log "重启 zygote 使 force_dark=$expect（设备时间 ${since:-未知}）"
   if ! adb shell setprop ctl.restart zygote; then
     mark_fail "重启 zygote 失败"
     return 1
   fi
-  if ! wait_system_server "$old_pid"; then
-    mark_fail "zygote 重启后系统没有起来"
+  if ! wait_system_server "$old_pid" "$since"; then
+    mark_fail "zygote 重启后开机没有完成"
     return 1
   fi
   ensure_root || return 1
+  adb shell settings put global hide_error_dialogs 1 || true
   wait_user_packages || return 1
   got=$(adb shell getprop debug.hwui.force_dark | tr -d '\r')
   if [[ "$got" != "$expect" ]]; then
@@ -560,6 +664,7 @@ cold_start() {
       sleep 0.45
       continue
     fi
+    dismiss_anr
     if screen_ok -q "我的作品" || screen_ok -q "添加作品"; then
       printf 'cold_start_wait_%s: %s ms\n' "$mode" "$waited" >>"$OUT/cold-start-waits.txt"
       log "冷启动等到首页 $mode ${waited}ms"
@@ -617,15 +722,22 @@ open_add() {
   return 1
 }
 
-# 下拉是 Modal，返回先关菜单；键盘还在时下一次返回只收键盘。所以先确认键盘关掉，再连按直到放弃修改出现。
+# 下拉是 Modal，返回先关菜单；键盘还在时下一次返回只收键盘。
+# 确认框已经在屏幕上之后不再发任何按键，否则 ESC 会把它关掉。
 reach_discard() {
   local i
+  if screen_ok -q "放弃修改？"; then
+    return 0
+  fi
   hide_keyboard
   for i in 1 2 3 4; do
-    if screen_ok -q "放弃修改？" "继续编辑" "放弃"; then
+    if screen_ok -q "放弃修改？"; then
       return 0
     fi
     back_key
+    if screen_ok -q "放弃修改？"; then
+      return 0
+    fi
     hide_keyboard
   done
   return 1
@@ -858,6 +970,17 @@ try:
     text = open(log_path, encoding="utf-8", errors="replace").read().splitlines()
 except OSError:
     text = []
+# 重连时如果同一行被再写一遍，按时间戳去掉，避免一次冷启动被数成三次。
+deduped = []
+seen = set()
+for line in text:
+    ts = line[:18] if len(line) >= 18 and line[2] == "-" and line[5] == " " else ""
+    key = (ts, line[19:180] if ts else line[:180])
+    if key in seen:
+        continue
+    seen.add(key)
+    deduped.append(line)
+text = deduped
 try:
     order = [line.strip() for line in open(order_path, encoding="utf-8") if line.strip()]
 except OSError:
@@ -947,13 +1070,13 @@ def inverted(a, b, top, bot):
 
 top, bot = bars()
 label = __import__("os").environ.get("SMOKE_LABEL", "")
+NA_VC4 = "不适用（原生 Android 不对 automatic 主题强制反色）"
 control = inverted(out / "control-light.png", out / "control-forcedark.png", top, bot)
-if label == "vc4":
-    subject = inverted(out / "home-light.png", out / "home-light-forcedark.png", top, bot)
-    subject_key = "force_dark_subject"
-else:
+# vc4 是 automatic 主题。night yes 下它走自己的深色主题，原生模拟器复现不了厂商强制反色。
+# 不拿它的浅色图跟 forcedark 图比。fix 只跟自己的深色首页比，应当一致。
+subject = None
+if label != "vc4":
     subject = inverted(out / "home-dark.png", out / "home-light-forcedark.png", top, bot)
-    subject_key = "force_dark_subject_vs_dark"
 
 def word(value):
     if value == "blank":
@@ -963,21 +1086,14 @@ def word(value):
     return "已反色" if value else "未反色"
 
 fail = None
-if control[0] == "blank" or subject[0] == "blank":
+if control[0] == "blank" or (subject is not None and subject[0] == "blank"):
     verdict = "无法对比"
     fail = "强制深色画面全黑，不能当反色"
 elif control[0] is not True:
     verdict = "不适用"
     fail = "对照没有反色"
 elif label == "vc4":
-    if subject[0] is True:
-        verdict = "已反色"
-    elif subject[0] is False:
-        verdict = "对照已反色，但 vc4 没有反色"
-        fail = verdict
-    else:
-        verdict = "无法对比"
-        fail = "vc4 没有可比的首页"
+    verdict = NA_VC4
 elif subject[0] is False:
     verdict = "开关生效，被测应用未反色"
 elif subject[0] is True:
@@ -989,11 +1105,14 @@ else:
 
 lines = [
     f"force_dark_control: {word(control[0])}",
-    f"{subject_key}: {word(subject[0])}",
 ]
+if label == "vc4":
+    lines.append(f"force_dark_subject: {NA_VC4}")
+else:
+    lines.append(f"force_dark_subject_vs_dark: {word(subject[0])}")
 if control[1] is not None:
     lines.append(f"force_dark_control_luma: {control[1]:.3f} -> {control[2]:.3f}")
-if subject[1] is not None:
+if subject is not None and subject[1] is not None:
     lines.append(f"force_dark_subject_luma: {subject[1]:.3f} -> {subject[2]:.3f}")
 lines.append(f"force_dark_crop: top={top} bottom={bot}")
 lines.append(f"force_dark: {verdict}")
@@ -1142,6 +1261,7 @@ main() {
     exit 1
   fi
   ensure_root || exit 1
+  adb shell settings put global hide_error_dialogs 1 || true
   adb shell wm size 1080x2400
   adb shell wm density 420
   sleep 0.5
@@ -1151,8 +1271,8 @@ main() {
   adb logcat -G 16M || true
   adb logcat -c || true
   : >"$OUT/logcat-full.txt"
-  adb logcat -v threadtime >>"$OUT/logcat-full.txt" &
-  echo $! >"$OUT/logcat.pid"
+  rm -f "$OUT/logcat.pid" "$OUT/logcat.offset"
+  ensure_logcat
 
   apply_font_scale 1.0 light || exit 1
   pass_create "$(theme_suffix light)"

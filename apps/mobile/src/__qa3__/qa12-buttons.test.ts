@@ -228,4 +228,24 @@ describe('qa12 按钮规格', () => {
       expect(label.props.ellipsizeMode).toBeUndefined();
     }
   });
+
+  it('2× 字号时菜单图标上边距按放大后的行高算', () => {
+    const { FontScaleProvider } = require('@/theme/scale');
+    const item = { label: '数据与备份', icon: 'db', onPress: noop };
+    const wrap = (node: any) => createElement(FontScaleProvider, { forced: 2 }, node);
+    const sheet = render(wrap(createElement(ui.ActionSheet, {
+      visible: true, caption: '更多', onClose: noop, items: [item],
+    })));
+    const menu = render(wrap(createElement(ui.AnchoredMenu, {
+      visible: true, anchor: { x: 16, y: 80, width: 200, height: 48 }, onClose: noop, items: [item],
+    })));
+    const sheetIcon = sheet.root.findAll((n: any) => n.type === 'Icon' && n.props.size === 18)[0];
+    const menuIcon = menu.root.findAll((n: any) => n.type === 'Icon' && n.props.size === 18)[0];
+    // 操作表 useType(15, 22) → 行高 44，上边距 (44-18)/2。下拉 useType(15, 20) → 行高 40，上边距 (40-18)/2。
+    expect(flat(sheetIcon.props.style).marginTop).toBe(13);
+    expect(flat(menuIcon.props.style).marginTop).toBe(11);
+    const sheetLabel = texts(sheet.root).find((node: any) => textOf(node) === '数据与备份');
+    expect(sheetLabel.props.style.fontSize).toBe(15);
+    expect(sheetLabel.props.style.lineHeight).toBe(44);
+  });
 });
