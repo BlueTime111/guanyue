@@ -21,3 +21,16 @@
 - `png/`：各页面的浅色与深色稿
 
 解剖目录 `anat/` 里原先只有一份 HTML，按入库约定没有放进来。票根结构以 `SPEC.md` §2.17 和 `overview-tickets.png` 为准。
+
+## 工程
+
+单仓。共享规则在 `packages/shared`（纯 TypeScript，可单测）。安卓应用在 `apps/mobile`（Expo、Expo Router、NativeWind、expo-sqlite）。
+
+```bash
+npm install
+npm test
+npm run typecheck
+npm start
+```
+
+网页上查看票根示意：启动后打开 `/dev/tickets`。浅色加 `?scheme=light`，深色加 `?scheme=dark`。
