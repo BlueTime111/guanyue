@@ -1,11 +1,10 @@
-import { ticketScale } from '@guanyue/shared';
-
 /**
- * 信纸横线在量到真实行高之前的间距。
- * 按设计行高乘结构倍数，不除 fontScale。除完再当 dp 用，横线会比系统放大后的字矮一截。
+ * 信纸横线在量到真实行高之前的间距：设计行高乘系统字号倍数。
+ * 不除 fontScale，也不夹在 1.3。Android 量到第一行之后改用实测高度。
  */
 export function paperLineFallback(base: number, fontScale: number): number {
-  return base * ticketScale(fontScale);
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  return base * scale;
 }
 
 /** 纸高必须盖住这么多行实测行高，不能用除过字号的样式行高。 */

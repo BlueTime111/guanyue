@@ -4,7 +4,6 @@ import {
   POSTMARK_MIN_FONT_SCALE,
   POSTMARK_ROTATION_DEG,
   WORK_TYPE_LABEL,
-  cappedTextLineHeight,
   formatClock,
   formatDate,
   normalizeNote,
@@ -33,7 +32,7 @@ import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
 import { dockedButtonGap, useKeyboardHeight } from '@/keyboard/dock';
 import { paperBlockHeight, paperLineFallback } from '@/text/paperPitch';
-import { useFontScale, usePx, useType } from '@/theme/scale';
+import { useFontScale, useMeasuredFirstLine, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import type { Work } from '@guanyue/shared';
@@ -52,7 +51,6 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const barType = useType(17, 24);
   const timeType = useType(48, 54);
   const timeCompact = useType(34, 40);
-  const paperType = useType(17);
   const keyboardHeight = useKeyboardHeight();
   const keyboard = keyboardHeight > 0;
   const [work, setWork] = useState<Work | null>(null);
@@ -72,9 +70,10 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const saving = useRef(false);
   const pending = useRef<Readonly<{ type: string }> | null>(null);
   const draftKey = editing ? `draft:entry:${entryId}` : `draft:entry:new:${workId}`;
-  const textLineHeight = cappedTextLineHeight(30, fontScale, Platform.OS !== 'web');
-  const [linePitch, setLinePitch] = useState(() => paperLineFallback(30, fontScale));
-  const measuredPitch = useRef(false);
+  // 传给输入框的是设计行高 30。系统会再放大；横线用实测行高，首帧用 30×字号倍数。
+  const paperFontSize = Platform.OS === 'web' ? 17 * fontScale : 17;
+  const paperLineHeight = Platform.OS === 'web' ? 30 * fontScale : 30;
+  const { height: linePitch, onTextLayout: onPaperLine } = useMeasuredFirstLine(paperLineFallback(30, fontScale));
   const rows = keyboard ? 3 : 7;
 
   useEffect(() => {
@@ -116,17 +115,6 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     if (!ready) return;
     rememberDraft(draftKey, JSON.stringify({ id: formId, note }), note !== initialNote);
   }, [ready, draftKey, formId, note, initialNote]);
-
-  useEffect(() => {
-    measuredPitch.current = false;
-    setLinePitch(paperLineFallback(30, fontScale));
-  }, [fontScale]);
-
-  function acceptLinePitch(height: number) {
-    if (!(height > 0)) return;
-    measuredPitch.current = true;
-    setLinePitch((prev) => (Math.abs(prev - height) < 0.5 ? prev : height));
-  }
 
   useEffect(() => {
     if (editing) return;
@@ -266,20 +254,15 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             onSelectionChange={(event) => setCursor(event.nativeEvent.selection.start)}
-            onContentSizeChange={(event) => {
-              if (measuredPitch.current) return;
-              const height = event.nativeEvent.contentSize?.height ?? 0;
-              const breaks = Math.max(1, note.split('\n').length);
-              if (height > 0) acceptLinePitch(height / breaks);
-            }}
             placeholder="写一句话吧（可不填）"
             placeholderTextColor={palette.placeholder}
             underlineColorAndroid="transparent"
             style={{
               color: palette.text,
               fontFamily: serif,
-              fontSize: paperType.fontSize,
-              lineHeight: textLineHeight,
+              fontSize: paperFontSize,
+              lineHeight: paperLineHeight,
+              includeFontPadding: false,
               height: paperBlockHeight(linePitch, rows),
               padding: 0,
               textAlignVertical: 'top',
@@ -289,20 +272,19 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           <Text
             testID="paper-line-probe"
             accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
             pointerEvents="none"
-            importantForAccessibility="no"
-            onTextLayout={(event) => {
-              const height = event.nativeEvent.lines[0]?.height;
-              if (height) acceptLinePitch(height);
-            }}
+            onTextLayout={onPaperLine}
             style={{
               position: 'absolute',
               opacity: 0,
               left: 0,
               top: 0,
               fontFamily: serif,
-              fontSize: paperType.fontSize,
-              lineHeight: textLineHeight,
+              fontSize: paperFontSize,
+              lineHeight: paperLineHeight,
+              includeFontPadding: false,
             }}>
             字
           </Text>
@@ -310,7 +292,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             <MeasureText
               text={note.slice(0, cursor) || ' '}
               width={paperWidth}
-              style={{ fontFamily: serif, fontSize: paperType.fontSize, lineHeight: textLineHeight }}
+              style={{ fontFamily: serif, fontSize: paperFontSize, lineHeight: paperLineHeight, includeFontPadding: false }}
               onLines={(next) => {
                 const line = Math.max(0, next.length - 1);
                 setCursorLine((current) => (current === line ? current : line));

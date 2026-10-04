@@ -1,5 +1,5 @@
 import { ticketScale } from '@guanyue/shared';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, PixelRatio, Platform } from 'react-native';
 
 const FontScaleContext = createContext<number | null>(null);
@@ -48,10 +48,44 @@ export function resolvedFirstLineOffset(platform: string, measured: number | nul
   return measured;
 }
 
-type FirstLineLayoutEvent = { nativeEvent: { lines?: Array<{ height?: number }> } };
+export type FirstLineLayoutEvent = { nativeEvent: { lines?: Array<{ height?: number }> } };
 
 /**
- * Android 用 onTextLayout 的第一行高度修正图标偏移；首帧还没有测量时用倍数公式，避免从 0 跳一下。
+ * 还没有实测时保持 null。和回退值差不到 0.5 不写入。
+ * 写过一次就锁住，后面的事件原样返回，避免反复 setState。
+ */
+export function nextMeasuredLineHeight(prev: number | null, fallback: number, measured: number): number | null {
+  if (!(measured > 0)) return prev;
+  if (prev != null) return prev;
+  if (Math.abs(measured - fallback) < 0.5) return null;
+  return measured;
+}
+
+/**
+ * Android 首帧用 fallbackHeight，onTextLayout 的 lines[0].height 到来后改用实测，只跳一帧。
+ * iOS 保持 fallbackHeight，不挂 onTextLayout。
+ */
+export function useMeasuredFirstLine(fallbackHeight: number): {
+  height: number;
+  onTextLayout?: (event: FirstLineLayoutEvent) => void;
+} {
+  const [measured, setMeasured] = useState<number | null>(null);
+  const fallbackRef = useRef(fallbackHeight);
+  fallbackRef.current = fallbackHeight;
+  useEffect(() => {
+    setMeasured(null);
+  }, [fallbackHeight]);
+  const onTextLayout = useCallback((event: FirstLineLayoutEvent) => {
+    const height = event.nativeEvent.lines?.[0]?.height;
+    if (height == null) return;
+    setMeasured((prev) => nextMeasuredLineHeight(prev, fallbackRef.current, height));
+  }, []);
+  if (Platform.OS !== 'android') return { height: fallbackHeight };
+  return { height: measured ?? fallbackHeight, onTextLayout };
+}
+
+/**
+ * Android 用第一行实测高度算图标偏移；还没量到时用倍数公式。
  * iOS 的字号按倍数线性放大，继续用公式。
  */
 export function useFirstLineIconOffset(designLineHeight: number, iconSize: number): {
@@ -60,18 +94,9 @@ export function useFirstLineIconOffset(designLineHeight: number, iconSize: numbe
 } {
   const fontScale = useFontScale();
   const fallback = firstLineIconOffset(designLineHeight, iconSize, fontScale);
-  const [measured, setMeasured] = useState<number | null>(null);
-  const onTextLayout = useCallback(
-    (event: FirstLineLayoutEvent) => {
-      const height = event.nativeEvent.lines?.[0]?.height;
-      if (height == null || height <= 0) return;
-      const next = firstLineIconOffsetFromRendered(height, iconSize);
-      setMeasured((prev) => (prev != null && Math.abs(prev - next) < 0.5 ? prev : next));
-    },
-    [iconSize],
-  );
+  const { height, onTextLayout } = useMeasuredFirstLine(designLineHeight * fontScale);
   if (Platform.OS !== 'android') return { offset: fallback };
-  return { offset: resolvedFirstLineOffset(Platform.OS, measured, fallback), onTextLayout };
+  return { offset: firstLineIconOffsetFromRendered(height, iconSize), onTextLayout };
 }
 
 /** 网页不会自动放大 Text，字号和行高都乘系统倍数。

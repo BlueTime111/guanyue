@@ -1023,6 +1023,51 @@ shoot_delete_confirm() {
   tap "取消" || true
 }
 
+# 收起键盘后信纸是 7 行。写入 7 个短行再截图，用来看横线是否压在每行字下面。
+shoot_filled_paper() {
+  local tag="$1" scale="$2" i
+  set_night no || mark_fail "信纸截图没切回浅色"
+  apply_font_scale "$scale" "paper-$tag" || return 1
+  if ! cold_start light; then
+    mark_fail "信纸 $tag 冷启动失败"
+    return 1
+  fi
+  if ! wait_screen 16 "我的作品" "Frieren"; then
+    mark_fail "信纸 $tag 首页没有作品"
+    capture "FAIL-record-paper-$tag" || true
+    return 1
+  fi
+  tap "Frieren" || { mark_fail "信纸 $tag 进不了详情"; capture "FAIL-record-paper-$tag" || true; return 1; }
+  if ! wait_screen 12 "添加记录" "记录足迹"; then
+    mark_fail "信纸 $tag 详情没开"
+    capture "FAIL-record-paper-$tag" || true
+    return 1
+  fi
+  tap "添加记录" || { mark_fail "信纸 $tag 点不开记录"; capture "FAIL-record-paper-$tag" || true; return 1; }
+  if ! wait_screen 12 "保存记录" "写一句话"; then
+    mark_fail "信纸 $tag 记录页没开"
+    capture "FAIL-record-paper-$tag" || true
+    return 1
+  fi
+  tap_desc "写一句话，选填" || true
+  sleep 0.2
+  for i in 1 2 3 4 5 6 7; do
+    adb shell input text "$i" || { mark_fail "信纸 $tag 输入失败"; capture "FAIL-record-paper-$tag" || true; return 1; }
+    if [[ "$i" != 7 ]]; then
+      adb shell input keyevent 66 || true
+      sleep 0.1
+    fi
+  done
+  hide_keyboard
+  sleep 0.4
+  shot_if "record-paper-$tag" "保存记录" "写一句话" || mark_fail "信纸 $tag 截图不对"
+  back_key
+  if screen_ok -q "放弃修改？"; then
+    tap "放弃" || true
+    sleep 0.3
+  fi
+}
+
 shoot_font_pass() {
   local tag="$1" scale="$2"
   # font2x 和最大档都是 2.0，合并成这一组，文件名用 fontmax。
@@ -1405,6 +1450,9 @@ main() {
   pass_create "$(theme_suffix light)"
   pass_existing dark "$(theme_suffix dark)"
   pass_existing forcedark "$(theme_suffix forcedark)" || mark_fail "forcedark 这一组没有完成"
+  shoot_filled_paper 1 1.0 || true
+  shoot_filled_paper 13 1.3 || true
+  shoot_filled_paper 2 2.0 || true
   shoot_font_pass fontmax 2.0
   apply_font_scale 1.0 restore || mark_fail "没能把字号设回 1.0"
 

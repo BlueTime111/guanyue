@@ -296,13 +296,24 @@ describe('qa12 按钮规格', () => {
   });
 
   it('Android 用 onTextLayout 的第一行高度修正图标，iOS 仍用倍数公式', () => {
-    const { firstLineIconOffsetFromRendered, resolvedFirstLineOffset } = require('@/theme/scale');
+    const { firstLineIconOffset, firstLineIconOffsetFromRendered, nextMeasuredLineHeight, resolvedFirstLineOffset } = require('@/theme/scale');
     expect(firstLineIconOffsetFromRendered(34, 18)).toBe(8);
     expect(firstLineIconOffsetFromRendered(36, 18)).toBe(9);
     expect(firstLineIconOffsetFromRendered(36, 20)).toBe(8);
     expect(resolvedFirstLineOffset('ios', 8, 11)).toBe(11);
     expect(resolvedFirstLineOffset('android', null, 11)).toBe(11);
     expect(resolvedFirstLineOffset('android', 8, 11)).toBe(8);
+    expect(nextMeasuredLineHeight(null, 40, 40.2)).toBeNull();
+    expect(nextMeasuredLineHeight(null, 40, 34)).toBe(34);
+    expect(nextMeasuredLineHeight(34, 40, 36)).toBe(34);
+    const centerDelta = (textTop: number, lineHeight: number, iconTop: number, iconSize: number) =>
+      Math.abs(textTop + lineHeight / 2 - (iconTop + iconSize / 2));
+    // 2× 首帧：20sp 公式按 40、实测约 34，中心差 3；24sp 公式按 48、实测约 36，中心差 6。
+    expect(centerDelta(2, 34, 2 + firstLineIconOffset(20, 18, 2), 18)).toBeLessThanOrEqual(6);
+    expect(centerDelta(0, 36, firstLineIconOffset(24, 18, 2), 18)).toBeLessThanOrEqual(6);
+    expect(centerDelta(2, 34, 2 + firstLineIconOffsetFromRendered(34, 18), 18)).toBeLessThanOrEqual(1);
+    expect(centerDelta(0, 36, firstLineIconOffsetFromRendered(36, 18), 18)).toBeLessThanOrEqual(1);
+    expect(centerDelta(0, 36, firstLineIconOffsetFromRendered(36, 20), 20)).toBeLessThanOrEqual(1);
 
     const item = { label: '数据与备份', icon: 'db', onPress: noop };
     const menu = render(createElement(ui.AnchoredMenu, {

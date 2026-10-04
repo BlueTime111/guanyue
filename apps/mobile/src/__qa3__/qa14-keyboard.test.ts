@@ -102,7 +102,6 @@ const { WorkForm } = require('@/screens/WorkForm');
 const dock = require('@/keyboard/dock');
 const { RecordForm } = require('@/screens/RecordForm');
 const { FontScaleProvider } = require('@/theme/scale');
-const { cappedTextLineHeight } = require('@guanyue/shared');
 
 const trees: any[] = [];
 function render(el: any) {
@@ -256,34 +255,56 @@ describe('qa14 按钮跟着键盘', () => {
     expect(frame(dock.menuCeilingY(WINDOW, 300, INSET)).maxHeight).toBeLessThan(frame().maxHeight);
   });
 
-  it('记录页：键盘弹起时保存记录仍在，横线跟实测行高', async () => {
+  it.each([
+    [1, 31],
+    [1.3, 36],
+    [2, 34],
+  ])('记录页 %s×：lineHeight 是 30，横线间距来自实测，7 行纸放下 7 行', async (scale, measured) => {
     let tree: any;
     await act(async () => {
       tree = TR.create(
-        createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: 2 }, createElement(RecordForm, { workId: 'w1' }))),
+        createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: scale }, createElement(RecordForm, { workId: 'w1' }))),
       );
     });
     trees.push(tree);
     await act(async () => {
       await Promise.resolve();
     });
-    expect(avoiding(tree).props.behavior).toBe('padding');
-    expect(buttonGap(tree, '保存记录')).toBe(INSET + 16);
     const note = tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' });
-    expect(flat(note.props.style).lineHeight).toBeCloseTo(cappedTextLineHeight(30, 2, true));
-    expect(flat(note.parent.props.style).height).toBeCloseTo(30 * 1.3 * 7);
     const probe = tree.root.findByProps({ testID: 'paper-line-probe' });
+    const noteStyle = flat(note.props.style);
+    const probeStyle = flat(probe.props.style);
+    expect(noteStyle.lineHeight).toBe(30);
+    expect(noteStyle.fontSize).toBe(17);
+    expect(noteStyle.includeFontPadding).toBe(false);
+    expect(probeStyle.fontFamily).toBe(noteStyle.fontFamily);
+    expect(probeStyle.fontSize).toBe(noteStyle.fontSize);
+    expect(probeStyle.lineHeight).toBe(noteStyle.lineHeight);
+    expect(probeStyle.includeFontPadding).toBe(false);
+    expect(probeStyle.position).toBe('absolute');
+    expect(probeStyle.opacity).toBe(0);
+    expect(probe.props.accessibilityElementsHidden).toBe(true);
+    expect(probe.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(flat(note.parent.props.style).height).toBeCloseTo(30 * scale * 7);
     act(() => {
-      probe.props.onTextLayout({ nativeEvent: { lines: [{ height: 33, text: '字' }] } });
+      probe.props.onTextLayout({ nativeEvent: { lines: [{ height: measured, text: '字' }] } });
     });
-    expect(flat(note.parent.props.style).height).toBeCloseTo(33 * 7);
-    expect(flat(note.props.style).height).toBeCloseTo(33 * 7);
-    expect(flat(note.props.style).lineHeight).toBeCloseTo(19.5);
-    const guide = note.parent.findAll((node: any) => node.type === 'View' && flat(node.props.style).position === 'absolute')[0];
-    expect(flat(guide.props.style).top).toBeCloseTo(32);
-    emitShow(300);
-    expect(buttonGap(tree, '保存记录')).toBe(12);
-    expect(tree.root.findByProps({ accessibilityLabel: '保存记录' })).toBeTruthy();
+    expect(flat(note.parent.props.style).height).toBeCloseTo(measured * 7);
+    expect(flat(note.props.style).height).toBeCloseTo(measured * 7);
+    expect(flat(note.props.style).lineHeight).toBe(30);
+    const guides = note.parent.findAll((node: any) => node.type === 'View' && flat(node.props.style).position === 'absolute');
+    expect(guides).toHaveLength(7);
+    guides.forEach((guide: any, index: number) => {
+      expect(flat(guide.props.style).top).toBeCloseTo(measured * (index + 1) - 1);
+    });
+    if (scale === 2) {
+      expect(avoiding(tree).props.behavior).toBe('padding');
+      expect(buttonGap(tree, '保存记录')).toBe(INSET + 16);
+      emitShow(300);
+      expect(flat(note.parent.props.style).height).toBeCloseTo(measured * 3);
+      expect(buttonGap(tree, '保存记录')).toBe(12);
+      expect(tree.root.findByProps({ accessibilityLabel: '保存记录' })).toBeTruthy();
+    }
   });
 
   it('安卓 softwareKeyboardLayoutMode 仍是 resize；两端 KeyboardAvoidingView 都是 padding', () => {
@@ -298,5 +319,9 @@ describe('qa14 按钮跟着键盘', () => {
     expect(work).not.toMatch(/position:\s*'fixed'/);
     expect(record).toContain('onTextLayout');
     expect(record).toContain('paperBlockHeight');
+    expect(record).toContain('useMeasuredFirstLine');
+    expect(record).toContain('includeFontPadding: false');
+    expect(record).toContain('no-hide-descendants');
+    expect(record).toContain('? 30 * fontScale : 30');
   });
 });
