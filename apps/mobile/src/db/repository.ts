@@ -1,4 +1,4 @@
-import { normalizeNote, type Entry, type Work, type WorkType } from '@guanyue/shared';
+import { normalizeNote, normalizeTitle, type Entry, type Work, type WorkType } from '@guanyue/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { notifyChanged } from '@/db/signal';
@@ -146,8 +146,8 @@ export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummary
 
 export async function updateWork(db: SQLiteDatabase, id: string, title: string, type: WorkType, updatedAt: number): Promise<void> {
   const current = await getWork(db, id);
-  // 与库里的名称逐字比较。abc 和 ABC 是两次不同的保存。
-  if (current && current.title === title && current.type === type) return;
+  // 两边去掉首尾空白后逐字比较。abc 和 ABC、中间空格不同，都是两次保存。首尾空白相同则不改写原名。
+  if (current && normalizeTitle(current.title) === normalizeTitle(title) && current.type === type) return;
   await db.runAsync('UPDATE works SET title = ?, type = ?, updated_at = ? WHERE id = ?', [title, type, updatedAt, id]);
   notifyChanged();
 }

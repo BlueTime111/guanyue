@@ -114,6 +114,28 @@ describe('作品和记录', () => {
     sqlite.close();
   });
 
+  it('备份带来的首尾空格不算改名，原名保持原样', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, { ...work, title: '  海贼王  ' });
+    await updateWork(db, 'w1', '海贼王', 'MANGA', 99);
+    const row = await getWork(db, 'w1');
+    expect(row?.title).toBe('  海贼王  ');
+    expect(row?.updatedAt).toBe(10);
+    sqlite.close();
+  });
+
+  it('作品名只改中间空格也写入', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, { ...work, title: 'a b' });
+    await updateWork(db, 'w1', 'a  b', 'MANGA', 99);
+    const row = await getWork(db, 'w1');
+    expect(row?.title).toBe('a  b');
+    expect(row?.updatedAt).toBe(99);
+    sqlite.close();
+  });
+
   it('作品名只改大小写也写入，updatedAt 会变', async () => {
     const { sqlite, db } = openMemoryDatabase();
     await initDatabase(db);

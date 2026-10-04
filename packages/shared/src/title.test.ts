@@ -34,10 +34,12 @@ test('名称按字素簇计 1 到 100', () => {
   if (!blank.ok) assert.equal(blank.message, '请填写作品名称');
 });
 
-test('作品没改才跳过写入：整理后逐字相同，只改大小写算改了', () => {
+test('作品没改才跳过写入：两边整理后逐字相同，只改大小写或中间空白算改了', () => {
   assert.equal(isWorkUnchanged('abc', 'MANGA', ' abc ', 'MANGA'), true);
   assert.equal(isWorkUnchanged('abc', 'MANGA', 'abc\n', 'MANGA'), true);
+  assert.equal(isWorkUnchanged('  abc  ', 'MANGA', 'abc', 'MANGA'), true);
   assert.equal(isWorkUnchanged('abc', 'MANGA', 'ABC', 'MANGA'), false);
+  assert.equal(isWorkUnchanged('a b', 'MANGA', 'a  b', 'MANGA'), false);
   assert.equal(isWorkUnchanged('abc', 'MANGA', 'abc', 'MOVIE'), false);
 });
 

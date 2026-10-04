@@ -26,7 +26,7 @@ import { StampLine } from '@/components/Ticket';
 import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getWork, insertEntry, updateEntryNote } from '@/db/repository';
-import { clearMemoryDraft, readMemoryDraft, writeMemoryDraft } from '@/draft/memory';
+import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
@@ -107,8 +107,8 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
 
   useEffect(() => {
     if (!ready) return;
-    writeMemoryDraft(draftKey, JSON.stringify({ id: formId, note }));
-  }, [ready, db, draftKey, formId, note]);
+    rememberDraft(draftKey, JSON.stringify({ id: formId, note }), note !== initialNote);
+  }, [ready, draftKey, formId, note, initialNote]);
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));

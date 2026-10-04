@@ -18,6 +18,7 @@ import { pickBackupText, saveBackupFile } from '@/backup/transfer';
 import { Icon } from '@/components/Icon';
 import { Dialog, useToast } from '@/components/ui';
 import { countEntries, countWorks, getMeta, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
+import { clearAllMemoryDrafts } from '@/draft/memory';
 import { useDataSignal } from '@/db/signal';
 import { nowMs } from '@/lib/id';
 import { OPEN_SOURCE_NOTICES } from '@/legal/notices';
@@ -129,6 +130,7 @@ export default function SettingsScreen() {
         }
       }
       await replaceLibrary(db, pending.works, pending.entries);
+      clearAllMemoryDrafts();
       setPending(null);
       toast({ tone: 'ok', message: '已恢复' });
     } catch {
