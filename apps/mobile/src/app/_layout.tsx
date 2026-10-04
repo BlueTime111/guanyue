@@ -6,8 +6,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { Image, Text, useWindowDimensions, View } from 'react-native';
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BottomNav } from '@/components/BottomNav';
@@ -16,8 +16,9 @@ import { initDatabase } from '@/db/migrate';
 import { seedShowcase } from '@/dev/seed';
 import { FONT_LOAD_TIMEOUT_MS, fontGateReady, resolveSerifFamily } from '@/theme/fontGate';
 import { FontProvider } from '@/theme/font';
-import { FontScaleProvider, useFontScale } from '@/theme/scale';
-import { bootCaptionMetrics, splashMarkOffset } from '@/theme/splashMark';
+import { FontScaleProvider, useType } from '@/theme/scale';
+import { createSplashHideController } from '@/theme/splashHide';
+import { BOOT_CAPTION_GAP, splashMarkSize } from '@/theme/splashMark';
 import { ThemeProvider, useTheme } from '@/theme/Theme';
 import type { ColorScheme } from '@/theme/palette';
 import { TimezoneProvider } from '@/time/Timezone';
@@ -60,10 +61,15 @@ export default function RootLayout() {
   }, []);
   const ready = fontGateReady(fontsLoaded, fontError, timedOut);
   const serif = resolveSerifFamily(fontsLoaded, fontError);
+  const hideSplash = useRef(
+    createSplashHideController(() => {
+      void SplashScreen.hideAsync();
+    }),
+  ).current;
 
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
+    if (ready) hideSplash.armTimeout();
+  }, [ready, hideSplash]);
 
   if (!ready) return null;
 
@@ -75,10 +81,10 @@ export default function RootLayout() {
             <TimezoneProvider>
               <DbErrorBoundary>
                 {boot.error ? <InjectedFault kind={boot.error} /> : null}
-                <Suspense fallback={<Boot label="正在打开…" />}>
+                <Suspense fallback={<Boot label="正在打开…" onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError} />}>
                   <SQLiteProvider databaseName="guanyue.db" onInit={initDatabase} useSuspense>
                     <Ready>
-                      <Seed enabled={boot.seed}>
+                      <Seed enabled={boot.seed} onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError}>
                         <ToastProvider>
                           <Chrome />
                         </ToastProvider>
@@ -114,7 +120,17 @@ function Chrome() {
   );
 }
 
-function Seed({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+function Seed({
+  enabled,
+  onImageLoad,
+  onImageError,
+  children,
+}: {
+  enabled: boolean;
+  onImageLoad: () => void;
+  onImageError: () => void;
+  children: ReactNode;
+}) {
   const db = useSQLiteContext();
   const [done, setDone] = useState(!enabled);
   useEffect(() => {
@@ -127,7 +143,7 @@ function Seed({ enabled, children }: { enabled: boolean; children: ReactNode }) 
       cancel = true;
     };
   }, [db, enabled]);
-  if (!done) return <Boot label="正在准备示例…" />;
+  if (!done) return <Boot label="正在准备示例…" onImageLoad={onImageLoad} onImageError={onImageError} />;
   return children;
 }
 
@@ -135,45 +151,37 @@ function Ready({ children }: { children: ReactNode }) {
   return children;
 }
 
-function Boot({ label }: { label: string }) {
+function Boot({ label, onImageLoad, onImageError }: { label: string; onImageLoad: () => void; onImageError: () => void }) {
   const { scheme, palette } = useTheme();
-  const caption = bootCaptionMetrics(useFontScale());
-  const window = useWindowDimensions();
-  const [box, setBox] = useState({ width: window.width, height: window.height });
-  const mark = splashMarkOffset(box.width, box.height, 0, 0);
+  const caption = useType(13);
+  const mark = splashMarkSize();
   const source =
     scheme === 'dark'
       ? require('../../assets/images/splash-icon-dark.png')
       : require('../../assets/images/splash-icon.png');
   return (
-    <View
-      onLayout={(event) => {
-        const { width, height } = event.nativeEvent.layout;
-        setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
-      }}
-      style={{ flex: 1, backgroundColor: palette.bg }}
-    >
-      {/* 启动标志是字号规则的例外：固定 132dp，不随系统字号放大。相对整块窗口居中（含状态栏覆盖区），不用安全区域。 */}
-      <Image
-        accessibilityLabel="观阅"
-        source={source}
-        resizeMode="stretch"
-        style={{ position: 'absolute', width: mark.width, height: mark.height, left: mark.left, top: mark.top }}
-      />
-      <Text
-        maxFontSizeMultiplier={1}
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          top: mark.top + mark.height + caption.gap,
-          textAlign: 'center',
-          fontSize: caption.fontSize,
-          color: palette.text3,
-        }}
-      >
-        {label}
-      </Text>
+    <View style={{ flex: 1, backgroundColor: palette.bg }}>
+      <View style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center' }]}>
+        <View style={{ width: '100%', alignItems: 'center' }}>
+          <View style={{ width: mark.width }}>
+            {/* 启动标志是字号规则的例外：固定 132dp，不随系统字号放大。 */}
+            <Image
+              accessibilityLabel="观阅"
+              fadeDuration={0}
+              onLoad={onImageLoad}
+              onError={onImageError}
+              source={source}
+              resizeMode="stretch"
+              style={{ width: mark.width, height: mark.height }}
+            />
+          </View>
+          <View pointerEvents="none" style={{ position: 'absolute', top: '100%', marginTop: BOOT_CAPTION_GAP, left: 0, right: 0, alignItems: 'center' }}>
+            <Text numberOfLines={1} style={{ fontSize: caption.fontSize, color: palette.text3 }}>
+              {label}
+            </Text>
+          </View>
+        </View>
+      </View>
     </View>
   );
 }

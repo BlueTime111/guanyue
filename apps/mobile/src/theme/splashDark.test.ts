@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { inflateSync } from 'zlib';
 
-import { bootCaptionMetrics, splashMarkOffset, splashMarkSize, SPLASH_MARK_SOURCE, SPLASH_MARK_WIDTH } from './splashMark';
+import { BOOT_CAPTION_GAP, splashMarkSize, SPLASH_MARK_SOURCE, SPLASH_MARK_WIDTH } from './splashMark';
 
 const ROOT = join(__dirname, '../..');
 
@@ -137,42 +137,46 @@ describe('深色冷启动不闪白（P5-8）', () => {
     expect(onScreenH).toBeCloseTo(63, 0);
   });
 
-  it('加载页用同一张启动图居中，下方「正在打开…」不把标志顶偏', () => {
+  it('加载页用 flex 把启动图居中，说明文字不封顶也不把标志顶偏', () => {
     const layout = readFileSync(join(ROOT, 'src/app/_layout.tsx'), 'utf8');
-    const boot = layout.slice(layout.indexOf('function Boot'), layout.indexOf('class DbErrorBoundary'));
+    const boot = layout.slice(layout.indexOf('function Boot'), layout.indexOf('function InjectedFault'));
     expect(boot).toContain('字号规则的例外');
     expect(boot).toContain('splash-icon-dark.png');
     expect(boot).toContain('splash-icon.png');
     expect(boot).toContain("scheme === 'dark'");
     expect(boot).toContain('backgroundColor: palette.bg');
     expect(boot).toContain('color: palette.text3');
-    expect(boot).toContain("position: 'absolute'");
-    expect(boot).toContain('onLayout');
-    expect(boot).toContain('useWindowDimensions()');
-    expect(boot).toContain('maxFontSizeMultiplier={1}');
+    expect(boot).toContain('StyleSheet.absoluteFill');
+    expect(boot).toContain("justifyContent: 'center'");
+    expect(boot).toContain("alignItems: 'center'");
+    expect(boot).toContain("top: '100%'");
+    expect(boot).toContain('marginTop: BOOT_CAPTION_GAP');
+    expect(boot).toContain('numberOfLines={1}');
+    expect(boot).toContain('useType(13)');
+    expect(boot).toContain('fadeDuration={0}');
+    expect(boot).toContain('onLoad={onImageLoad}');
+    expect(boot).toContain('onError={onImageError}');
+    expect(boot).not.toContain('maxFontSizeMultiplier');
+    expect(boot).not.toContain('useWindowDimensions');
+    expect(boot).not.toContain('onLayout');
     expect(boot).not.toContain('useSafeAreaInsets');
     expect(boot).not.toContain('SafeAreaView');
     expect(boot).not.toContain('正在打开观阅');
     expect(layout).toContain('正在打开…');
     expect(layout).not.toContain('正在打开观阅');
+    expect(layout).toContain('hideSplash.armTimeout()');
+    expect(layout).toContain('onImageLoad={hideSplash.onLoad}');
+    expect(layout).toContain('onImageError={hideSplash.onError}');
+    expect(layout).not.toContain('if (ready) void SplashScreen.hideAsync()');
     const lightPng = pngSize(readFileSync(join(ROOT, 'assets/images/splash-icon.png')));
     const darkPng = pngSize(readFileSync(join(ROOT, 'assets/images/splash-icon-dark.png')));
     expect(SPLASH_MARK_SOURCE).toEqual({ width: lightPng.width, height: lightPng.height });
     expect({ width: darkPng.width, height: darkPng.height }).toEqual(SPLASH_MARK_SOURCE);
-
-    const fitted = splashMarkOffset(390, 844, 0, 0);
-    expect(fitted.width).toBe(SPLASH_MARK_WIDTH);
-    expect(fitted.height).toBeCloseTo((132 * 259) / 526, 5);
-    expect(fitted.left).toBeCloseTo((390 - 132) / 2, 5);
-    expect(fitted.top).toBeCloseTo((844 - fitted.height) / 2, 5);
-    const shifted = splashMarkOffset(390, 844, 0, 36);
-    expect(shifted.top).toBeCloseTo(fitted.top - 36, 5);
-    expect(shifted.width).toBe(fitted.width);
-    expect(splashMarkSize()).toEqual({ width: fitted.width, height: fitted.height });
-
-    expect(bootCaptionMetrics(1)).toEqual({ fontSize: 13, gap: 16 });
-    expect(bootCaptionMetrics(1.5)).toEqual({ fontSize: 13 * 1.3, gap: 16 * 1.3 });
-    expect(bootCaptionMetrics(0.8)).toEqual({ fontSize: 13, gap: 16 });
+    expect(splashMarkSize()).toEqual({
+      width: SPLASH_MARK_WIDTH,
+      height: (SPLASH_MARK_WIDTH * SPLASH_MARK_SOURCE.height) / SPLASH_MARK_SOURCE.width,
+    });
+    expect(BOOT_CAPTION_GAP).toBe(16);
   });
 
   it('数据库出错页用 palette 的 bg / text / text-2，不写死浅色', () => {
