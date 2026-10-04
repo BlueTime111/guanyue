@@ -83,32 +83,56 @@ describe('深色冷启动不闪白（P5-8）', () => {
     const config = splash![1];
     expect(config.backgroundColor).toBe('#F6F4EE');
     expect(config.image).toBe('./assets/images/splash-icon.png');
-    expect(config.imageWidth).toBe(76);
+    expect(config.imageWidth).toBe(132);
     expect(config.dark).toEqual({
       backgroundColor: '#121519',
       image: './assets/images/splash-icon-dark.png',
     });
   });
 
-  it('深色启动图与浅色同尺寸同位，字色为 accent #86BC9A', () => {
+  it('浅色和深色「观阅」同画布同位，字色分别是 accent #345E48 / #86BC9A', () => {
     const light = readFileSync(join(ROOT, 'assets/images/splash-icon.png'));
     const dark = readFileSync(join(ROOT, 'assets/images/splash-icon-dark.png'));
-    expect(pngSize(light)).toEqual({ width: 228, height: 213, bitDepth: 8, colorType: 6 });
-    expect(pngSize(dark)).toEqual(pngSize(light));
+    const size = { width: 526, height: 259, bitDepth: 8, colorType: 6 };
+    expect(pngSize(light)).toEqual(size);
+    expect(pngSize(dark)).toEqual(size);
     const lightPx = rgbaPixels(light);
     const darkPx = rgbaPixels(dark);
     expect(darkPx).toHaveLength(lightPx.length);
     let ink = 0;
+    let minX = size.width;
+    let minY = size.height;
+    let maxX = -1;
+    let maxY = -1;
     for (let i = 0; i < lightPx.length; i++) {
       const [lr, lg, lb, la] = lightPx[i]!;
       const [dr, dg, db, da] = darkPx[i]!;
       expect(da).toBe(la);
-      if (la === 0) continue;
+      if (la === 0) {
+        expect([lr, lg, lb]).toEqual([0, 0, 0]);
+        expect([dr, dg, db]).toEqual([0, 0, 0]);
+        continue;
+      }
       ink += 1;
+      expect([lr, lg, lb]).toEqual([0x34, 0x5e, 0x48]);
       expect([dr, dg, db]).toEqual([0x86, 0xbc, 0x9a]);
-      expect([lr, lg, lb]).toEqual([255, 255, 255]);
+      const x = i % size.width;
+      const y = Math.floor(i / size.width);
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
     }
+    const inkW = maxX - minX + 1;
+    const inkH = maxY - minY + 1;
     expect(ink).toBeGreaterThan(1000);
+    expect(inkW).toBeGreaterThan(inkH);
+    const onScreenW = (132 * inkW) / size.width;
+    const onScreenH = (132 * inkH) / size.width;
+    expect(onScreenW).toBeGreaterThanOrEqual(120);
+    expect(onScreenW).toBeLessThanOrEqual(140);
+    expect(onScreenW).toBeCloseTo(130, 0);
+    expect(onScreenH).toBeCloseTo(63, 0);
   });
 
   it('「正在打开观阅…」加载页用主题 bg 和 accent，不写死浅色底', () => {
