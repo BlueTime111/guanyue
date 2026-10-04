@@ -448,15 +448,15 @@ describe('qa10 Bug2/3 下拉与「更多」菜单', () => {
 });
 
 describe('qa10 面板行 / 备份行 排版（UI设计 新 diff 行）', () => {
-  it('ActionSheet 行：flexDirection row，图标 + 文字同一行，间距 14，minHeight 48，没有固定 height', () => {
+  it('ActionSheet 行：flexDirection row，图标 + 文字同一行，间距 14，minHeight 52，上下 14，内容垂直居中', () => {
     const t = render(createElement(ui.ActionSheet, { visible: true, caption: '无职转生', onClose() {}, items: [{ label: '编辑作品', icon: 'pen', onPress() {} }, { label: '删除作品', icon: 'trash', danger: true, onPress() {} }] }));
     const rows = buttons(t).filter((n: any) => textsIn(n).some((x) => x.text === '编辑作品' || x.text === '删除作品'));
     expect(rows).toHaveLength(2);
     for (const row of rows) {
       const s = flat(row.props.style);
-      expect([s.flexDirection, s.gap, s.minHeight, s.paddingVertical]).toEqual(['row', 14, 48, 12]);
+      expect([s.flexDirection, s.gap, s.minHeight, s.paddingVertical]).toEqual(['row', 14, 52, 14]);
       expect(s.height).toBeUndefined();
-      expect(s.alignItems).toBe('flex-start');
+      expect(s.alignItems).toBe('center');
       expect(hostChildren(row).map((n) => n.type)).toEqual(['Icon', 'Text']);
     }
   });

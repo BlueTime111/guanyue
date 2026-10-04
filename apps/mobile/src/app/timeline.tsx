@@ -249,7 +249,7 @@ export default function TimelineScreen() {
           const label = item === 'ALL' ? '全部' : WORK_TYPE_LABEL[item];
           const selected = filter === item;
           return (
-            <Pressable key={item} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => void choose(item)} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Pressable key={item} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => void choose(item)} style={{ minHeight: 52, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: selected ? 6 : 2, borderColor: selected ? palette.accent : palette.track }} />
               <Text style={{ color: selected ? palette.accent : palette.text, fontSize: px(16), fontWeight: selected ? '600' : '400' }}>{label}</Text>
             </Pressable>

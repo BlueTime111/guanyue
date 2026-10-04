@@ -378,17 +378,18 @@ export function ActionSheet({
                 item.onPress();
               }}
               style={({ pressed }) => ({
-                minHeight: 48,
-                paddingVertical: 12,
+                minHeight: 52,
+                paddingVertical: 14,
                 paddingHorizontal: 16,
                 flexDirection: 'row',
-                alignItems: 'flex-start',
+                alignItems: 'center',
+                justifyContent: 'center',
                 gap: 14,
                 borderTopWidth: index === 0 ? 0 : 1,
                 borderTopColor: palette.lineRow,
                 backgroundColor: pressed ? palette.surfacePressed : 'transparent',
               })}>
-              {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} style={{ marginTop: Math.max(0, ((rowType.lineHeight ?? 22) - 18) / 2) }} /> : <View style={{ width: px(18), marginTop: Math.max(0, ((rowType.lineHeight ?? 22) - 18) / 2) }} />}
+              {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} /> : <View style={{ width: px(18) }} />}
               <Text style={{ flex: 1, color: item.danger ? palette.danger : palette.text, fontSize: rowType.fontSize, lineHeight: rowType.lineHeight, fontWeight: '600' }}>
                 {item.label}
               </Text>
@@ -456,6 +457,10 @@ export function AnchoredMenu({
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const type = useType(15, 20);
+  const line = type.lineHeight ?? 20;
+  // 1× 行高 20，内容区 24，顶对齐会偏上 2。多出来的高度分到文字和第一行图标上。
+  const lineShift = Math.max(0, (48 - 12 * 2 - line) / 2);
+  const iconOffset = lineShift + Math.max(0, (line - 18) / 2);
   const [contentHeight, setContentHeight] = useState(0);
   useEffect(() => {
     setContentHeight(0);
@@ -498,14 +503,15 @@ export function AnchoredMenu({
                     paddingHorizontal: 16,
                     flexDirection: 'row',
                     alignItems: 'flex-start',
+                    justifyContent: 'center',
                     gap: 12,
                     backgroundColor: pressed ? palette.surfacePressed : 'transparent',
                   })}>
-                  {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} style={{ marginTop: Math.max(0, ((type.lineHeight ?? 20) - 18) / 2) }} /> : null}
-                  <Text style={{ flex: 1, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: item.selected ? '600' : '400' }}>
+                  {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} style={{ marginTop: iconOffset }} /> : null}
+                  <Text style={{ flex: 1, marginTop: lineShift, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: item.selected ? '600' : '400' }}>
                     {item.label}
                   </Text>
-                  {item.selected ? <Icon name="check" size={18} color={palette.accent} style={{ marginTop: Math.max(0, ((type.lineHeight ?? 20) - 18) / 2) }} /> : null}
+                  {item.selected ? <Icon name="check" size={18} color={palette.accent} style={{ marginTop: iconOffset }} /> : null}
                 </Pressable>
               ))}
             </View>

@@ -207,7 +207,7 @@ export default function WorksScreen() {
             ['name', '名称', '按拼音和字母，数字在前'],
           ] as const
         ).map(([id, label, hint]) => (
-          <Pressable key={id} accessibilityRole="radio" accessibilityState={{ selected: sort === id }} onPress={() => void chooseSort(id)} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Pressable key={id} accessibilityRole="radio" accessibilityState={{ selected: sort === id }} onPress={() => void chooseSort(id)} style={{ minHeight: 52, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: sort === id ? 6 : 2, borderColor: sort === id ? palette.accent : palette.track }} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: sort === id ? palette.accent : palette.text, fontSize: px(16), fontWeight: sort === id ? '600' : '400' }}>{label}</Text>

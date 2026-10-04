@@ -208,7 +208,7 @@ describe('qa12 按钮规格', () => {
     }
   });
 
-  it('菜单行：minHeight 48、没有固定 height、文字不限行', () => {
+  it('操作表和单选面板是 52 加上下 14，弹出菜单是 48 加 12，下拉行垂直居中', () => {
     const item = { label: '数据与备份', icon: 'db', onPress: noop };
     const menu = render(createElement(ui.AnchoredMenu, {
       visible: true, anchor: { x: 16, y: 80, width: 200, height: 48 }, onClose: noop, items: [item],
@@ -216,36 +216,40 @@ describe('qa12 按钮规格', () => {
     const sheet = render(createElement(ui.ActionSheet, {
       visible: true, caption: '更多', onClose: noop, items: [item],
     }));
-    for (const tree of [menu, sheet]) {
-      const row = buttons(tree).find((button: any) => texts(button).some((node: any) => textOf(node) === '数据与备份'));
-      expect(row).toBeDefined();
-      const style = flat(row.props.style);
-      expect(style.minHeight).toBe(48);
-      expect(style.paddingVertical).toBe(12);
-      expect(style.height).toBeUndefined();
+    const menuRow = buttons(menu).find((button: any) => texts(button).some((node: any) => textOf(node) === '数据与备份'));
+    const sheetRow = buttons(sheet).find((button: any) => texts(button).some((node: any) => textOf(node) === '数据与备份'));
+    expect(flat(menuRow.props.style)).toMatchObject({ minHeight: 48, paddingVertical: 12, justifyContent: 'center' });
+    expect(flat(menuRow.props.style).height).toBeUndefined();
+    expect(flat(sheetRow.props.style)).toMatchObject({ minHeight: 52, paddingVertical: 14, alignItems: 'center' });
+    expect(flat(sheetRow.props.style).height).toBeUndefined();
+    for (const row of [menuRow, sheetRow]) {
       const label = texts(row).find((node: any) => textOf(node) === '数据与备份');
       expect(label.props.numberOfLines).toBeUndefined();
       expect(label.props.ellipsizeMode).toBeUndefined();
     }
+    const srcRoot = join(process.cwd(), 'src');
+    for (const file of ['app/index.tsx', 'app/timeline.tsx']) {
+      const src = readFileSync(join(srcRoot, file), 'utf8');
+      const at = src.indexOf('accessibilityRole="radio"');
+      const row = src.slice(at, at + 280);
+      expect(row).toMatch(/minHeight:\s*52/);
+      expect(row).toMatch(/paddingVertical:\s*14/);
+    }
   });
 
-  it('2× 字号时菜单图标上边距按放大后的行高算', () => {
+  it('2× 字号时下拉图标按放大后的行高跟第一行对齐', () => {
     const { FontScaleProvider } = require('@/theme/scale');
     const item = { label: '数据与备份', icon: 'db', onPress: noop };
     const wrap = (node: any) => createElement(FontScaleProvider, { forced: 2 }, node);
-    const sheet = render(wrap(createElement(ui.ActionSheet, {
-      visible: true, caption: '更多', onClose: noop, items: [item],
-    })));
     const menu = render(wrap(createElement(ui.AnchoredMenu, {
       visible: true, anchor: { x: 16, y: 80, width: 200, height: 48 }, onClose: noop, items: [item],
     })));
-    const sheetIcon = sheet.root.findAll((n: any) => n.type === 'Icon' && n.props.size === 18)[0];
     const menuIcon = menu.root.findAll((n: any) => n.type === 'Icon' && n.props.size === 18)[0];
-    // 操作表 useType(15, 22) → 行高 44，上边距 (44-18)/2。下拉 useType(15, 20) → 行高 40，上边距 (40-18)/2。
-    expect(flat(sheetIcon.props.style).marginTop).toBe(13);
+    const menuLabel = texts(menu.root).find((node: any) => textOf(node) === '数据与备份');
+    // useType(15, 20) 在 2× 的行高是 40，高于内容区，不再下移；图标 (40-18)/2。
     expect(flat(menuIcon.props.style).marginTop).toBe(11);
-    const sheetLabel = texts(sheet.root).find((node: any) => textOf(node) === '数据与备份');
-    expect(sheetLabel.props.style.fontSize).toBe(15);
-    expect(sheetLabel.props.style.lineHeight).toBe(44);
+    expect(menuLabel.props.style.fontSize).toBe(15);
+    expect(menuLabel.props.style.lineHeight).toBe(40);
+    expect(menuLabel.props.style.marginTop).toBe(0);
   });
 });
