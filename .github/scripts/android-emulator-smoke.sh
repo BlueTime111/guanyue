@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 冷启动观阅，在浅色、深色、深色 + debug.hwui.force_dark 下截图。
-# 文件名：<page>-<light|dark>[-forcedark][-状态].png
-# logcat 里出现 FATAL 或 JavascriptException 就失败。已经截到的图留在 OUT。
+# 冷启动观阅，在浅色、深色、浅色 + debug.hwui.force_dark 下截图。
+# 文件名：<page>-<light|dark>[-forcedark][-fontmax|-font2x][-state].png
+# logcat 只查应用进程里的 FATAL 或 JavascriptException。已经截到的图留在 OUT。
 set -u
 
 OUT="${OUT:-${GITHUB_WORKSPACE:-$PWD}/emu-out}"
@@ -73,19 +73,29 @@ theme_suffix() {
   case "$1" in
     light) printf 'light' ;;
     dark) printf 'dark' ;;
-    forcedark) printf 'dark-forcedark' ;;
+    forcedark) printf 'light-forcedark' ;;
     *) printf '%s' "$1" ;;
   esac
+}
+
+note_pid() {
+  local p one
+  p=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true)
+  [[ -z "$p" ]] && return 0
+  for one in $p; do
+    echo "$one" >>"$OUT/app.pids"
+  done
 }
 
 cold_start() {
   local mode="$1"
   adb shell cmd uimode night no >/dev/null 2>&1 || true
   adb shell setprop debug.hwui.force_dark false || true
-  if [[ "$mode" == "dark" || "$mode" == "forcedark" ]]; then
+  if [[ "$mode" == "dark" ]]; then
     adb shell cmd uimode night yes >/dev/null 2>&1 || adb shell settings put secure ui_night_mode 2 || true
   fi
   if [[ "$mode" == "forcedark" ]]; then
+    adb shell cmd uimode night no >/dev/null 2>&1 || adb shell settings put secure ui_night_mode 1 || true
     adb shell setprop debug.hwui.force_dark true || true
   fi
   adb shell am force-stop "$PKG" || true
@@ -93,10 +103,22 @@ cold_start() {
   adb shell am start -n "$ACT" >/dev/null
   if ! wait_for "作品" 50 && ! wait_for "添加作品" 8; then
     mark_fail "冷启动后没等到首页 ($mode)"
-    shot "boot-${mode}"
+    shot "boot-$(theme_suffix "$mode")"
     return 1
   fi
   sleep 2
+  note_pid
+}
+
+press_shot() {
+  local needle="$1" name="$2" xy x y swipe_pid
+  xy=$(find_xy "$needle") || return 1
+  read -r x y <<<"$xy"
+  adb shell input swipe "$x" "$y" "$x" "$y" 1400 >/dev/null &
+  swipe_pid=$!
+  sleep 0.45
+  shot "$name"
+  wait "$swipe_pid" || true
 }
 
 open_path() {
@@ -177,21 +199,59 @@ shoot_detail() {
   shot "detail-${suffix}-delete"
   tap "取消" || true
   sleep 0.4
+  shoot_record "$suffix" || mark_fail "记录页流程中断 ($suffix)"
   tap "返回" || adb shell input keyevent 4 || true
+}
+
+shoot_record() {
+  local suffix="$1" id
+  if ! tap "添加记录"; then
+    id=$(work_id || true)
+    if [[ -n "${id:-}" ]]; then
+      open_path "work/$id/record" || true
+    else
+      mark_fail "点不开添加记录 ($suffix)"
+      return 1
+    fi
+  fi
+  wait_for "保存记录" 20 || { mark_fail "没进记录页 ($suffix)"; return 1; }
+  shot "record-${suffix}"
+  if [[ ! -f "$OUT/record-saved" ]]; then
+    tap "保存记录" || { mark_fail "没能保存记录 ($suffix)"; return 1; }
+    sleep 1.2
+    : >"$OUT/record-saved"
+    return 0
+  fi
+  adb shell input keyevent 4 >/dev/null || true
+  sleep 0.6
+  if wait_for "放弃修改" 3; then
+    tap "放弃" || true
+  fi
 }
 
 shoot_rest() {
   local suffix="$1"
   wait_for "部作品" 15 || wait_for "Frieren" 8 || mark_fail "没回到首页 ($suffix)"
   shot "home-${suffix}"
+  press_shot "Frieren" "home-${suffix}-pressed" || mark_fail "没截到首页按压态 ($suffix)"
+  sleep 0.4
+  if wait_for "记录足迹" 3 || wait_for "还没有记录" 2; then
+    tap "返回" || adb shell input keyevent 4 || true
+    wait_for "部作品" 8 || wait_for "Frieren" 4 || true
+  fi
   tap "更多" || mark_fail "点不开更多 ($suffix)"
   wait_for "数据与备份" 8 || true
   shot "home-${suffix}-more"
   adb shell input keyevent 4 >/dev/null || true
   sleep 0.5
   tap "时间线" || mark_fail "点不开时间线 ($suffix)"
-  wait_for "把看过的日子" 12 || mark_fail "没进时间线 ($suffix)"
+  wait_for "记录了一次" 12 || wait_for "把看过的日子" 8 || mark_fail "没进时间线 ($suffix)"
   shot "timeline-${suffix}"
+  tap "更多" || mark_fail "时间线点不开更多 ($suffix)"
+  wait_for "数据与备份" 8 || true
+  shot "timeline-${suffix}-more"
+  adb shell input keyevent 4 >/dev/null || true
+  sleep 0.4
   tap "作品" || true
   wait_for "部作品" 12 || true
   tap "更多" || true
@@ -227,14 +287,67 @@ pass_existing() {
 }
 
 finish_logcat() {
+  local p
   if [[ -f "$OUT/logcat.pid" ]]; then
     kill "$(cat "$OUT/logcat.pid")" >/dev/null 2>&1 || true
     sleep 1
   fi
-  adb logcat -d -v time >>"$OUT/logcat-full.txt" || true
+  note_pid
+  : >"$OUT/logcat-full.txt"
+  if [[ ! -s "$OUT/app.pids" ]]; then
+    mark_fail "没有应用 pid，没法按进程查 logcat"
+  else
+    while read -r p; do
+      [[ -z "$p" ]] && continue
+      adb logcat -d -v time --pid="$p" >>"$OUT/logcat-full.txt" || true
+    done < <(sort -u "$OUT/app.pids")
+  fi
   grep -E 'FATAL|JavascriptException|ReactNativeJS|AndroidRuntime' "$OUT/logcat-full.txt" >"$OUT/logcat.txt" || true
   if grep -E 'FATAL|JavascriptException' "$OUT/logcat-full.txt" >/dev/null; then
     mark_fail "logcat 出现 FATAL 或 JavascriptException"
+  fi
+}
+
+shoot_font_pass() {
+  local tag="$1" scale="$2"
+  adb shell setprop debug.hwui.force_dark false || true
+  adb shell cmd uimode night no >/dev/null 2>&1 || true
+  adb shell settings put system font_scale "$scale" || true
+  cold_start light || true
+  if [[ "$tag" == "fontmax" ]]; then
+    shot "home-light-fontmax"
+  fi
+  if open_path "work/new" || tap "添加作品"; then
+    if wait_for "作品名称" 20 || wait_for "作品类型" 8; then
+      if [[ "$tag" == "font2x" ]]; then
+        shot "add-light-font2x"
+      fi
+      tap "作品类型" || mark_fail "${tag} 点不开类型"
+      wait_for "漫画" 10 || mark_fail "${tag} 下拉没出现"
+      shot "add-light-${tag}-dropdown"
+    else
+      mark_fail "${tag} 没进添加页"
+    fi
+    adb shell input keyevent 4 >/dev/null || true
+    sleep 0.5
+    if wait_for "放弃修改" 4; then
+      tap "放弃" || true
+    else
+      press_back_until "部作品" || press_back_until "Frieren" || true
+    fi
+  else
+    mark_fail "${tag} 打不开添加作品"
+  fi
+  sleep 0.6
+  if open_detail; then
+    wait_for "作品操作" 20 || wait_for "记录足迹" 8 || true
+    tap "作品操作" || mark_fail "${tag} 点不开作品操作"
+    tap "删除作品" || mark_fail "${tag} 点不开删除作品"
+    wait_for "删除后无法恢复" 8 || true
+    shot "confirm-delete-light-${tag}"
+    tap "取消" || true
+  else
+    mark_fail "${tag} 进不了详情"
   fi
 }
 
@@ -260,40 +373,8 @@ main() {
   pass_existing dark "$(theme_suffix dark)"
   pass_existing forcedark "$(theme_suffix forcedark)"
 
-  adb shell setprop debug.hwui.force_dark false || true
-  adb shell cmd uimode night no >/dev/null 2>&1 || true
-  adb shell settings put system font_scale 1.3 || true
-  cold_start light || true
-  shot "home-light-fontmax"
-  if open_path "work/new" || tap "添加作品"; then
-    if wait_for "作品类型" 20; then
-      tap "作品类型" || mark_fail "最大字号点不开类型"
-      wait_for "漫画" 10 || mark_fail "最大字号下拉没出现"
-      shot "add-light-fontmax-dropdown"
-    else
-      mark_fail "最大字号没进添加页"
-    fi
-    adb shell input keyevent 4 >/dev/null || true
-    sleep 0.5
-    if wait_for "放弃修改" 4; then
-      tap "放弃" || true
-    else
-      press_back_until "部作品" || press_back_until "Frieren" || true
-    fi
-  else
-    mark_fail "最大字号打不开添加作品"
-  fi
-  sleep 0.6
-  if open_detail; then
-    wait_for "作品操作" 20 || wait_for "记录足迹" 8 || true
-    tap "作品操作" || mark_fail "最大字号点不开作品操作"
-    tap "删除作品" || mark_fail "最大字号点不开删除作品"
-    wait_for "删除后无法恢复" 8 || true
-    shot "confirm-delete-light-fontmax"
-    tap "取消" || true
-  else
-    mark_fail "最大字号进不了详情"
-  fi
+  shoot_font_pass fontmax 1.3
+  shoot_font_pass font2x 2.0
   adb shell settings put system font_scale 1.0 || true
 
   finish_logcat

@@ -124,19 +124,24 @@ export function PrimaryButton({
         gap: 6,
         transform: [{ scale: pressed && !locked ? 0.96 : 1 }],
       })}>
-      {busy ? (
-        <>
+      {busy && label !== '保存记录' ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator color={ink} />
-          <Text style={{ flexShrink: 1, color: ink, fontSize: type.fontSize, fontWeight: '700' }}>{busyLabel ?? '正在保存…'}</Text>
-        </>
-      ) : (
-        <>
-          {icon ? <Icon name={icon} size={20} color={ink} /> : null}
-          <Text style={{ flexShrink: 1, color: ink, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: '700' }}>
-            {label}
-          </Text>
-        </>
-      )}
+        </View>
+      ) : null}
+      {busy && label === '保存记录' ? <ActivityIndicator color={ink} /> : null}
+      {icon && !(busy && label === '保存记录') ? <Icon name={icon} size={20} color={ink} style={{ opacity: busy ? 0 : 1 }} /> : null}
+      <Text
+        style={{
+          flexShrink: 1,
+          opacity: busy && label !== '保存记录' ? 0 : 1,
+          color: ink,
+          fontSize: type.fontSize,
+          lineHeight: busy && label === '保存记录' ? undefined : type.lineHeight,
+          fontWeight: '700',
+        }}>
+        {busy && label === '保存记录' ? busyLabel ?? '正在保存…' : label}
+      </Text>
     </Pressable>
   );
 }
@@ -166,6 +171,7 @@ export function QuietButton({
         justifyContent: 'center',
         backgroundColor: pressed ? palette.surfacePressed : palette.surface2,
       })}>
+      {/* 次按钮字重先保持 700，等 UI 设计确认后再改。 */}
       <Text style={{ flexShrink: 1, textAlign: 'center', color: disabled ? palette.text4 : palette.text, fontSize: type.fontSize, fontWeight: '700' }}>{label}</Text>
     </Pressable>
   );

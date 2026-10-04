@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import type { StyleProp, TextStyle } from 'react-native';
 
 const NAMES = {
   book: 'book-outline',
@@ -32,6 +33,6 @@ const NAMES = {
 export type IconName = keyof typeof NAMES;
 
 /** 图标尺寸和线宽固定，不跟系统字号放大。 */
-export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color: string }) {
-  return <Ionicons name={NAMES[name]} size={size} color={color} allowFontScaling={false} />;
+export function Icon({ name, size = 20, color, style }: { name: IconName; size?: number; color: string; style?: StyleProp<TextStyle> }) {
+  return <Ionicons name={NAMES[name]} size={size} color={color} allowFontScaling={false} style={style} />;
 }
