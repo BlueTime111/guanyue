@@ -15,7 +15,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { foldingDisplay } from '@/list/foldYield';
-import { workNameHit } from '@/list/hitArea';
+import { foldToggleHit, workNameHit } from '@/list/hitArea';
 import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
@@ -161,6 +161,7 @@ export function FoldingNote({
     includeFontPadding: false as const,
   };
   const narrow = Math.max(1, width - avoidRight);
+  const foldHit = foldToggleHit(foldType.lineHeight ?? 20);
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width > 0 && avoidRight > 0 ? (
@@ -186,15 +187,25 @@ export function FoldingNote({
         {display}
       </Text>
       {overflow ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={expanded ? '收起' : '展开全文'}
-          accessibilityState={{ expanded }}
-          hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
-          onPress={() => onToggle(!expanded)}
-          style={{ marginTop: 2, minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}>
-          <Text style={{ color: palette.accent, fontSize: foldType.fontSize, lineHeight: foldType.lineHeight, fontWeight: '600' }}>{expanded ? '收起' : '展开'}</Text>
-        </Pressable>
+        <View
+          style={{
+            alignSelf: 'flex-start',
+            marginTop: 2,
+            paddingLeft: foldHit.hitSlop.left,
+            marginLeft: -foldHit.hitSlop.left,
+            paddingRight: foldHit.hitSlop.right,
+            paddingBottom: foldHit.hitSlop.bottom,
+            marginBottom: -foldHit.hitSlop.bottom,
+          }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? '收起' : '展开全文'}
+            accessibilityState={{ expanded }}
+            hitSlop={foldHit.hitSlop}
+            onPress={() => onToggle(!expanded)}>
+            <Text style={{ color: palette.accent, fontSize: foldType.fontSize, lineHeight: foldType.lineHeight, fontWeight: '600' }}>{expanded ? '收起' : '展开'}</Text>
+          </Pressable>
+        </View>
       ) : null}
     </View>
   );

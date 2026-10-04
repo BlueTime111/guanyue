@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-import { workNameHit, workNameTouchSize } from './hitArea';
+import { foldToggleHit, foldToggleHitHeight, workNameHit, workNameTouchSize } from './hitArea';
 
 describe('时间线作品名点击区（N4）', () => {
   it('短名称「Up」宽高都至少 48', () => {
@@ -30,6 +30,24 @@ describe('时间线作品名点击区（N4）', () => {
     const rows = readFileSync(join(__dirname, '../components/rows.tsx'), 'utf8');
     const fold = rows.slice(rows.indexOf('function FoldingNote'), rows.indexOf('function dateParts'));
     expect(fold).toMatch(/marginTop:\s*2/);
+  });
+
+  it('「展开 / 收起」不用上下 padding，hitSlop 仍至少 48 且落在正文下内边距内', () => {
+    const hit = foldToggleHit(20);
+    expect(hit.marginTop).toBe(2);
+    expect(hit.hitSlop.bottom).toBeLessThanOrEqual(11);
+    expect(foldToggleHitHeight(20)).toBeGreaterThanOrEqual(48);
+    expect(foldToggleHitHeight(26)).toBeGreaterThanOrEqual(48);
+    const rows = readFileSync(join(__dirname, '../components/rows.tsx'), 'utf8');
+    const fold = rows.slice(rows.indexOf('function FoldingNote'), rows.indexOf('function dateParts'));
+    const button = fold.slice(fold.indexOf('<Pressable'), fold.indexOf('</Pressable>'));
+    expect(button).toMatch(/hitSlop=\{foldHit\.hitSlop\}/);
+    expect(button).not.toMatch(/paddingVertical|paddingTop|paddingBottom|minHeight/);
+    const wrap = fold.slice(fold.lastIndexOf('<View', fold.indexOf('<Pressable')), fold.indexOf('<Pressable'));
+    expect(wrap).toMatch(/paddingBottom: foldHit\.hitSlop\.bottom/);
+    expect(wrap).toMatch(/marginBottom: -foldHit\.hitSlop\.bottom/);
+    const ticket = readFileSync(join(__dirname, '../components/Ticket.tsx'), 'utf8');
+    expect(ticket).toMatch(/paddingBottom: variant === 'mini' \? miniPad : 11/);
   });
 
   it('短票根的箭头和间隔点都走不换行空格', () => {
