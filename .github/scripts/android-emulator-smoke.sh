@@ -1756,6 +1756,32 @@ focus_line() {
   adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep -m1 mCurrentFocus || true
 }
 
+# 「添加图片」在第二张缩略图下面，常常在「保存记录」挡住的区域之外。
+# 只滑一次不够，而且滑的时候按钮可能还在屏外，uiautomator 不会把它写进 dump。
+tap_add_image() {
+  local try xy y
+  for try in $(seq 1 8); do
+    refresh_ui || return 1
+    xy=$(python3 "$UI" "$DUMP" "添加图片" 2>/dev/null || true)
+    if [[ -n "$xy" ]]; then
+      y="${xy##* }"
+      if [[ "$y" -ge 220 && "$y" -le 2050 ]]; then
+        tap_xy "$xy"
+        return 0
+      fi
+      if [[ "$y" -lt 220 ]]; then
+        adb shell input swipe 280 900 280 1500 450 || true
+      else
+        adb shell input swipe 280 1500 280 700 450 || true
+      fi
+    else
+      adb shell input swipe 280 1500 280 700 450 || true
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
 pick_gallery_once() {
   local i xy focus saw_other=0
   for i in $(seq 1 12); do
@@ -1792,11 +1818,7 @@ add_image_record() {
   hide_keyboard
   sleep 0.3
   for i in $(seq 1 "$count"); do
-    if ! screen_ok -q "添加图片"; then
-      adb shell input swipe 540 1600 540 700 250 || true
-      sleep 0.4
-    fi
-    if ! tap "添加图片"; then
+    if ! tap_add_image; then
       mark_fail "找不到添加图片（$note 第 $i 张）"
       capture "FAIL-picker-$note-$i" || true
       return 1
@@ -1845,6 +1867,12 @@ go_home() {
     if screen_ok -q "复制文字"; then
       tap "关闭" || back_key
       sleep 0.3
+      continue
+    fi
+    # 时间线是底栏页。先按返回会直接退出应用，后面就点不到「作品」。
+    if screen_ok -q "时间线" && ! screen_ok -q "我的作品"; then
+      tap "作品" || true
+      sleep 0.4
       continue
     fi
     hide_keyboard
@@ -1917,18 +1945,29 @@ shoot_v04_views() {
   go_home || true
 }
 
+png_file() {
+  python3 -c 'import sys; raise SystemExit(0 if open(sys.argv[1],"rb").read(8).startswith(b"\x89PNG\r\n\x1a\n") else 1)' "$1"
+}
+
 pull_share_png() {
   local dest="$OUT/share-long.png" uri rel
   rm -f "$dest"
-  adb exec-out run-as "$PKG" cat cache/guanyue-share.png >"$dest" 2>/dev/null || true
-  if [[ ! -s "$dest" ]]; then
-    uri=$(adb logcat -d -t 500 | tr -d '\r' | grep 'GuanyueSmoke SHARE_PNG' | tail -1 | sed 's/.*SHARE_PNG //')
-    rel="${uri##*/}"
-    if [[ -n "$rel" ]]; then
-      adb exec-out run-as "$PKG" cat "cache/$rel" >"$dest" 2>/dev/null || true
+  # 文件名是「观阅-分享-….png」，logcat 里的 URI 做了百分号编码。
+  # 旧路径 cache/guanyue-share.png 不存在；cat 的报错写进文件后不能当成图。
+  uri=$(adb logcat -d -t 8000 | tr -d '\r' | grep 'GuanyueSmoke SHARE_PNG' | tail -1 | sed 's/.*SHARE_PNG //')
+  rel=$(python3 -c 'import sys, urllib.parse; uri=sys.argv[1]; path=urllib.parse.unquote(uri); print(path.split("/cache/",1)[-1] if "/cache/" in path else "")' "$uri" 2>/dev/null || true)
+  if [[ -n "$rel" ]]; then
+    adb exec-out run-as "$PKG" cat "cache/$rel" >"$dest" 2>/dev/null || true
+    if png_file "$dest"; then
+      return 0
     fi
   fi
-  [[ -s "$dest" ]]
+  rm -f "$dest"
+  rel=$(adb shell run-as "$PKG" ls cache 2>/dev/null | tr -d '\r' | grep '\.png$' | tail -1 || true)
+  if [[ -n "$rel" ]]; then
+    adb exec-out run-as "$PKG" cat "cache/$rel" >"$dest" 2>/dev/null || true
+  fi
+  png_file "$dest"
 }
 
 shoot_long_share() {
