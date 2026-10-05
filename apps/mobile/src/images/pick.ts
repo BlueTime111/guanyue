@@ -3,9 +3,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 import { Image } from 'react-native';
 
-import { IMAGE_JPEG_QUALITY, planCenterCrop } from '@/image';
+import { IMAGE_JPEG_QUALITY, planCenterCrop, preferImagePickFailure } from '@/image';
 import { stripJpegExif } from '@/images/exif';
-import { tempImageRelative, writeImageBytes } from '@/images/files';
+import { removeImages, tempImageRelative, writeImageBytes } from '@/images/files';
 import { prepareStillBytes } from '@/images/still';
 import { createId } from '@/lib/id';
 
@@ -68,6 +68,11 @@ async function storeCropped(uri: string, width: number, height: number): Promise
   try {
     await writeImageBytes(relative, stripped);
   } catch {
+    try {
+      await removeImages([relative]);
+    } catch {
+      // 半个文件清不掉，也不改成读失败。
+    }
     throw new ImagePickError('write');
   }
   return relative;
@@ -88,13 +93,14 @@ export async function pickRecordImages(remaining: number): Promise<{ paths: stri
   const chosen = result.assets.filter((asset) => asset.uri);
   const overflow = chosen.length > remaining;
   const paths: string[] = [];
+  let failure: 'read' | 'write' | null = null;
   for (const asset of chosen.slice(0, remaining)) {
     if (!asset.uri) continue;
     try {
       paths.push(await storeCropped(asset.uri, asset.width, asset.height));
     } catch (error) {
-      return { paths, overflow, failure: error instanceof ImagePickError ? error.kind : 'read' };
+      failure = preferImagePickFailure(failure, error instanceof ImagePickError ? error.kind : 'read');
     }
   }
-  return { paths, overflow, failure: null };
+  return { paths, overflow, failure };
 }

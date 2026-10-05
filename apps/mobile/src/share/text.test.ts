@@ -24,6 +24,12 @@ describe('复制文字', () => {
       typeLabel: '漫画',
       displayTime: '10月15日 21:08',
       note: body,
+    })).not.toContain('—— 来自观阅');
+    expect(shareClipboardText({
+      title: '葬送的芙莉莲',
+      typeLabel: '漫画',
+      displayTime: '10月15日 21:08',
+      note: body,
     })).not.toContain('来自观阅');
     expect(shareClipboardText({
       title: '葬送的芙莉莲',

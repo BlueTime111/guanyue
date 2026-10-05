@@ -50,7 +50,13 @@ describe('相册权限', () => {
     const picker = readFileSync(join(__dirname, '../images/pick.ts'), 'utf8');
     const form = readFileSync(join(__dirname, '../screens/RecordForm.tsx'), 'utf8');
     expect(picker).toContain('launchImageLibraryAsync');
+    expect(picker).toContain('allowsMultipleSelection: remaining > 1');
     expect(picker).toContain('selectionLimit: remaining');
+    expect(picker).not.toContain('allowsMultipleSelection: false');
+    const batch = picker.slice(picker.indexOf('for (const asset of chosen.slice(0, remaining))'));
+    const skipped = batch.slice(batch.indexOf('} catch (error) {'), batch.indexOf('return { paths, overflow, failure };'));
+    expect(skipped).toContain('preferImagePickFailure');
+    expect(skipped).not.toContain('return');
     expect(picker).toContain('SaveFormat.JPEG');
     expect(picker).toContain('stripJpegExif');
     expect(picker).not.toContain('WEBP');

@@ -95,6 +95,11 @@ export function imagePickFailureMessage(kind: 'read' | 'write'): string {
   return kind === 'write' ? '图片没能保存，请再试一次' : '无法读取这个文件，请重新选择';
 }
 
+/** 同一批里只要有一张没写进草稿，就报写失败；否则报读失败。 */
+export function preferImagePickFailure(current: 'read' | 'write' | null, next: 'read' | 'write'): 'read' | 'write' {
+  return current === 'write' || next === 'write' ? 'write' : 'read';
+}
+
 /** 无文字也无图的分享长图，正文区用弱化的「记录了一次」。有图或有正文则不显示这句。 */
 export function shareEmptyBodyLabel(note: string, imageCount: number): string | null {
   if (note.trim() || imageCount > 0) return null;

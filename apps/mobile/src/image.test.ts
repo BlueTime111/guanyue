@@ -3,6 +3,7 @@ import {
   addImageButtonState,
   draftImageActions,
   imagePickFailureMessage,
+  preferImagePickFailure,
   moveDraftImage,
   planCenterCrop,
   removeDraftImage,
@@ -112,6 +113,10 @@ describe('草稿里的图片', () => {
   it('读不到和写不进去用不同提示', () => {
     expect(imagePickFailureMessage('read')).toBe('无法读取这个文件，请重新选择');
     expect(imagePickFailureMessage('write')).toBe('图片没能保存，请再试一次');
+    expect(preferImagePickFailure(null, 'read')).toBe('read');
+    expect(preferImagePickFailure('read', 'read')).toBe('read');
+    expect(preferImagePickFailure('read', 'write')).toBe('write');
+    expect(preferImagePickFailure('write', 'read')).toBe('write');
   });
 });
 
