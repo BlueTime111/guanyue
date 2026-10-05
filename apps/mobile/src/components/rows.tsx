@@ -19,7 +19,7 @@ import { foldToggleBox, WORK_NAME_VISUAL_GAP, workNameHitRect } from '@/list/hit
 import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
-import { STUB_CLOCK_TEXT, STUB_TEXT_INSET } from '@/text/stubClock';
+import { STUB_CLOCK_TEXT, STUB_DATE_TEXT, STUB_TEXT_INSET } from '@/text/stubClock';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useSerif } from '@/theme/font';
 import { useTheme } from '@/theme/Theme';
@@ -369,7 +369,7 @@ export function DetailTicket({
         <StubInset label={stubLabel}>
           <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
           {parts.year ? <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', marginTop: 2, textAlign: 'center', color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>{parts.year}</Text> : null}
-          <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', marginTop: parts.year ? 0 : 2, textAlign: 'center', color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight, fontVariant: ['tabular-nums'] }}>{parts.date}</Text>
+          <Text {...STUB_DATE_TEXT} style={{ alignSelf: 'stretch', marginTop: parts.year ? 0 : 2, textAlign: 'center', color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight, fontVariant: ['tabular-nums'] }}>{parts.date}</Text>
           {edited ? <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', marginTop: 3, textAlign: 'center', color: palette.text3, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>已编辑</Text> : null}
         </StubInset>
       }
