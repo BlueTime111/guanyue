@@ -29,7 +29,7 @@ export function ImageFrame({
   };
   if (failed) {
     return (
-      <View accessibilityLabel={IMAGE_MISSING_LABEL} style={{ ...box, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
+      <View accessibilityLabel={IMAGE_MISSING_LABEL} style={{ ...box, backgroundColor: palette.imageMissing, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
         <Text allowFontScaling={false} style={{ color: palette.text3, fontSize: 13, lineHeight: 18, textAlign: 'center' }}>
           {IMAGE_MISSING_LABEL}
         </Text>

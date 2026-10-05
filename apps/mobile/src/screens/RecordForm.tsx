@@ -438,8 +438,15 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
               flexDirection: 'row',
               gap: 6,
             })}>
-            <Icon name="image" size={18} color={addButton.greyed ? palette.text3 : palette.accent} />
-            <Text style={{ color: addButton.greyed ? palette.text3 : palette.accent, fontWeight: '600' }}>添加图片</Text>
+            {({ pressed }) => {
+              const ink = addButton.greyed ? (pressed ? palette.text2 : palette.text3) : palette.accent;
+              return (
+                <>
+                  <Icon name="image" size={18} color={ink} />
+                  <Text style={{ color: ink, fontWeight: '600' }}>添加图片</Text>
+                </>
+              );
+            }}
           </Pressable>
         </View>
       </View>

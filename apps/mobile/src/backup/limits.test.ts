@@ -7,6 +7,7 @@ import { parseBackup } from '@guanyue/shared';
 
 import { minimalJpeg } from '@/images/pixels';
 
+import { restoreHasRoom } from './room';
 import { interpretBackup, readBackupZip } from './zip';
 
 const work = { id: 'w1', title: '葬送的芙莉莲', type: 'MANGA', createdAt: 10, updatedAt: 10 };
@@ -29,8 +30,8 @@ describe('备份边界', () => {
     const parsed = readBackupZip(packed);
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) {
-      expect(parsed.code).toBe('bad-schema');
-      expect(parsed.message).toBe('备份格式不正确');
+      expect(parsed.code).toBe('unreadable');
+      expect(parsed.message).toBe('这个文件无法读取，不是观阅的备份');
     }
   });
 
@@ -89,5 +90,17 @@ describe('备份边界', () => {
     expect(settings).toContain('if (!committed) await clearIncoming');
     expect(settings).toContain('恢复失败，原有数据没有改动');
     expect(settings).toContain('已恢复，有的图片没有写入');
+    expect(settings.indexOf('restoreHasRoom(')).toBeLessThan(settings.indexOf('await writeAutoBackup'));
+    expect(settings).toContain("message: '图片没能保存，请再试一次'");
+  });
+
+  it('空间读数不可用时不拦恢复，读数小于图片字节时拒绝', () => {
+    expect(restoreHasRoom(Number.NaN, 100)).toBe(true);
+    expect(restoreHasRoom(Number.POSITIVE_INFINITY, 100)).toBe(true);
+    expect(restoreHasRoom(-1, 100)).toBe(true);
+    expect(restoreHasRoom(0, 0)).toBe(true);
+    expect(restoreHasRoom(100, 100)).toBe(true);
+    expect(restoreHasRoom(99, 100)).toBe(false);
+    expect(restoreHasRoom(0, 1)).toBe(false);
   });
 });

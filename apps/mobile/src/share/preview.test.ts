@@ -32,7 +32,9 @@ describe('分享预览文案', () => {
     expect(source).not.toContain('切换主题');
     expect(source).toContain('displayTime: when');
     expect(source).toContain('formatDateTime');
-    expect(source).toContain('分享图预览：');
+    expect(source).toContain('sharePreviewAccessibilityLabel');
+    expect(source).not.toContain('正文…');
+    expect(source).toContain('label="复制文字" disabled={busy}');
     expect(source).toContain('startCaptureRef.current()');
     expect(source).toContain('sharePngFileName');
   });
@@ -47,6 +49,7 @@ describe('记录表单添加图片', () => {
     expect(source).toContain('addImageButtonState(images.length)');
     expect(button).toContain('accessibilityLabel={addButton.accessibilityLabel}');
     expect(button).toContain('addButton.greyed ? palette.text3');
+    expect(button).toContain('palette.text2');
     expect(button).not.toContain('disabled');
     expect(button).not.toContain('accessibilityState');
     expect(button).not.toContain('accessibilityHint');

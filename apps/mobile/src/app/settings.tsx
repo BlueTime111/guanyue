@@ -5,6 +5,7 @@ import {
   type BackupFile,
 } from '@guanyue/shared';
 import Constants from 'expo-constants';
+import { Paths } from 'expo-file-system';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -12,6 +13,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { listAutoBackups, writeAutoBackup, type AutoBackupRow } from '@/backup/auto';
+import { restoreHasRoom } from '@/backup/room';
 import { backupDirectory } from '@/backup/directory';
 import { pickBackupBytes, saveBackupBytes, saveBackupFile } from '@/backup/transfer';
 import { interpretBackup, packBackupZip } from '@/backup/zip';
@@ -135,17 +137,34 @@ export default function SettingsScreen() {
     setBusy(true);
     let committed = false;
     try {
+      const incomingBytes = Object.values(pending.files).reduce((sum, file) => sum + file.byteLength, 0);
       const localWorks = await countWorks(db);
       const localEntries = await countEntries(db);
+      let currentImages: Record<string, Uint8Array> | null = null;
+      let library: Awaited<ReturnType<typeof readLibrary>> | null = null;
       if (localWorks + localEntries > 0) {
-        const library = await readLibrary(db);
-        const images = await readEntryImageFiles(library.entries);
-        if (!images) {
+        library = await readLibrary(db);
+        currentImages = await readEntryImageFiles(library.entries);
+        if (!currentImages) {
           setPending(null);
           setBusy(false);
           toast({ tone: 'err', message: '自动备份没成功，这次没有恢复，当前数据没有变' });
           return;
         }
+      }
+      const currentBytes = currentImages ? Object.values(currentImages).reduce((sum, file) => sum + file.byteLength, 0) : 0;
+      let freeBytes = Number.NaN;
+      try {
+        freeBytes = Paths.availableDiskSpace;
+      } catch {
+        freeBytes = Number.NaN;
+      }
+      if (!restoreHasRoom(freeBytes, currentBytes + incomingBytes)) {
+        setBusy(false);
+        toast({ tone: 'err', message: '图片没能保存，请再试一次' });
+        return;
+      }
+      if (library && currentImages) {
         const file: BackupFile = {
           app: 'guanyue',
           schemaVersion: BACKUP_SCHEMA_VERSION,
@@ -154,7 +173,7 @@ export default function SettingsScreen() {
           entries: library.entries,
         };
         try {
-          await writeAutoBackup(backupDirectory(), file, new Date(), images);
+          await writeAutoBackup(backupDirectory(), file, new Date(), currentImages);
         } catch {
           setPending(null);
           setBusy(false);

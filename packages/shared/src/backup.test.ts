@@ -240,20 +240,20 @@ test('v1 带非空 images 是格式错误，不是缺图', () => {
   assert.equal(empty.ok, true);
 });
 
-test('备份体积、单图和压缩比超限都是格式错误', () => {
+test('备份体积、单图和压缩比超限都按读不了这份备份', () => {
   const jsonOk = { name: 'backup.json', compressed: BACKUP_JSON_MAX_BYTES, uncompressed: BACKUP_JSON_MAX_BYTES };
   assert.equal(backupZipSizeError([jsonOk]), null);
   const jsonOver = backupZipSizeError([{ ...jsonOk, compressed: jsonOk.compressed + 1, uncompressed: jsonOk.uncompressed + 1 }]);
-  assert.equal(jsonOver?.code, 'bad-schema');
-  assert.equal(jsonOver?.message, '备份格式不正确');
+  assert.equal(jsonOver?.code, 'unreadable');
+  assert.equal(jsonOver?.message, '这个文件无法读取，不是观阅的备份');
 
   const imageOk = { name: 'images/e1/0.jpg', compressed: BACKUP_IMAGE_MAX_BYTES, uncompressed: BACKUP_IMAGE_MAX_BYTES };
   assert.equal(backupZipSizeError([imageOk]), null);
-  assert.equal(backupZipSizeError([{ ...imageOk, uncompressed: imageOk.uncompressed + 1, compressed: imageOk.compressed + 1 }])?.code, 'bad-schema');
+  assert.equal(backupZipSizeError([{ ...imageOk, uncompressed: imageOk.uncompressed + 1, compressed: imageOk.compressed + 1 }])?.code, 'unreadable');
 
   assert.equal(backupZipSizeError([{ name: 'a.jpg', compressed: 10, uncompressed: 1000 }]), null);
-  assert.equal(backupZipSizeError([{ name: 'a.jpg', compressed: 10, uncompressed: 1001 }])?.code, 'bad-schema');
-  assert.equal(backupZipSizeError([{ name: 'a.jpg', compressed: 0, uncompressed: 1 }])?.code, 'bad-schema');
+  assert.equal(backupZipSizeError([{ name: 'a.jpg', compressed: 10, uncompressed: 1001 }])?.code, 'unreadable');
+  assert.equal(backupZipSizeError([{ name: 'a.jpg', compressed: 0, uncompressed: 1 }])?.code, 'unreadable');
 
   const chunk = BACKUP_IMAGE_MAX_BYTES;
   const count = Math.floor(BACKUP_ARCHIVE_MAX_BYTES / chunk);
@@ -266,7 +266,7 @@ test('备份体积、单图和压缩比超限都是格式错误', () => {
   packed.push({ name: 'tail.bin', compressed: remain, uncompressed: remain });
   assert.equal(backupZipSizeError(packed), null);
   packed.push({ name: 'over.bin', compressed: 1, uncompressed: 1 });
-  assert.equal(backupZipSizeError(packed)?.code, 'bad-schema');
+  assert.equal(backupZipSizeError(packed)?.code, 'unreadable');
 });
 
 test('同一张图被两条记录引用时整份恢复失败', () => {

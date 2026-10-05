@@ -283,19 +283,20 @@ function isByteCount(value: number): boolean {
  * 在解压之前用中央目录里的大小拒绝炸弹和超限文件。
  * 压缩比按未压缩 / 压缩，大于 100 才拒绝。正好 100 可以通过。
  * `backup.json` 单独按 50MB，其余每个条目按 20MB。全体未压缩之和不超过 2GB。
+ * 这些上限都按「这个文件无法读取，不是观阅的备份」。
  */
 export function backupZipSizeError(entries: readonly BackupZipEntrySize[]): BackupFailure | null {
   let total = 0;
   for (const entry of entries) {
-    if (!isByteCount(entry.compressed) || !isByteCount(entry.uncompressed)) return fail('bad-schema');
-    if (entry.uncompressed > entry.compressed * BACKUP_MAX_COMPRESSION_RATIO) return fail('bad-schema');
+    if (!isByteCount(entry.compressed) || !isByteCount(entry.uncompressed)) return fail('unreadable');
+    if (entry.uncompressed > entry.compressed * BACKUP_MAX_COMPRESSION_RATIO) return fail('unreadable');
     total += entry.uncompressed;
-    if (total > BACKUP_ARCHIVE_MAX_BYTES) return fail('bad-schema');
+    if (total > BACKUP_ARCHIVE_MAX_BYTES) return fail('unreadable');
     const name = entry.name.replaceAll('\\', '/');
     if (name === 'backup.json') {
-      if (entry.uncompressed > BACKUP_JSON_MAX_BYTES) return fail('bad-schema');
+      if (entry.uncompressed > BACKUP_JSON_MAX_BYTES) return fail('unreadable');
     } else if (entry.uncompressed > BACKUP_IMAGE_MAX_BYTES) {
-      return fail('bad-schema');
+      return fail('unreadable');
     }
   }
   return null;

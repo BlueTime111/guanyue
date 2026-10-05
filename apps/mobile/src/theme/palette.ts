@@ -21,6 +21,8 @@ export interface Palette {
   line: string;
   surface: string;
   surface2: string;
+  /** 缺图占位底。只用于读不到的图片槽，不替代 surface2。 */
+  imageMissing: string;
   surface3: string;
   surfaceDisabled: string;
   lineRow: string;
@@ -66,6 +68,7 @@ export const lightPalette: Palette = {
   line: '#E4DFD3',
   surface: '#FFFEFA',
   surface2: '#F1EEE6',
+  imageMissing: '#E8E4DC',
   surface3: '#2B3530',
   surfaceDisabled: '#EEEBE3',
   lineRow: '#ECE8DE',
@@ -111,6 +114,7 @@ export const darkPalette: Palette = {
   line: '#363E47',
   surface: '#272E36',
   surface2: '#313840',
+  imageMissing: '#3A3A3A',
   surface3: '#363E47',
   surfaceDisabled: '#1F242A',
   lineRow: '#2F363E',

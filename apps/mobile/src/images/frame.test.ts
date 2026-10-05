@@ -6,8 +6,12 @@ jest.mock('react-native', () => {
   return { Image: host('Image'), Text: host('Text'), View: host('View') };
 });
 
+let mockScheme: 'light' | 'dark' = 'light';
 jest.mock('@/theme/Theme', () => ({
-  useTheme: () => ({ palette: { surface2: '#E7E2D6', text3: '#66625A' } }),
+  useTheme: () => ({
+    scheme: mockScheme,
+    palette: { surface2: '#E7E2D6', text3: '#66625A', imageMissing: mockScheme === 'dark' ? '#3A3A3A' : '#E8E4DC' },
+  }),
 }));
 
 const renderer = require('react-test-renderer');
@@ -32,7 +36,7 @@ describe('缺图占位', () => {
     const box = tree!.root.findAllByType('View')[0]?.props.style;
     expect(box?.width).toBe(320);
     expect(box?.height).toBe(180);
-    expect(box?.backgroundColor).toBe('#E7E2D6');
+    expect(box?.backgroundColor).toBe('#E8E4DC');
     renderer.act(() => {
       tree.unmount();
     });
@@ -48,6 +52,22 @@ describe('缺图占位', () => {
     renderer.act(() => {
       tree.unmount();
     });
+  });
+
+  it('深色缺图占位用 #3A3A3A', () => {
+    mockScheme = 'dark';
+    let tree: { root: { findAllByType: (type: string) => { props: { onError?: () => void; style?: { backgroundColor?: string } } }[] }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(createElement(ImageFrame, { uri: 'missing', width: 160, height: 90, radius: 12 }));
+    });
+    renderer.act(() => {
+      tree.root.findAllByType('Image')[0]?.props.onError?.();
+    });
+    expect(tree!.root.findAllByType('View')[0]?.props.style?.backgroundColor).toBe('#3A3A3A');
+    renderer.act(() => {
+      tree.unmount();
+    });
+    mockScheme = 'light';
   });
 
   it('图还在时不显示占位文案', () => {

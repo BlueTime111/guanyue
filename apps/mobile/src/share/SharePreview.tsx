@@ -10,11 +10,11 @@ import { captureRef } from 'react-native-view-shot';
 import { Icon } from '@/components/Icon';
 import { SERIF } from '@/components/Ticket';
 import { PrimaryButton, QuietButton, useToast } from '@/components/ui';
-import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX } from '@/image';
+import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, shareEmptyBodyLabel } from '@/image';
 import { clearShareTemps } from '@/images/files';
 import { sharePngFileName } from '@/share/name';
 import { ShareTicket } from '@/share/ShareTicket';
-import { shareClipboardText } from '@/share/text';
+import { shareClipboardText, sharePreviewAccessibilityLabel } from '@/share/text';
 import { layoutShareBody, type ShareBodyLayout } from '@/share/truncate';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
@@ -211,7 +211,15 @@ export function SharePreview({
     />
   );
 
-  const previewLabel = `分享图预览：${title}，${WORK_TYPE_LABEL[type]}，${when}，正文…`;
+  const previewLabel = sharePreviewAccessibilityLabel({
+    title,
+    typeLabel: WORK_TYPE_LABEL[type],
+    displayTime: when,
+    lines: layout?.lines ?? [],
+    fullInApp: layout?.fullInApp ?? false,
+    imageCount: images.length,
+    emptyBody: shareEmptyBodyLabel(note, images.length),
+  });
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -253,7 +261,7 @@ export function SharePreview({
         </ScrollView>
         <View style={{ backgroundColor: palette.bg, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
           <PrimaryButton label="分享" icon="share" busy={busy} disabled={!ready} onPress={() => void sharePng()} />
-          <QuietButton label="复制文字" disabled={!ready || busy} onPress={() => void copyText()} />
+          <QuietButton label="复制文字" disabled={busy} onPress={() => void copyText()} />
         </View>
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: -4000, top: 0 }}>
           <View
