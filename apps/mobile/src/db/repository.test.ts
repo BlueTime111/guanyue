@@ -2,7 +2,7 @@ import { TIMELINE_FETCH_SIZE, isEntryEdited, pageFromFetch } from '@guanyue/shar
 
 import { initDatabase } from './migrate';
 import { openMemoryDatabase } from './memory-sqlite';
-import { countEntries, deleteWork, getEntry, getMeta, getWork, insertEntry, insertWork, insertWorkOnce, queryTimeline, readLibrary, replaceLibrary, setMeta, updateEntryNote, updateWork } from './repository';
+import { countEntries, deleteEntry, deleteWork, getEntry, getMeta, getWork, insertEntry, insertWork, insertWorkOnce, queryTimeline, readLibrary, replaceLibrary, saveEntryEdit, setMeta, updateEntryNote, updateWork } from './repository';
 
 const work = {
   id: 'w1',
@@ -193,6 +193,47 @@ describe('作品和记录', () => {
     await expect(
       insertEntry(db, { id: 'e1', workId: 'missing', note: '', recordedAt: 1, updatedAt: 1 }),
     ).rejects.toThrow();
+    sqlite.close();
+  });
+
+  it('删除记录或作品时，同一事务清掉插图行并交出路径', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, { id: 'e1', workId: 'w1', note: '', recordedAt: 20, updatedAt: 20, images: ['images/e1/0.jpg'] });
+    await insertEntry(db, { id: 'e2', workId: 'w1', note: '有两张', recordedAt: 21, updatedAt: 21, images: ['images/e2/0.jpg', 'images/e2/1.jpg'] });
+    expect((await deleteEntry(db, 'e1'))).toEqual(['images/e1/0.jpg']);
+    expect(sqlite.prepare('SELECT COUNT(*) AS count FROM entry_images').get()).toEqual({ count: 2 });
+    expect(await deleteWork(db, 'w1')).toEqual(['images/e2/0.jpg', 'images/e2/1.jpg']);
+    expect(sqlite.prepare('SELECT COUNT(*) AS count FROM entries').get()).toEqual({ count: 0 });
+    expect(sqlite.prepare('SELECT COUNT(*) AS count FROM entry_images').get()).toEqual({ count: 0 });
+    sqlite.close();
+  });
+
+  it('只改插图顺序也更新 updatedAt；图和正文都没变则不写', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, { id: 'e1', workId: 'w1', note: '一句', recordedAt: 20, updatedAt: 20, images: ['images/e1/0.jpg', 'images/e1/1.jpg'] });
+    await saveEntryEdit(db, 'e1', '一句', ['images/e1/0.jpg', 'images/e1/1.jpg'], 99);
+    expect((await getEntry(db, 'e1'))?.updatedAt).toBe(20);
+    await saveEntryEdit(db, 'e1', '一句', ['images/e1/1.jpg', 'images/e1/0.jpg'], 40);
+    const edited = await getEntry(db, 'e1');
+    expect(edited?.updatedAt).toBe(40);
+    expect(edited?.images).toEqual(['images/e1/1.jpg', 'images/e1/0.jpg']);
+    expect(edited?.recordedAt).toBe(20);
+    sqlite.close();
+  });
+
+  it('整库替换会写回插图路径', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await replaceLibrary(
+      db,
+      [work],
+      [{ id: 'e1', workId: 'w1', note: '', recordedAt: 20, updatedAt: 20, images: ['images/e1/0.jpg'] }],
+    );
+    expect((await getEntry(db, 'e1'))?.images).toEqual(['images/e1/0.jpg']);
     sqlite.close();
   });
 });

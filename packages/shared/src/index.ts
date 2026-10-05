@@ -56,6 +56,7 @@ export {
   isAutoBackupFileName,
   autoBackupStamp,
   compareAutoBackupNames,
+  isSafeImagePath,
   parseAutoBackupName,
   parseBackup,
   planAutoBackupRetention,

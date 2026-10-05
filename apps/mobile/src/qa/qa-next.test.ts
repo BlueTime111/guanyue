@@ -18,9 +18,11 @@ describe('下一提交预期（v1.8 裁定）', () => {
       expect(s).not.toMatch(/getMeta\(\s*db\s*,\s*draftKey/);
     }
   });
-  it('F14 / RE-08、RE-09：记录正文处理后与原文相同，保存时不调用 updateEntryNote', () => {
-    const save = between(src('screens/RecordForm.tsx'), 'async function save()', 'updateEntryNote(');
-    expect(save).toMatch(/checked\.note\s*(===|!==)|(===|!==)\s*checked\.note/);
+  it('F14 / RE-08、RE-09：正文和插图都没变时，保存不写记录', () => {
+    const save = between(src('screens/RecordForm.tsx'), 'async function save()', 'saveEntryEdit(');
+    expect(save).toMatch(/checked\.note\s*!==\s*normalizeNote\(initialNote\)/);
+    expect(save).toMatch(/sameImageList/);
+    expect(src('screens/RecordForm.tsx')).not.toMatch(/updateEntryNote\(/);
   });
   it('AW-12、AW-13、DN-24：作品名逐字相同且类型未变时，不做同名判定、不调用 updateWork', () => {
     const persist = between(src('screens/WorkForm.tsx'), 'async function persist', 'summaryFor(');

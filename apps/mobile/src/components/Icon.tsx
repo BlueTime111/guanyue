@@ -28,6 +28,8 @@ const NAMES = {
   arrow: 'chevron-forward',
   down: 'chevron-down',
   file: 'document-outline',
+  share: 'share-outline',
+  image: 'image-outline',
 } as const;
 
 /** Ionicons 没有带叉的文件。filex 用已安装的 MaterialCommunityIcons。 */

@@ -1,4 +1,4 @@
-import { TIMELINE_FETCH_SIZE, WORK_TYPE_LABEL, WORK_TYPES, formatDate, pageFromFetch, zonedParts, type WorkType } from '@guanyue/shared';
+import { TIMELINE_FETCH_SIZE, WORK_TYPE_LABEL, WORK_TYPES, formatClock, formatDate, pageFromFetch, zonedParts, type WorkType } from '@guanyue/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -7,8 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { DateHeader, EmptyMark, TimelineTicket } from '@/components/rows';
-import { AnchoredMenu, RadioRow, Sheet, useAnchor } from '@/components/ui';
-import { getMeta, queryTimeline, setMeta, type TimelineItem } from '@/db/repository';
+import { ActionSheet, AnchoredMenu, Dialog, RadioRow, Sheet, useAnchor, useToast } from '@/components/ui';
+import { entryDeletePreview, entryMenuCaption } from '@/copy/dialogs';
+import { deleteEntry, getMeta, queryTimeline, setMeta, type TimelineItem } from '@/db/repository';
+import { removeImages } from '@/images/files';
+import { SharePreview } from '@/share/SharePreview';
 import { useDataSignal } from '@/db/signal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { mergeIfCurrent } from '@/list/timelineMerge';
@@ -37,6 +40,7 @@ export default function TimelineScreen() {
   const titleType = useType(29, 38);
   const subType = useType(14, 20);
   const px = usePx();
+  const toast = useToast();
   const reduceMotion = useReduceMotion();
   const [filter, setFilter] = useState<Filter>('ALL');
   const [items, setItems] = useState<TimelineItem[]>([]);
@@ -46,6 +50,10 @@ export default function TimelineScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [sheet, setSheet] = useState(false);
+  const [menuItem, setMenuItem] = useState<TimelineItem | null>(null);
+  const [confirmItem, setConfirmItem] = useState<TimelineItem | null>(null);
+  const [shareItem, setShareItem] = useState<TimelineItem | null>(null);
+  const [busy, setBusy] = useState(false);
   const more = useAnchor();
   const listRef = useRef<FlatList<Row>>(null);
   const listBox = useRef<View>(null);
@@ -140,6 +148,21 @@ export default function TimelineScreen() {
     });
   }
 
+  async function removeEntry() {
+    if (!confirmItem || busy) return;
+    setBusy(true);
+    try {
+      const paths = await deleteEntry(db, confirmItem.id);
+      await removeImages(paths);
+      setConfirmItem(null);
+      toast({ tone: 'ok', message: '已删除' });
+    } catch {
+      toast({ tone: 'err', message: '没有删除，请再试一次' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const filterLabel = filter === 'ALL' ? '全部' : WORK_TYPE_LABEL[filter];
 
   return (
@@ -209,10 +232,12 @@ export default function TimelineScreen() {
                   type={item.item.type}
                   recordedAt={item.item.recordedAt}
                   note={item.item.note}
+                  images={item.item.images}
                   timeZone={timeZone}
                   expanded={expanded.has(item.item.id)}
                   onToggle={(next) => toggle(item.item.id, next)}
                   onOpen={() => router.push(`/work/${item.item.workId}`)}
+                  onMore={() => setMenuItem(item.item)}
                 />
               </View>
             )
@@ -254,6 +279,50 @@ export default function TimelineScreen() {
         })}
       </Sheet>
       <AnchoredMenu pin="end" visible={more.open} anchor={more.anchor} onClose={() => more.setOpen(false)} items={[{ label: '数据与备份', icon: 'db', onPress: () => router.push('/settings') }]} />
+      <ActionSheet
+        visible={menuItem != null && confirmItem == null && shareItem == null}
+        caption={menuItem ? entryMenuCaption(formatDate(menuItem.recordedAt, now, timeZone), formatClock(menuItem.recordedAt, timeZone)) : ''}
+        onClose={() => setMenuItem(null)}
+        items={[
+          { label: '分享', icon: 'share', onPress: () => menuItem && setShareItem(menuItem) },
+          { label: '编辑', icon: 'pen', onPress: () => menuItem && router.push(`/entry/${menuItem.id}`) },
+          { label: '删除', icon: 'trash', danger: true, onPress: () => menuItem && setConfirmItem(menuItem) },
+        ]}
+      />
+      {shareItem ? (
+      <SharePreview
+        key={shareItem.id}
+        visible
+        onClose={() => setShareItem(null)}
+        title={shareItem.title}
+        type={shareItem.type}
+        note={shareItem.note}
+        recordedAt={shareItem.recordedAt}
+        images={shareItem.images}
+      />
+      ) : null}
+      <Dialog
+        visible={confirmItem != null}
+        title="删除这条记录？"
+        icon="trash"
+        iconTone="danger"
+        body="删除后无法恢复。"
+        cancelLabel="取消"
+        confirmLabel="删除"
+        danger
+        busy={busy}
+        a11yBusyLabel="正在删除"
+        onCancel={() => setConfirmItem(null)}
+        onConfirm={() => void removeEntry()}>
+        {confirmItem ? (
+          <View style={{ marginTop: 12, borderRadius: 12, backgroundColor: palette.surface2, paddingVertical: 10, paddingHorizontal: 12 }}>
+            <Text style={{ textAlign: 'center', color: palette.text, fontSize: px(12), lineHeight: px(16), fontWeight: '600' }}>
+              {formatDate(confirmItem.recordedAt, now, timeZone)} {formatClock(confirmItem.recordedAt, timeZone)}
+            </Text>
+            <Text numberOfLines={2} ellipsizeMode="tail" style={{ marginTop: 4, textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(18) }}>{entryDeletePreview(confirmItem.note)}</Text>
+          </View>
+        ) : null}
+      </Dialog>
     </View>
   );
 }

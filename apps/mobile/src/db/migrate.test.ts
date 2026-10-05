@@ -28,7 +28,46 @@ describe('数据库迁移', () => {
     await initDatabase(db);
     await initDatabase(db);
     const row = sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
-    expect(row.count).toBe(1);
+    expect(row.count).toBe(2);
+    sqlite.close();
+  });
+
+  it('从只有作品和记录的版本 1 升上来，旧数据还在，插图表是空的', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    sqlite.exec(`
+      CREATE TABLE works (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        type TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        work_id TEXT NOT NULL,
+        note TEXT NOT NULL,
+        recorded_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE app_meta (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+      INSERT INTO schema_migrations (version, applied_at) VALUES (1, 1);
+      INSERT INTO works (id, title, type, created_at, updated_at) VALUES ('w1', '葬送的芙莉莲', 'MANGA', 10, 10);
+      INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES ('e1', 'w1', '旧记录', 20, 20);
+    `);
+    await initDatabase(db);
+    const work = sqlite.prepare('SELECT title FROM works WHERE id = ?').get('w1') as { title: string };
+    const entry = sqlite.prepare('SELECT note FROM entries WHERE id = ?').get('e1') as { note: string };
+    const images = sqlite.prepare('SELECT COUNT(*) AS count FROM entry_images').get() as { count: number };
+    const version = sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
+    expect(work.title).toBe('葬送的芙莉莲');
+    expect(entry.note).toBe('旧记录');
+    expect(images.count).toBe(0);
+    expect(version.count).toBe(2);
     sqlite.close();
   });
 });

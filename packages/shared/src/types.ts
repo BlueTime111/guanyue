@@ -28,6 +28,8 @@ export interface Entry {
   note: string;
   recordedAt: number;
   updatedAt: number;
+  /** 0–3 个私有目录相对路径，按展示顺序。无图为 []。 */
+  images: string[];
 }
 
 /** 作品详情里，改过正文才显示「已编辑」。 */

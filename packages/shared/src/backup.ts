@@ -1,7 +1,8 @@
 import { countGraphemes } from './grapheme.ts';
 import { isWorkType, type Entry, type Work, type WorkType } from './types.ts';
 
-export const BACKUP_SCHEMA_VERSION = 1;
+export const BACKUP_SCHEMA_VERSION = 2;
+const ACCEPTED_SCHEMAS = new Set([1, 2]);
 export const AUTO_BACKUP_KEEP = 3;
 
 export interface BackupFile {
@@ -24,7 +25,8 @@ export type BackupErrorCode =
   | 'bad-title'
   | 'duplicate'
   | 'bad-time'
-  | 'orphan';
+  | 'orphan'
+  | 'bad-images';
 
 export const BACKUP_ERROR_TEXT: Record<BackupErrorCode, string> = {
   unreadable: '这个文件无法读取，不是观阅的备份',
@@ -39,6 +41,7 @@ export const BACKUP_ERROR_TEXT: Record<BackupErrorCode, string> = {
   duplicate: '备份里有重复的数据',
   'bad-time': '备份里有无效的时间',
   orphan: '备份里有找不到所属作品的记录',
+  'bad-images': '备份里的插图不完整或无法读取',
 };
 
 export type BackupFailure = { ok: false; code: BackupErrorCode; message: string };
@@ -76,10 +79,33 @@ function checkWork(item: unknown, seen: ReadonlySet<string>): { ok: true; work: 
   return { ok: true, work: { id, title, type, createdAt, updatedAt } };
 }
 
+/** 备份包内的相对路径。只允许 images/<id>/<0|1|2>.jpg，拒绝 .. 和绝对路径。 */
+export function isSafeImagePath(path: string): boolean {
+  return /^images\/[A-Za-z0-9_-]+\/[0-2]\.jpg$/.test(path);
+}
+
+function checkImages(value: unknown, files?: ReadonlySet<string>): { ok: true; images: string[] } | BackupFailure {
+  if (value == null) return { ok: true, images: [] };
+  if (!Array.isArray(value) || value.length > 3) return fail('bad-images');
+  const images: string[] = [];
+  for (const path of value) {
+    if (typeof path !== 'string' || !isSafeImagePath(path)) return fail('bad-images');
+    images.push(path);
+  }
+  if (images.length > 0 && !files) return fail('bad-images');
+  if (files) {
+    for (const path of images) {
+      if (!files.has(path)) return fail('bad-images');
+    }
+  }
+  return { ok: true, images };
+}
+
 function checkEntry(
   item: unknown,
   seen: ReadonlySet<string>,
   workIds: ReadonlySet<string>,
+  files?: ReadonlySet<string>,
 ): { ok: true; entry: Entry } | BackupFailure {
   if (!isObject(item)) return fail('incomplete');
   const { id, workId, note, recordedAt, updatedAt } = item;
@@ -98,11 +124,13 @@ function checkEntry(
   if (seen.has(id)) return fail('duplicate');
   if (!isNonNegativeInt(recordedAt) || !isNonNegativeInt(updatedAt)) return fail('bad-time');
   if (!workIds.has(workId)) return fail('orphan');
-  return { ok: true, entry: { id, workId, note, recordedAt, updatedAt } };
+  const images = checkImages(item.images, files);
+  if (!images.ok) return images;
+  return { ok: true, entry: { id, workId, note, recordedAt, updatedAt, images: images.images } };
 }
 
-/** 校验备份。`app` 为 watchlog 时单独拒绝，不改当前数据。 */
-export function parseBackup(raw: string): BackupResult {
+/** 校验备份。`app` 为 watchlog 时单独拒绝，不改当前数据。带图时必须传入包内文件集合。 */
+export function parseBackup(raw: string, files?: ReadonlySet<string>): BackupResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -116,7 +144,7 @@ export function parseBackup(raw: string): BackupResult {
   if (typeof schema === 'number' && Number.isSafeInteger(schema) && schema > BACKUP_SCHEMA_VERSION) {
     return fail('newer-schema');
   }
-  if (schema !== BACKUP_SCHEMA_VERSION) return fail('bad-schema');
+  if (typeof schema !== 'number' || !ACCEPTED_SCHEMAS.has(schema)) return fail('bad-schema');
 
   if (!Array.isArray(parsed.works) || !Array.isArray(parsed.entries) || !isNonNegativeInt(parsed.exportedAt)) {
     return fail('incomplete');
@@ -134,7 +162,7 @@ export function parseBackup(raw: string): BackupResult {
   const entries: Entry[] = [];
   const entryIds = new Set<string>();
   for (const item of parsed.entries) {
-    const checked = checkEntry(item, entryIds, workIds);
+    const checked = checkEntry(item, entryIds, workIds, files);
     if (!checked.ok) return checked;
     entryIds.add(checked.entry.id);
     entries.push(checked.entry);
@@ -160,7 +188,7 @@ export interface ParsedAutoBackupName {
   seq: number;
 }
 
-const AUTO_BACKUP_NAME = /^guanyue-(\d{8}-\d{6}Z)(?:-(\d+))?\.json$/;
+const AUTO_BACKUP_NAME = /^guanyue-(\d{8}-\d{6}Z)(?:-(\d+))?\.(?:json|zip)$/;
 
 export function parseAutoBackupName(name: string): ParsedAutoBackupName | null {
   const match = AUTO_BACKUP_NAME.exec(name);
@@ -184,14 +212,14 @@ export function compareAutoBackupNames(a: string, b: string): number {
 /** 同一秒已有文件时用 `-2`、`-3`，不覆盖。 */
 export function allocateAutoBackupFileName(date: Date, existing: readonly string[]): string {
   const stamp = autoBackupStamp(date);
-  const base = `guanyue-${stamp}.json`;
+  const base = `guanyue-${stamp}.zip`;
   if (!existing.includes(base)) return base;
   let seq = 2;
-  while (existing.includes(`guanyue-${stamp}-${seq}.json`)) seq += 1;
-  return `guanyue-${stamp}-${seq}.json`;
+  while (existing.includes(`guanyue-${stamp}-${seq}.zip`)) seq += 1;
+  return `guanyue-${stamp}-${seq}.zip`;
 }
 
-/** 只有符合 `guanyue-YYYYMMDD-HHmmssZ(-N).json` 的文件才参与保留和删除。 */
+/** 新写入的是 zip。旧的 `.json` 自动备份仍参与排序和保留。 */
 export function isAutoBackupFileName(name: string): boolean {
   return parseAutoBackupName(name) !== null;
 }

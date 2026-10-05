@@ -1711,6 +1711,312 @@ PY
   } >>"$OUT/meta.txt"
 }
 
+push_gallery() {
+  local wide="$ROOT/.github/scripts/fixtures/wide-3000x2000.jpg"
+  local tall="$ROOT/.github/scripts/fixtures/tall-800x1200.jpg"
+  if [[ ! -f "$wide" || ! -f "$tall" ]]; then
+    mark_fail "仓库里没有测试图"
+    return 1
+  fi
+  adb shell mkdir -p /sdcard/DCIM/Camera >/dev/null 2>&1 || true
+  adb push "$wide" /sdcard/DCIM/Camera/guanyue-wide.jpg >/dev/null || return 1
+  adb push "$tall" /sdcard/DCIM/Camera/guanyue-tall.jpg >/dev/null || return 1
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/guanyue-wide.jpg >/dev/null 2>&1 || true
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/guanyue-tall.jpg >/dev/null 2>&1 || true
+  sleep 1
+}
+
+focus_line() {
+  adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep -m1 mCurrentFocus || true
+}
+
+pick_gallery_once() {
+  local i xy focus saw_other=0
+  for i in $(seq 1 12); do
+    sleep 0.45
+    focus=$(focus_line)
+    if [[ "$focus" != *"$PKG"* ]]; then
+      saw_other=1
+    fi
+    if [[ "$saw_other" == 1 && "$focus" == *"$PKG"* ]]; then
+      return 0
+    fi
+    refresh_ui || true
+    xy=$(python3 "$ROOT/.github/scripts/picker_tap.py" "$DUMP" "$i" 2>/dev/null || true)
+    if [[ -n "$xy" ]]; then
+      tap_xy "$xy"
+    fi
+  done
+  return 1
+}
+
+add_image_record() {
+  local note="$1" count="$2" i
+  if ! tap "添加记录"; then
+    mark_fail "点不开添加记录（$note）"
+    return 1
+  fi
+  if ! wait_screen 12 "保存记录" "写一句话"; then
+    mark_fail "记录页没打开（$note）"
+    return 1
+  fi
+  tap_desc "写一句话，选填" || true
+  sleep 0.2
+  adb shell input text "$note" || { mark_fail "没写上 $note"; return 1; }
+  hide_keyboard
+  sleep 0.3
+  for i in $(seq 1 "$count"); do
+    if ! screen_ok -q "添加图片"; then
+      adb shell input swipe 540 1600 540 700 250 || true
+      sleep 0.4
+    fi
+    if ! tap "添加图片"; then
+      mark_fail "找不到添加图片（$note 第 $i 张）"
+      capture "FAIL-picker-$note-$i" || true
+      return 1
+    fi
+    if ! pick_gallery_once; then
+      mark_fail "相册没选上（$note 第 $i 张）"
+      capture "FAIL-picker-$note-$i" || true
+      back_key || true
+      return 1
+    fi
+  done
+  hide_keyboard
+  if ! tap "保存记录"; then
+    mark_fail "没能保存 $note"
+    return 1
+  fi
+  if ! wait_screen 18 "Frieren" "$note" "记录足迹"; then
+    mark_fail "保存 $note 后详情没有这条记录"
+    capture "FAIL-saved-$note" || true
+    return 1
+  fi
+}
+
+go_home() {
+  local i
+  for i in 1 2 3 4 5 6; do
+    if screen_ok -q "我的作品" && ! screen_ok -q "保存记录" && ! screen_ok -q "放弃修改？" && ! screen_ok -q "复制文字"; then
+      return 0
+    fi
+    if screen_ok -q "放弃修改？"; then
+      tap "放弃" || true
+      sleep 0.3
+      continue
+    fi
+    if screen_ok -q "复制文字"; then
+      tap "关闭" || back_key
+      sleep 0.3
+      continue
+    fi
+    hide_keyboard
+    back_key
+  done
+  tap "作品" || true
+  screen_ok -q "我的作品"
+}
+
+open_frieren() {
+  go_home || true
+  tap "作品" || true
+  wait_screen 8 "我的作品" || true
+  tap "Frieren" || return 1
+  wait_screen 12 "记录足迹" "添加记录"
+}
+
+open_share_preview() {
+  local suffix="$1"
+  tap_desc "记录操作" || return 1
+  sleep 0.4
+  shot_if "entry-menu-${suffix}" "分享" "编辑" "删除" || mark_fail "记录菜单顺序不对 ($suffix)"
+  tap "分享" || return 1
+  if ! wait_screen 12 "复制文字" "关闭"; then
+    mark_fail "分享预览没出现 ($suffix)"
+    capture "FAIL-share-preview-${suffix}" || true
+    return 1
+  fi
+  shot_if "share-preview-${suffix}" "分享" "复制文字" || return 1
+  tap "关闭" || back_key
+  sleep 0.3
+}
+
+shoot_v04_images() {
+  push_gallery || return 1
+  open_frieren || { mark_fail "插图流程进不了详情"; return 1; }
+  add_image_record OnePic 1 || return 1
+  add_image_record ThreePic 3 || return 1
+  shot_if "detail-light-images" "Frieren" "OnePic" "ThreePic" "记录足迹" || mark_fail "浅色详情插图不对"
+  back_key
+  wait_screen 8 "我的作品" || true
+  tap "时间线" || mark_fail "浅色插图进不了时间线"
+  if ! wait_screen 12 "OnePic" "ThreePic"; then
+    mark_fail "浅色时间线没有插图记录"
+    capture "FAIL-timeline-light-images" || true
+  else
+    shot_if "timeline-light-images" "时间线" "OnePic" "ThreePic" || mark_fail "浅色时间线插图不对"
+  fi
+  open_frieren || return 1
+  open_share_preview light || mark_fail "浅色分享预览没打开"
+  go_home || true
+}
+
+shoot_v04_views() {
+  local suffix="$1"
+  open_frieren || { mark_fail "插图截图进不了详情 ($suffix)"; return 1; }
+  adb shell input swipe 540 1700 540 600 300 || true
+  sleep 0.4
+  shot_if "detail-${suffix}-images" "Frieren" "记录足迹" "OnePic" || mark_fail "详情插图不对 ($suffix)"
+  back_key
+  wait_screen 8 "我的作品" || true
+  tap "时间线" || { mark_fail "进不了时间线 ($suffix)"; return 1; }
+  adb shell input swipe 540 1700 540 700 300 || true
+  sleep 0.3
+  shot_if "timeline-${suffix}-images" "时间线" "OnePic" || mark_fail "时间线插图不对 ($suffix)"
+  if [[ "$suffix" == "dark" ]]; then
+    open_frieren || return 1
+    open_share_preview dark || mark_fail "深色分享预览没打开"
+  fi
+  go_home || true
+}
+
+pull_share_png() {
+  local dest="$OUT/share-long.png" uri rel
+  rm -f "$dest"
+  adb exec-out run-as "$PKG" cat cache/guanyue-share.png >"$dest" 2>/dev/null || true
+  if [[ ! -s "$dest" ]]; then
+    uri=$(adb logcat -d -t 500 | tr -d '\r' | grep 'GuanyueSmoke SHARE_PNG' | tail -1 | sed 's/.*SHARE_PNG //')
+    rel="${uri##*/}"
+    if [[ -n "$rel" ]]; then
+      adb exec-out run-as "$PKG" cat "cache/$rel" >"$dest" 2>/dev/null || true
+    fi
+  fi
+  [[ -s "$dest" ]]
+}
+
+shoot_long_share() {
+  local i
+  open_frieren || return 1
+  tap "添加记录" || return 1
+  wait_screen 12 "保存记录" || return 1
+  tap_desc "写一句话，选填" || true
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input text "Line${i}xxxx" || true
+    adb shell input keyevent 66 || true
+  done
+  hide_keyboard
+  tap "保存记录" || return 1
+  if ! wait_screen 18 "Frieren" "substr:Line1" "记录足迹"; then
+    mark_fail "长正文没有保存"
+    capture "FAIL-long-note" || true
+    return 1
+  fi
+  tap_desc "记录操作" || return 1
+  tap "分享" || return 1
+  if ! wait_screen 15 "全文见 App" "复制文字"; then
+    mark_fail "长正文分享没有截断提示"
+    capture "FAIL-share-long" || true
+    return 1
+  fi
+  shot_if "share-preview-long" "全文见 App" "复制文字" "分享" || mark_fail "长正文预览不对"
+  tap "分享" || { mark_fail "预览里点不了分享"; return 1; }
+  sleep 1.6
+  if ! pull_share_png; then
+    mark_fail "没有拉到分享长图"
+    return 1
+  fi
+  if python3 "$ROOT/.github/scripts/png_width.py" "$OUT/share-long.png" >>"$OUT/steps.log"; then
+    printf 'PASS %s\n' "share-long-width-1080" >>"$OUT/checks.txt"
+    log "分享长图宽 1080"
+  else
+    mark_fail "分享长图宽度不是 1080"
+    printf 'FAIL %s\n' "share-long-width" >>"$OUT/checks.txt"
+    return 1
+  fi
+  back_key
+  sleep 0.4
+  back_key
+  go_home || true
+}
+
+saf_confirm() {
+  local label xy i
+  for i in 1 2 3; do
+    refresh_ui || return 1
+    for label in "使用此文件夹" "USE THIS FOLDER" "允许" "保存" "SAVE"; do
+      xy=$(python3 "$UI" "$DUMP" "$label" 2>/dev/null || true)
+      if [[ -n "$xy" ]]; then
+        tap_xy "$xy"
+        sleep 0.4
+        return 0
+      fi
+    done
+    tap "下载" || tap "Downloads" || tap "Documents" || true
+    sleep 0.4
+  done
+  return 1
+}
+
+shoot_backup_roundtrip() {
+  go_home || true
+  tap "更多" || { mark_fail "备份前进不了更多"; return 1; }
+  tap "数据与备份" || { mark_fail "备份前进不了数据页"; return 1; }
+  wait_screen 10 "导出备份" || { mark_fail "备份页没打开"; return 1; }
+  tap "导出备份" || { mark_fail "点不了导出备份"; return 1; }
+  sleep 1.2
+  if ! saf_confirm; then
+    mark_fail "系统目录选择器没有确认"
+    capture "FAIL-backup-export" || true
+    back_key || true
+    return 1
+  fi
+  sleep 0.8
+  saf_confirm || true
+  if ! wait_screen 16 "备份已导出"; then
+    mark_fail "没有看到备份已导出"
+    capture "FAIL-backup-exported" || true
+    return 1
+  fi
+  shot_if "backup-exported" "备份已导出" || true
+  log "清空应用数据后再恢复"
+  adb shell pm clear "$PKG" >/dev/null
+  sleep 0.6
+  start_activity "$ACT" || { mark_fail "清空后没有启动"; return 1; }
+  wait_screen 20 "我的作品" || { mark_fail "清空后首页没出现"; return 1; }
+  tap "更多" || return 1
+  tap "数据与备份" || return 1
+  wait_screen 10 "从备份恢复" || return 1
+  tap "从备份恢复" || return 1
+  sleep 1.2
+  tap "下载" || tap "Downloads" || true
+  sleep 0.5
+  tap "观阅" || true
+  sleep 0.6
+  tap "观阅" || true
+  if ! wait_screen 14 "替换并恢复"; then
+    mark_fail "没有打开恢复确认"
+    capture "FAIL-backup-restore" || true
+    return 1
+  fi
+  shot_if "backup-restore-confirm" "替换并恢复" "取消" || true
+  tap "替换并恢复" || return 1
+  if ! wait_screen 20 "Frieren"; then
+    mark_fail "恢复后没有原来的作品"
+    capture "FAIL-backup-restored" || true
+    return 1
+  fi
+  go_home || true
+  shot_if "home-restored" "我的作品" "Frieren" || mark_fail "恢复后首页不对"
+}
+
+shoot_v04_share_and_backup() {
+  set_night no || true
+  cold_start light || { mark_fail "分享备份前冷启动失败"; return 1; }
+  shoot_long_share || return 1
+  shoot_backup_roundtrip || return 1
+}
+
+
 main() {
   local apk
   apk="${APK:-}"
@@ -1747,13 +2053,17 @@ main() {
 
   apply_font_scale 1.0 light || exit 1
   pass_create "$(theme_suffix light)"
+  shoot_v04_images || mark_fail "浅色插图流程没有走完"
   pass_existing dark "$(theme_suffix dark)"
+  shoot_v04_views dark || mark_fail "深色插图截图没有走完"
   pass_existing forcedark "$(theme_suffix forcedark)" || mark_fail "forcedark 这一组没有完成"
   shoot_filled_paper 1 1.0 || true
   shoot_filled_paper 13 1.3 || true
   shoot_filled_paper 2 2.0 || true
   shoot_font_pass fontmax 2.0
+  shoot_v04_views light-fontmax || mark_fail "两倍字号插图截图没有走完"
   apply_font_scale 1.0 restore || mark_fail "没能把字号设回 1.0"
+  shoot_v04_share_and_backup || mark_fail "分享长图或备份恢复没有走完"
 
   finish_logcat
   if [[ "$FAIL" != 0 ]]; then

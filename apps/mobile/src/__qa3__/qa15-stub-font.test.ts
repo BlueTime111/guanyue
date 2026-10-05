@@ -26,6 +26,11 @@ jest.mock('react-native', () => {
   });
   return mockRN;
 });
+jest.mock('expo-file-system', () => ({
+  File: class { exists = false; uri = 'file://doc/x.jpg'; delete() {} create() {} write() {} bytes() { return Promise.resolve(new Uint8Array()); } copy() { return Promise.resolve(); } },
+  Directory: class { exists = true; create() {} },
+  Paths: { document: { uri: 'file:///doc' }, cache: { uri: 'file:///cache' } },
+}));
 jest.mock('react-native-svg', () => {
   const { createElement: h } = require('react');
   const host = (n: string) => (p: any) => h(n, p, p.children);

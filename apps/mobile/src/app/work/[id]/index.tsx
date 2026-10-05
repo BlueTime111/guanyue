@@ -10,6 +10,8 @@ import { DetailTicket, EmptyMark } from '@/components/rows';
 import { ActionSheet, Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { deleteWorkBody, entryDeletePreview, entryMenuCaption } from '@/copy/dialogs';
 import { deleteEntry, deleteWork, getWork, listEntries } from '@/db/repository';
+import { removeImages } from '@/images/files';
+import { SharePreview } from '@/share/SharePreview';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useDataSignal } from '@/db/signal';
 import { useSerif } from '@/theme/font';
@@ -37,6 +39,7 @@ export default function WorkDetailScreen() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
+  const [shareEntry, setShareEntry] = useState<Entry | null>(null);
   const [workMenu, setWorkMenu] = useState(false);
   const [confirmEntry, setConfirmEntry] = useState<Entry | null>(null);
   const [confirmWork, setConfirmWork] = useState(false);
@@ -81,7 +84,8 @@ export default function WorkDetailScreen() {
     if (!confirmEntry || busy) return;
     setBusy(true);
     try {
-      await deleteEntry(db, confirmEntry.id);
+      const paths = await deleteEntry(db, confirmEntry.id);
+      await removeImages(paths);
       setConfirmEntry(null);
       toast({ tone: 'ok', message: '已删除' });
     } catch {
@@ -95,7 +99,8 @@ export default function WorkDetailScreen() {
     if (!work || busy) return;
     setBusy(true);
     try {
-      await deleteWork(db, work.id);
+      const paths = await deleteWork(db, work.id);
+      await removeImages(paths);
       setConfirmWork(false);
       toast({ tone: 'ok', message: '已删除' });
       router.replace('/');
@@ -165,6 +170,7 @@ export default function WorkDetailScreen() {
               recordedAt={item.recordedAt}
               updatedAt={item.updatedAt}
               note={item.note}
+              images={item.images}
               now={now}
               timeZone={timeZone}
               expanded={expanded.has(item.id)}
@@ -193,10 +199,23 @@ export default function WorkDetailScreen() {
         caption={menuEntry ? entryMenuCaption(formatDate(menuEntry.recordedAt, now, timeZone), formatClock(menuEntry.recordedAt, timeZone)) : ''}
         onClose={() => setMenuEntry(null)}
         items={[
+          { label: '分享', icon: 'share', onPress: () => menuEntry && setShareEntry(menuEntry) },
           { label: '编辑', icon: 'pen', onPress: () => menuEntry && router.push(`/entry/${menuEntry.id}`) },
           { label: '删除', icon: 'trash', danger: true, onPress: () => menuEntry && setConfirmEntry(menuEntry) },
         ]}
       />
+      {shareEntry ? (
+      <SharePreview
+        key={shareEntry.id}
+        visible
+        onClose={() => setShareEntry(null)}
+        title={work.title}
+        type={work.type}
+        note={shareEntry?.note ?? ''}
+        recordedAt={shareEntry?.recordedAt ?? 0}
+        images={shareEntry.images}
+      />
+      ) : null}
       <Dialog
         visible={confirmEntry != null}
         title="删除这条记录？"

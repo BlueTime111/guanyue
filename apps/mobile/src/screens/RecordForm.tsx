@@ -16,7 +16,7 @@ import {
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -24,8 +24,11 @@ import { Icon } from '@/components/Icon';
 import { StampLine } from '@/components/Ticket';
 import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
-import { entryExists, getEntry, getWork, insertEntry, updateEntryNote } from '@/db/repository';
+import { entryExists, getEntry, getWork, insertEntry, saveEntryEdit } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
+import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, removedImagePaths, sameImageList } from '@/image';
+import { imageDisplayUri, publishStaged, removeImages, savedImageRelative, stageCopies } from '@/images/files';
+import { pickRecordImage } from '@/images/pick';
 import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
@@ -57,6 +60,9 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const [ready, setReady] = useState(false);
   const [note, setNote] = useState('');
   const [initialNote, setInitialNote] = useState('');
+  const [images, setImages] = useState<string[]>([]);
+  const [initialImages, setInitialImages] = useState<string[]>([]);
+  const [imageWidth, setImageWidth] = useState(0);
   const [formId, setFormId] = useState(() => entryId ?? createId());
   const [recordedAt, setRecordedAt] = useState<number | null>(editing ? null : Date.now());
   const [busy, setBusy] = useState(false);
@@ -68,6 +74,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const [paperWidth, setPaperWidth] = useState(0);
   const allowLeave = useRef(false);
   const saving = useRef(false);
+  const picking = useRef(false);
   const pending = useRef<Readonly<{ type: string }> | null>(null);
   const draftKey = editing ? `draft:entry:${entryId}` : `draft:entry:new:${workId}`;
   // 传给输入框的是设计行高 30。系统会再放大；横线用实测行高，首帧用 30×字号倍数。
@@ -89,20 +96,28 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       }
       setWork(owner);
       if (entry) setRecordedAt(entry.recordedAt);
+      const savedImages = entry?.images ?? [];
       const draftRaw = readMemoryDraft(draftKey);
       if (draftRaw) {
         try {
-          const draft = JSON.parse(draftRaw) as { id?: string; note?: string };
+          const draft = JSON.parse(draftRaw) as { id?: string; note?: string; images?: unknown };
           if (!editing && draft.id) setFormId(draft.id);
           setNote(draft.note ?? entry?.note ?? '');
           setInitialNote(entry?.note ?? '');
+          const drafted = Array.isArray(draft.images) ? draft.images.filter((path): path is string => typeof path === 'string') : savedImages;
+          setImages(drafted.slice(0, IMAGE_MAX_PER_RECORD));
+          setInitialImages(savedImages);
         } catch {
           setNote(entry?.note ?? '');
           setInitialNote(entry?.note ?? '');
+          setImages(savedImages);
+          setInitialImages(savedImages);
         }
       } else {
         setNote(entry?.note ?? '');
         setInitialNote(entry?.note ?? '');
+        setImages(savedImages);
+        setInitialImages(savedImages);
       }
       setReady(true);
     })();
@@ -111,10 +126,11 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     };
   }, [db, draftKey, editing, entryId, workId]);
 
+  const dirty = normalizeNote(note) !== normalizeNote(initialNote) || !sameImageList(images, initialImages);
   useEffect(() => {
     if (!ready) return;
-    rememberDraft(draftKey, JSON.stringify({ id: formId, note }), note !== initialNote);
-  }, [ready, draftKey, formId, note, initialNote]);
+    rememberDraft(draftKey, JSON.stringify({ id: formId, note, images }), dirty);
+  }, [ready, draftKey, formId, note, images, dirty]);
 
   useEffect(() => {
     if (editing) return;
@@ -130,7 +146,6 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     };
   }, [editing, timeZone, now]);
 
-  const dirty = note !== initialNote;
   useEffect(() => {
     const sub = navigation.addListener('beforeRemove', (event) => {
       if (allowLeave.current || !dirty) return;
@@ -155,10 +170,19 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       return;
     }
     setOver(false);
+    const noteChanged = checked.note !== normalizeNote(initialNote);
+    const imagesChanged = !sameImageList(images, initialImages);
     setBusy(true);
+    const targetId = editing && entryId ? entryId : formId;
+    let staged: string[] = [];
+    let finals = images;
     try {
+      if (imagesChanged) {
+        staged = await stageCopies(images);
+        finals = images.map((_, index) => savedImageRelative(targetId, index));
+      }
       if (editing && entryId) {
-        if (checked.note !== normalizeNote(initialNote)) await updateEntryNote(db, entryId, checked.note, savedAt);
+        if (noteChanged || imagesChanged) await saveEntryEdit(db, entryId, checked.note, finals, savedAt);
       } else if (!(await entryExists(db, formId))) {
         await insertEntry(db, {
           id: formId,
@@ -166,16 +190,69 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           note: checked.note,
           recordedAt: savedAt,
           updatedAt: savedAt,
+          images: finals,
         });
+      } else if (noteChanged || imagesChanged) {
+        await saveEntryEdit(db, formId, checked.note, finals, savedAt);
       }
-      clearMemoryDraft(draftKey);
-      allowLeave.current = true;
-      router.back();
     } catch {
+      await removeImages(staged);
       toast({ tone: 'err', message: '没有保存，请再试一次', detail: '文字还在' });
       setBusy(false);
       leave(saving);
+      return;
     }
+    try {
+      if (imagesChanged) {
+        await publishStaged(finals, staged);
+        await removeImages([
+          ...removedImagePaths(initialImages, finals),
+          ...images.filter((path) => path.startsWith('images/tmp/') && !finals.includes(path)),
+          ...staged,
+        ]);
+      }
+    } catch {
+      toast({ tone: 'err', message: '记录已保存，有的图片没有写入' });
+    }
+    clearMemoryDraft(draftKey);
+    allowLeave.current = true;
+    router.back();
+  }
+
+  async function addImage() {
+    if (images.length >= IMAGE_MAX_PER_RECORD) {
+      toast({ tone: 'err', message: '每条记录最多 3 张' });
+      return;
+    }
+    if (!tryEnter(picking)) return;
+    try {
+      const path = await pickRecordImage();
+      if (path) {
+        setImages((current) => (current.length >= IMAGE_MAX_PER_RECORD ? current : [...current, path]));
+      }
+    } catch {
+      toast({ tone: 'err', message: '没有添加图片，请再试一次' });
+    } finally {
+      leave(picking);
+    }
+  }
+
+  function moveImage(index: number, delta: number) {
+    setImages((current) => {
+      const next = index + delta;
+      if (next < 0 || next >= current.length) return current;
+      const copy = current.slice();
+      const [item] = copy.splice(index, 1);
+      if (!item) return current;
+      copy.splice(next, 0, item);
+      return copy;
+    });
+  }
+
+  function dropImage(index: number) {
+    const path = images[index];
+    setImages((current) => current.filter((_, item) => item !== index));
+    if (path && path.startsWith('images/tmp/') && !initialImages.includes(path)) void removeImages([path]);
   }
 
   if (!ready || !work || recordedAt == null) return <View style={{ flex: 1, backgroundColor: palette.bg }} />;
@@ -308,6 +385,44 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           </Text>
           <Text style={{ color: tooLong || over ? palette.danger : palette.text2, fontWeight: tooLong || over ? '600' : '400', fontSize: px(12) }}>{count} / 1000</Text>
         </View>
+        <View onLayout={(event) => setImageWidth(event.nativeEvent.layout.width - 36)} style={{ paddingHorizontal: 18, paddingBottom: 16 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ color: palette.text2, fontSize: px(12) }}>图片</Text>
+            <Text style={{ color: palette.text2, fontSize: px(12) }}>最多 {IMAGE_MAX_PER_RECORD} 张</Text>
+          </View>
+          {images.map((path, index) => {
+            const thumbWidth = imageWidth > 0 ? imageWidth : 0;
+            const thumbHeight = thumbWidth / IMAGE_ASPECT;
+            return (
+              <View key={`${path}-${index}`} style={{ marginTop: 8 }}>
+                <View style={{ width: '100%', height: thumbHeight, borderRadius: IMAGE_DISPLAY_RADIUS_DP, overflow: 'hidden', backgroundColor: palette.surface2 }}>
+                  {thumbWidth > 0 ? (
+                    <Image accessible={false} source={{ uri: imageDisplayUri(path) }} resizeMode="cover" style={{ width: '100%', height: thumbHeight }} />
+                  ) : null}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="前移" accessibilityState={{ disabled: index === 0 }} disabled={index === 0} onPress={() => moveImage(index, -1)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8, opacity: index === 0 ? 0.35 : 1 }}>
+                    <Text style={{ color: palette.accent, fontWeight: '600' }}>前移</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="后移" accessibilityState={{ disabled: index === images.length - 1 }} disabled={index === images.length - 1} onPress={() => moveImage(index, 1)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8, opacity: index === images.length - 1 ? 0.35 : 1 }}>
+                    <Text style={{ color: palette.accent, fontWeight: '600' }}>后移</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="删除图片" onPress={() => dropImage(index)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
+                    <Text style={{ color: palette.danger, fontWeight: '600' }}>删除</Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={images.length >= IMAGE_MAX_PER_RECORD ? '添加图片，每条记录最多 3 张' : '添加图片'}
+            onPress={() => void addImage()}
+            style={{ marginTop: 8, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.lineField, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6, opacity: images.length >= IMAGE_MAX_PER_RECORD ? 0.45 : 1 }}>
+            <Icon name="image" size={18} color={palette.accent} />
+            <Text style={{ color: palette.accent, fontWeight: '600' }}>添加图片</Text>
+          </Pressable>
+        </View>
       </View>
       </ScrollView>
       <View style={{ paddingHorizontal: 16, paddingBottom: dockedButtonGap(keyboardHeight, insets.bottom) }}>
@@ -318,7 +433,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         title="放弃修改？"
         icon="pen"
         iconTone="neutral"
-        body="还没有保存，离开后不会留下这些文字。"
+        body="还没有保存，离开后不会留下这些内容。"
         cancelLabel="继续编辑"
         confirmLabel="放弃"
         danger
@@ -327,6 +442,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           allowLeave.current = true;
           setAskLeave(false);
           clearMemoryDraft(draftKey);
+          void removeImages(images.filter((path) => !initialImages.includes(path)));
           const action = pending.current;
           if (action) navigation.dispatch(action);
           else router.back();

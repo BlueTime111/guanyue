@@ -35,6 +35,17 @@ CREATE TABLE app_meta (
 );
 `,
   },
+  {
+    version: 2,
+    sql: `
+CREATE TABLE entry_images (
+  entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL CHECK (position >= 0 AND position < 3),
+  path TEXT NOT NULL,
+  PRIMARY KEY (entry_id, position)
+);
+`,
+  },
 ];
 
 export async function initDatabase(db: SQLiteDatabase): Promise<void> {

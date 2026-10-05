@@ -12,6 +12,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
+import { EntryImages } from '@/components/EntryImages';
 import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { foldingDisplay } from '@/list/foldYield';
@@ -310,6 +311,7 @@ export function DetailTicket({
   recordedAt,
   updatedAt,
   note,
+  images = [],
   now,
   timeZone,
   expanded,
@@ -319,6 +321,7 @@ export function DetailTicket({
   recordedAt: number;
   updatedAt: number;
   note: string;
+  images?: readonly string[];
   now: number;
   timeZone: string;
   expanded: boolean;
@@ -333,7 +336,7 @@ export function DetailTicket({
   const clock = formatClock(recordedAt, timeZone);
   const parts = dateParts(recordedAt, now, timeZone);
   const spokenDate = formatDate(recordedAt, now, timeZone);
-  if (!note) {
+  if (!note && images.length === 0) {
     const tail = edited ? `记录了一次${INLINE_DOT}已编辑` : '记录了一次';
     const label = `${spokenDate} ${clock}，${edited ? '记录了一次，已编辑' : '记录了一次'}`;
     return (
@@ -376,7 +379,8 @@ export function DetailTicket({
       body={
         <View>
           <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} floating />
-          <FoldingNote text={note} expanded={expanded} onToggle={onToggle} avoidRight={22} />
+          {note ? <FoldingNote text={note} expanded={expanded} onToggle={onToggle} avoidRight={22} /> : null}
+          <EntryImages paths={images} />
         </View>
       }
     />
@@ -388,19 +392,23 @@ export function TimelineTicket({
   type,
   recordedAt,
   note,
+  images = [],
   timeZone,
   expanded,
   onToggle,
   onOpen,
+  onMore,
 }: {
   title: string;
   type: WorkType;
   recordedAt: number;
   note: string;
+  images?: readonly string[];
   timeZone: string;
   expanded: boolean;
   onToggle: (expand: boolean) => void;
   onOpen: () => void;
+  onMore?: () => void;
 }) {
   const { palette } = useTheme();
   const serif = useSerif();
@@ -418,7 +426,7 @@ export function TimelineTicket({
   const kind = useType(11, 15);
   const colors = typeColor(palette, type);
   const clock = formatClock(recordedAt, timeZone);
-  if (!note) {
+  if (!note && images.length === 0) {
     return (
       <Pressable accessibilityRole="link" accessibilityLabel={`${clock}，打开作品 ${title}，${WORK_TYPE_LABEL[type]}，记录了一次`} onPress={onOpen} style={{ marginHorizontal: 16, marginBottom: 6 }}>
         {({ pressed }) => (
@@ -433,7 +441,18 @@ export function TimelineTicket({
               </Text>
             </StubInset>
           }
-          body={<MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]}${INLINE_DOT}记录了一次`} />}
+          body={
+            onMore ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={{ flex: 1 }}>
+                  <MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]}${INLINE_DOT}记录了一次`} />
+                </View>
+                <MoreButton label={`记录操作，${clock}`} onPress={onMore} compact />
+              </View>
+            ) : (
+              <MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]}${INLINE_DOT}记录了一次`} />
+            )
+          }
         />
         )}
       </Pressable>
@@ -470,18 +489,21 @@ export function TimelineTicket({
                 const y = event.nativeEvent.layout.y;
                 setNoteOffset((current) => (current === y ? current : y));
               }}>
-              <FoldingNote
-                text={note}
-                expanded={expanded}
-                onToggle={onToggle}
-                onFoldFrame={(frame) =>
-                  setFoldInNote((current) => {
-                    if (current == null && frame == null) return current;
-                    if (current && frame && current.y === frame.y && current.height === frame.height) return current;
-                    return frame;
-                  })
-                }
-              />
+              {note ? (
+                <FoldingNote
+                  text={note}
+                  expanded={expanded}
+                  onToggle={onToggle}
+                  onFoldFrame={(frame) =>
+                    setFoldInNote((current) => {
+                      if (current == null && frame == null) return current;
+                      if (current && frame && current.y === frame.y && current.height === frame.height) return current;
+                      return frame;
+                    })
+                  }
+                />
+              ) : null}
+              <EntryImages paths={images} />
             </View>
             <Pressable
               accessibilityRole="link"
@@ -491,6 +513,7 @@ export function TimelineTicket({
               onPressOut={() => setNamePressed(false)}
               style={{ position: 'absolute', left: 0, right: 0, top: nameHit.top, height: nameHit.height, zIndex: 1 }}
             />
+            {onMore ? <MoreButton label={`记录操作，${clock}`} onPress={onMore} floating /> : null}
           </View>
         }
       />
@@ -518,7 +541,7 @@ function MoreButton({
       onPress={onPress}
       style={
         floating
-          ? { position: 'absolute', right: -8, top: 0, width: 28, height: 26, alignItems: 'center', justifyContent: 'center' }
+          ? { position: 'absolute', right: -8, top: 0, width: 28, height: 26, alignItems: 'center', justifyContent: 'center', zIndex: 2 }
           : compact
             ? { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' }
             : { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }

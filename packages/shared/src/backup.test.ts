@@ -58,7 +58,7 @@ test('合法观阅备份可以通过，别的 app 不行', () => {
 });
 
 test('更高的 schema、缺字段、坏类型、超长、换行、重复、坏时间和孤儿记录', () => {
-  const newer = parseBackup(file({ schemaVersion: 2 }));
+  const newer = parseBackup(file({ schemaVersion: 3 }));
   assert.equal(newer.ok, false);
   if (!newer.ok) assert.equal(newer.code, 'newer-schema');
 
@@ -102,14 +102,14 @@ test('updatedAt 晚于 recordedAt 才算已编辑', () => {
 
 test('自动备份文件名用 UTC，冲突加 -2、-3', () => {
   const date = new Date(Date.parse('2026-10-03T19:38:00Z'));
-  assert.equal(allocateAutoBackupFileName(date, []), 'guanyue-20261003-193800Z.json');
+  assert.equal(allocateAutoBackupFileName(date, []), 'guanyue-20261003-193800Z.zip');
   assert.equal(
-    allocateAutoBackupFileName(date, ['guanyue-20261003-193800Z.json']),
-    'guanyue-20261003-193800Z-2.json',
+    allocateAutoBackupFileName(date, ['guanyue-20261003-193800Z.zip']),
+    'guanyue-20261003-193800Z-2.zip',
   );
   assert.equal(
-    allocateAutoBackupFileName(date, ['guanyue-20261003-193800Z.json', 'guanyue-20261003-193800Z-2.json']),
-    'guanyue-20261003-193800Z-3.json',
+    allocateAutoBackupFileName(date, ['guanyue-20261003-193800Z.zip', 'guanyue-20261003-193800Z-2.zip']),
+    'guanyue-20261003-193800Z-3.zip',
   );
   assert.equal(autoBackupInstant('guanyue-20261003-193800Z-2.json'), Date.parse('2026-10-03T19:38:00Z'));
 });
@@ -165,4 +165,46 @@ test('清理只删除合法自动备份文件名，notes.txt 保留', () => {
     'guanyue-20261003-000000Z.json',
     'guanyue-20261004-000000Z.json',
   ]);
+});
+
+test('v1 JSON 没有 images 字段时按 0 张图', () => {
+  const parsed = parseBackup(file());
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.backup.entries[0]?.images, []);
+});
+
+test('v2 带图可以过，缺文件、越界、超过 3 张则失败', () => {
+  const path = 'images/e1/0.jpg';
+  const withImage = file({
+    schemaVersion: 2,
+    entries: [{ ...entry, images: [path] }],
+  });
+  const missing = parseBackup(withImage, new Set());
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.equal(missing.message, '备份里的插图不完整或无法读取');
+
+  const bare = parseBackup(withImage);
+  assert.equal(bare.ok, false);
+  if (!bare.ok) assert.equal(bare.code, 'bad-images');
+
+  const ok = parseBackup(withImage, new Set([path]));
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.deepEqual(ok.backup.entries[0]?.images, [path]);
+
+  const escaped = parseBackup(
+    file({ schemaVersion: 2, entries: [{ ...entry, images: ['images/../secret.jpg'] }] }),
+    new Set(['images/../secret.jpg']),
+  );
+  assert.equal(escaped.ok, false);
+  if (!escaped.ok) assert.equal(escaped.code, 'bad-images');
+
+  const tooMany = parseBackup(
+    file({
+      schemaVersion: 2,
+      entries: [{ ...entry, images: ['images/e1/0.jpg', 'images/e1/1.jpg', 'images/e1/2.jpg', 'images/e1/0.jpg'] }],
+    }),
+    new Set(['images/e1/0.jpg', 'images/e1/1.jpg', 'images/e1/2.jpg']),
+  );
+  assert.equal(tooMany.ok, false);
+  if (!tooMany.ok) assert.equal(tooMany.code, 'bad-images');
 });

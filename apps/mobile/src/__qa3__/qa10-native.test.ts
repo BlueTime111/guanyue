@@ -98,6 +98,22 @@ jest.mock('@/components/Icon', () => {
   return { Icon: (p: any) => h('Icon', p) };
 });
 jest.mock('@/theme/font', () => ({ useSerif: () => 'serif' }));
+jest.mock('expo-file-system', () => {
+  class File {
+    exists = false;
+    uri = 'file://doc/images/x.jpg';
+    delete() {}
+    create() {}
+    write() {}
+    bytes() { return Promise.resolve(new Uint8Array()); }
+    copy() { return Promise.resolve(); }
+  }
+  class Directory {
+    exists = true;
+    create() {}
+  }
+  return { File, Directory, Paths: { document: { uri: 'file:///doc' }, cache: { uri: 'file:///cache' } } };
+});
 jest.mock('react-native-svg', () => {
   const { createElement: h } = require('react');
   const host = (n: string) => (p: any) => h(n, p, p.children);

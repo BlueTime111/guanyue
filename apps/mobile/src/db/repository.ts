@@ -29,14 +29,39 @@ function toWork(row: WorkRow): Work {
   };
 }
 
-function toEntry(row: EntryRow): Entry {
+function toEntry(row: EntryRow, images: readonly string[] = []): Entry {
   return {
     id: row.id,
     workId: row.work_id,
     note: row.note,
     recordedAt: row.recorded_at,
     updatedAt: row.updated_at,
+    images: [...images],
   };
+}
+
+interface ImageRow {
+  entry_id: string;
+  position: number;
+  path: string;
+}
+
+async function loadImageMap(db: SQLiteDatabase): Promise<Map<string, string[]>> {
+  const rows = await db.getAllAsync<ImageRow>('SELECT entry_id, position, path FROM entry_images ORDER BY entry_id, position');
+  const map = new Map<string, string[]>();
+  for (const row of rows) {
+    const list = map.get(row.entry_id) ?? [];
+    list.push(row.path);
+    map.set(row.entry_id, list);
+  }
+  return map;
+}
+
+async function writeImages(db: SQLiteDatabase, entryId: string, images: readonly string[]): Promise<void> {
+  await db.runAsync('DELETE FROM entry_images WHERE entry_id = ?', [entryId]);
+  for (let index = 0; index < images.length; index += 1) {
+    await db.runAsync('INSERT INTO entry_images (entry_id, position, path) VALUES (?, ?, ?)', [entryId, index, images[index]]);
+  }
 }
 
 export async function insertWork(db: SQLiteDatabase, work: Work): Promise<void> {
@@ -58,11 +83,15 @@ export async function insertWorkOnce(db: SQLiteDatabase, work: Work): Promise<vo
   }
 }
 
-export async function insertEntry(db: SQLiteDatabase, entry: Entry): Promise<void> {
-  await db.runAsync(
-    'INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-    [entry.id, entry.workId, entry.note, entry.recordedAt, entry.updatedAt],
-  );
+export async function insertEntry(db: SQLiteDatabase, entry: Omit<Entry, 'images'> & { images?: readonly string[] }): Promise<void> {
+  const images = entry.images ?? [];
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      'INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      [entry.id, entry.workId, entry.note, entry.recordedAt, entry.updatedAt],
+    );
+    await writeImages(db, entry.id, images);
+  });
   notifyChanged();
 }
 
@@ -74,17 +103,35 @@ export async function updateEntryNote(db: SQLiteDatabase, id: string, note: stri
   notifyChanged();
 }
 
-export async function deleteWork(db: SQLiteDatabase, id: string): Promise<void> {
+export async function listImagePathsForWork(db: SQLiteDatabase, workId: string): Promise<string[]> {
+  const rows = await db.getAllAsync<{ path: string }>(
+    `SELECT i.path AS path FROM entry_images i JOIN entries e ON e.id = i.entry_id WHERE e.work_id = ? ORDER BY i.entry_id, i.position`,
+    [workId],
+  );
+  return rows.map((row) => row.path);
+}
+
+export async function listAllImagePaths(db: SQLiteDatabase): Promise<string[]> {
+  const rows = await db.getAllAsync<{ path: string }>('SELECT path FROM entry_images ORDER BY entry_id, position');
+  return rows.map((row) => row.path);
+}
+
+export async function deleteWork(db: SQLiteDatabase, id: string): Promise<string[]> {
+  const paths = await listImagePathsForWork(db, id);
   await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM entry_images WHERE entry_id IN (SELECT id FROM entries WHERE work_id = ?)', [id]);
     await db.runAsync('DELETE FROM entries WHERE work_id = ?', [id]);
     await db.runAsync('DELETE FROM works WHERE id = ?', [id]);
   });
   notifyChanged();
+  return paths;
 }
 
 export async function getEntry(db: SQLiteDatabase, id: string): Promise<Entry | null> {
   const row = await db.getFirstAsync<EntryRow>('SELECT * FROM entries WHERE id = ?', [id]);
-  return row ? toEntry(row) : null;
+  if (!row) return null;
+  const images = (await loadImageMap(db)).get(row.id) ?? [];
+  return toEntry(row, images);
 }
 
 export async function listEntries(db: SQLiteDatabase, workId: string): Promise<Entry[]> {
@@ -92,7 +139,8 @@ export async function listEntries(db: SQLiteDatabase, workId: string): Promise<E
     'SELECT * FROM entries WHERE work_id = ? ORDER BY recorded_at DESC, id DESC',
     [workId],
   );
-  return rows.map(toEntry);
+  const images = await loadImageMap(db);
+  return rows.map((row) => toEntry(row, images.get(row.id) ?? []));
 }
 
 export async function countWorks(db: SQLiteDatabase): Promise<number> {
@@ -152,8 +200,33 @@ export async function updateWork(db: SQLiteDatabase, id: string, title: string, 
   notifyChanged();
 }
 
-export async function deleteEntry(db: SQLiteDatabase, id: string): Promise<void> {
-  await db.runAsync('DELETE FROM entries WHERE id = ?', [id]);
+export async function deleteEntry(db: SQLiteDatabase, id: string): Promise<string[]> {
+  const images = (await loadImageMap(db)).get(id) ?? [];
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM entry_images WHERE entry_id = ?', [id]);
+    await db.runAsync('DELETE FROM entries WHERE id = ?', [id]);
+  });
+  notifyChanged();
+  return [...images];
+}
+
+/** 正文或插图有变化才写。两边正文都先去掉首尾空白。只改图也更新 updatedAt。 */
+export async function saveEntryEdit(
+  db: SQLiteDatabase,
+  id: string,
+  note: string,
+  images: readonly string[],
+  updatedAt: number,
+): Promise<void> {
+  const current = await getEntry(db, id);
+  if (!current) return;
+  const noteSame = normalizeNote(current.note) === normalizeNote(note);
+  const imagesSame = current.images.length === images.length && current.images.every((path, index) => path === images[index]);
+  if (noteSame && imagesSame) return;
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE entries SET note = ?, updated_at = ? WHERE id = ?', [noteSame ? current.note : note, updatedAt, id]);
+    await writeImages(db, id, images);
+  });
   notifyChanged();
 }
 
@@ -202,7 +275,8 @@ export async function queryTimeline(
       options.limit,
     ],
   );
-  return rows.map((row) => ({ ...toEntry(row), title: row.title, type: row.type }));
+  const images = await loadImageMap(db);
+  return rows.map((row) => ({ ...toEntry(row, images.get(row.id) ?? []), title: row.title, type: row.type }));
 }
 
 export async function readLibrary(db: SQLiteDatabase): Promise<{ works: Work[]; entries: Entry[] }> {
@@ -211,7 +285,8 @@ export async function readLibrary(db: SQLiteDatabase): Promise<{ works: Work[]; 
   await db.withTransactionAsync(async () => {
     works = await listWorks(db);
     const rows = await db.getAllAsync<EntryRow>('SELECT * FROM entries ORDER BY recorded_at DESC, id DESC');
-    entries = rows.map(toEntry);
+    const images = await loadImageMap(db);
+    entries = rows.map((row) => toEntry(row, images.get(row.id) ?? []));
   });
   return { works, entries };
 }
@@ -219,6 +294,7 @@ export async function readLibrary(db: SQLiteDatabase): Promise<{ works: Work[]; 
 /** 事务内清空并写入备份。失败时由调用方的事务回滚。 */
 export async function replaceLibrary(db: SQLiteDatabase, works: readonly Work[], entries: readonly Entry[]): Promise<void> {
   await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM entry_images');
     await db.runAsync('DELETE FROM entries');
     await db.runAsync('DELETE FROM works');
     for (const work of works) {
@@ -238,6 +314,7 @@ export async function replaceLibrary(db: SQLiteDatabase, works: readonly Work[],
         entry.recordedAt,
         entry.updatedAt,
       ]);
+      await writeImages(db, entry.id, entry.images ?? []);
     }
   });
   notifyChanged();

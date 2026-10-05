@@ -2,7 +2,6 @@ import {
   BACKUP_SCHEMA_VERSION,
   exportFileName,
   formatDateTime,
-  parseBackup,
   type BackupFile,
 } from '@guanyue/shared';
 import Constants from 'expo-constants';
@@ -14,11 +13,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { listAutoBackups, writeAutoBackup, type AutoBackupRow } from '@/backup/auto';
 import { backupDirectory } from '@/backup/directory';
-import { pickBackupText, saveBackupFile } from '@/backup/transfer';
+import { pickBackupBytes, saveBackupBytes, saveBackupFile } from '@/backup/transfer';
+import { interpretBackup, packBackupZip } from '@/backup/zip';
 import { Icon } from '@/components/Icon';
 import { Dialog, useToast } from '@/components/ui';
-import { countEntries, countWorks, getMeta, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
+import { countEntries, countWorks, getMeta, listAllImagePaths, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
 import { clearAllMemoryDrafts } from '@/draft/memory';
+import { clearIncoming, promoteIncoming, readEntryImageFiles, removeImages, stageIncoming } from '@/images/files';
 import { leave, tryEnter } from '@/ui/reentry';
 import { useDataSignal } from '@/db/signal';
 import { nowMs } from '@/lib/id';
@@ -43,7 +44,7 @@ export default function SettingsScreen() {
   const [entries, setEntries] = useState(0);
   const [lastExport, setLastExport] = useState<number | null>(null);
   const [autos, setAutos] = useState<AutoBackupRow[]>([]);
-  const [pending, setPending] = useState<BackupFile | null>(null);
+  const [pending, setPending] = useState<{ backup: BackupFile; files: Record<string, Uint8Array> } | null>(null);
   const [busy, setBusy] = useState(false);
   const exporting = useRef(false);
   const [bad, setBad] = useState<string | null>(null);
@@ -67,10 +68,15 @@ export default function SettingsScreen() {
     if (!tryEnter(exporting)) return;
     try {
       const library = await readLibrary(db);
+      const images = await readEntryImageFiles(library.entries);
+      if (!images) {
+        toast({ tone: 'err', message: '没有导出：备份里的插图不完整或无法读取' });
+        return;
+      }
       const stamp = nowMs();
       const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: library.entries };
       const filename = exportFileName(stamp, timeZone);
-      const result = await saveBackupFile(filename, JSON.stringify(file, null, 2));
+      const result = await saveBackupBytes(filename, packBackupZip(JSON.stringify(file), images));
       if (!result.ok) {
         if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
         return;
@@ -85,13 +91,20 @@ export default function SettingsScreen() {
   async function exportOne(row: AutoBackupRow) {
     if (!tryEnter(exporting)) return;
     try {
-      const raw = await backupDirectory().read(row.name);
-      if (!raw) {
-        toast({ tone: 'err', message: '没有导出：这份备份无法读取' });
-        return;
-      }
-      const filename = exportFileName(row.at, timeZone);
-      const result = await saveBackupFile(filename, raw);
+      const filename = row.name.endsWith('.json')
+        ? exportFileName(row.at, timeZone).replace(/\.zip$/i, '.json')
+        : exportFileName(row.at, timeZone);
+      const result = row.name.endsWith('.zip')
+        ? await (async () => {
+            const bytes = await backupDirectory().readBytes(row.name);
+            if (!bytes) return { ok: false as const, cancelled: false as const, message: '这份备份无法读取' };
+            return saveBackupBytes(filename, bytes);
+          })()
+        : await (async () => {
+            const raw = await backupDirectory().read(row.name);
+            if (!raw) return { ok: false as const, cancelled: false as const, message: '这份备份无法读取' };
+            return saveBackupFile(filename, raw);
+          })();
       if (!result.ok) {
         if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
         return;
@@ -103,18 +116,18 @@ export default function SettingsScreen() {
   }
 
   async function chooseFile() {
-    const picked = await pickBackupText();
+    const picked = await pickBackupBytes();
     if (!picked.ok) {
       if (!picked.cancelled) setBad(picked.message);
       return;
     }
-    const parsed = parseBackup(picked.text);
+    const parsed = interpretBackup(picked.bytes);
     if (!parsed.ok) {
       if (parsed.code === 'watchlog') setWatchlog(true);
       else setBad(parsed.message);
       return;
     }
-    setPending(parsed.backup);
+    setPending({ backup: parsed.backup, files: parsed.files });
   }
 
   async function restore() {
@@ -125,6 +138,13 @@ export default function SettingsScreen() {
       const localEntries = await countEntries(db);
       if (localWorks + localEntries > 0) {
         const library = await readLibrary(db);
+        const images = await readEntryImageFiles(library.entries);
+        if (!images) {
+          setPending(null);
+          setBusy(false);
+          toast({ tone: 'err', message: '自动备份没成功，这次没有恢复，当前数据没有变' });
+          return;
+        }
         const file: BackupFile = {
           app: 'guanyue',
           schemaVersion: BACKUP_SCHEMA_VERSION,
@@ -133,7 +153,7 @@ export default function SettingsScreen() {
           entries: library.entries,
         };
         try {
-          await writeAutoBackup(backupDirectory(), file, new Date());
+          await writeAutoBackup(backupDirectory(), file, new Date(), images);
         } catch {
           setPending(null);
           setBusy(false);
@@ -141,7 +161,21 @@ export default function SettingsScreen() {
           return;
         }
       }
-      await replaceLibrary(db, pending.works, pending.entries);
+      const previous = await listAllImagePaths(db);
+      const nextPaths = Object.keys(pending.files);
+      await stageIncoming(pending.files);
+      let committed = false;
+      try {
+        await replaceLibrary(db, pending.backup.works, pending.backup.entries);
+        committed = true;
+        await promoteIncoming(nextPaths);
+        const keep = new Set(nextPaths);
+        await removeImages(previous.filter((path) => !keep.has(path)));
+        await clearIncoming(nextPaths);
+      } catch (error) {
+        if (!committed) await clearIncoming(nextPaths);
+        throw error;
+      }
       clearAllMemoryDrafts();
       setPending(null);
       toast({ tone: 'ok', message: '已恢复' });
@@ -223,7 +257,7 @@ export default function SettingsScreen() {
         title="用这份备份恢复？"
         icon="upload"
         inset={28}
-        body={pending ? `导出于 ${formatDateTime(pending.exportedAt, now, timeZone)}` : ''}
+        body={pending ? `导出于 ${formatDateTime(pending.backup.exportedAt, now, timeZone)}` : ''}
         cancelLabel="取消"
         confirmLabel="替换并恢复"
         danger
@@ -234,8 +268,8 @@ export default function SettingsScreen() {
         onConfirm={() => void restore()}>
         {pending ? (
           <View style={{ marginTop: 12 }}>
-            {pending.works.length === 0 ? <Text style={{ color: palette.danger, fontWeight: '600', textAlign: 'center', marginBottom: 6 }}>这份备份里没有作品，恢复后本机的数据会全部清空</Text> : null}
-            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(19) }}>备份文件　{pending.works.length} 部作品 · {pending.entries.length} 条记录</Text>
+            {pending.backup.works.length === 0 ? <Text style={{ color: palette.danger, fontWeight: '600', textAlign: 'center', marginBottom: 6 }}>这份备份里没有作品，恢复后本机的数据会全部清空</Text> : null}
+            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(19) }}>备份文件　{pending.backup.works.length} 部作品 · {pending.backup.entries.length} 条记录</Text>
             <Text style={{ textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(19) }}>这台手机　{works} 部作品 · {entries} 条记录</Text>
             <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text2, fontSize: px(13.5), lineHeight: px(21) }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
           </View>

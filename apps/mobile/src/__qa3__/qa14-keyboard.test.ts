@@ -64,7 +64,7 @@ jest.mock('react-native', () => {
   });
   const listeners = { remove() {} };
   Object.assign(mockRN, {
-    View, Text: host('Text'), TextInput, ScrollView, Pressable,
+    View, Text: host('Text'), TextInput, Image: host('Image'), ScrollView, Pressable,
     KeyboardAvoidingView: host('KeyboardAvoidingView'),
     Modal: (p: any) => (p.visible ? h('Modal', p, p.children) : null),
     ActivityIndicator: host('ActivityIndicator'),
@@ -105,6 +105,27 @@ jest.mock('expo-router', () => ({
   useNavigation: () => mockNav,
 }));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: async () => ({ canceled: true, assets: [] }) }));
+jest.mock('expo-image-manipulator', () => ({
+  manipulateAsync: async () => ({ uri: 'file://crop.jpg' }),
+  SaveFormat: { JPEG: 'jpeg' },
+}));
+jest.mock('expo-file-system', () => {
+  class File {
+    exists = false;
+    uri = 'file://doc/images/x.jpg';
+    delete() {}
+    create() {}
+    write() {}
+    bytes() { return Promise.resolve(new Uint8Array()); }
+    copy() { return Promise.resolve(); }
+  }
+  class Directory {
+    exists = true;
+    create() {}
+  }
+  return { File, Directory, Paths: { document: { uri: 'file:///doc' }, cache: { uri: 'file:///cache' } } };
+});
 jest.mock('@/time/Timezone', () => ({ usePhoneTime: () => ({ timeZone: 'Asia/Shanghai', now: 0 }) }));
 jest.mock('@/db/repository', () => ({
   getWork: async () => ({ id: 'w1', title: '葬送的芙莉莲', type: 'MOVIE', createdAt: 1, updatedAt: 1 }),
