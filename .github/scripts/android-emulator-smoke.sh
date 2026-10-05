@@ -97,6 +97,32 @@ tap_desc() {
   tap_xy "$xy"
 }
 
+# 详情按记录时间倒序。10 月 15 日那条是拨快时钟存的，会压在后写的长正文上面。
+# 不能点屏幕上第一颗「记录操作」。
+tap_note_more() {
+  local needle="$1" i xy y
+  for i in $(seq 1 8); do
+    refresh_ui || return 1
+    xy=$(python3 "$ROOT/.github/scripts/entry_more.py" "$DUMP" "$needle" 2>/dev/null || true)
+    if [[ -n "$xy" ]]; then
+      y="${xy##* }"
+      if [[ "$y" -ge 180 && "$y" -le 2200 ]]; then
+        tap_xy "$xy"
+        return 0
+      fi
+      if [[ "$y" -lt 180 ]]; then
+        adb shell input swipe 540 800 540 1600 280 || true
+      else
+        adb shell input swipe 540 1700 540 800 280 || true
+      fi
+    else
+      adb shell input swipe 540 1700 540 800 280 || true
+    fi
+    sleep 0.45
+  done
+  return 1
+}
+
 ime_shown() {
   local dump
   dump=$(adb shell dumpsys input_method 2>/dev/null | tr -d '\r' || true)
@@ -1911,8 +1937,9 @@ shoot_long_share() {
   tap "添加记录" || return 1
   wait_screen 12 "保存记录" || return 1
   tap_desc "写一句话，选填" || true
-  for i in 1 2 3 4 5 6 7 8 9 10; do
-    adb shell input text "Line${i}xxxx" || true
+  # 每行够长，即使回车没进输入框，按分享画布宽度折行也会超过 8 行。
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    adb shell input text "Line${i}xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" || true
     adb shell input keyevent 66 || true
   done
   hide_keyboard
@@ -1922,7 +1949,7 @@ shoot_long_share() {
     capture "FAIL-long-note" || true
     return 1
   fi
-  tap_desc "记录操作" || return 1
+  tap_note_more "Line1" || { mark_fail "长正文那条没有点开记录操作"; capture "FAIL-long-note-more" || true; return 1; }
   tap "分享" || return 1
   if ! wait_screen 15 "分享预览" "全文见 App" "复制文字"; then
     mark_fail "长正文分享没有截断提示"
