@@ -96,7 +96,13 @@ jobs:
             src/images/exif.test.ts \
             src/share/text.test.ts \
             src/image.test.ts \
-            src/backup/auto.test.ts
+            src/backup/auto.test.ts \
+            src/backup/limits.test.ts \
+            src/images/still.test.ts \
+            src/images/sweep.test.ts \
+            src/share/truncate.test.ts \
+            src/images/frame.test.ts \
+            src/share/preview.test.ts
 
       - name: Prebuild Android
         working-directory: apps/mobile

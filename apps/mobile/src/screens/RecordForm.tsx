@@ -397,7 +397,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
                   )}
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="删除图片"
+                    accessibilityLabel={`删除第 ${index + 1} 张图片`}
                     onPress={() => dropImage(index)}
                     style={{ position: 'absolute', top: 0, right: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
                     <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: palette.text, alignItems: 'center', justifyContent: 'center' }}>
@@ -426,7 +426,18 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             accessibilityRole="button"
             accessibilityLabel={addButton.accessibilityLabel}
             onPress={() => void addImage()}
-            style={{ marginTop: 8, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: addButton.greyed ? palette.text3 : palette.lineField, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
+            style={({ pressed }) => ({
+              marginTop: 8,
+              minHeight: 48,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: addButton.greyed ? palette.text3 : palette.lineField,
+              backgroundColor: pressed ? palette.surfacePressed : 'transparent',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexDirection: 'row',
+              gap: 6,
+            })}>
             <Icon name="image" size={18} color={addButton.greyed ? palette.text3 : palette.accent} />
             <Text style={{ color: addButton.greyed ? palette.text3 : palette.accent, fontWeight: '600' }}>添加图片</Text>
           </Pressable>

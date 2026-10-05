@@ -133,6 +133,7 @@ export default function SettingsScreen() {
   async function restore() {
     if (!pending || busy) return;
     setBusy(true);
+    let committed = false;
     try {
       const localWorks = await countWorks(db);
       const localEntries = await countEntries(db);
@@ -164,7 +165,6 @@ export default function SettingsScreen() {
       const previous = await listAllImagePaths(db);
       const nextPaths = Object.keys(pending.files);
       await stageIncoming(pending.files);
-      let committed = false;
       try {
         await replaceLibrary(db, pending.backup.works, pending.backup.entries);
         committed = true;
@@ -180,7 +180,7 @@ export default function SettingsScreen() {
       setPending(null);
       toast({ tone: 'ok', message: '已恢复' });
     } catch {
-      toast({ tone: 'err', message: '恢复失败，原有数据没有改动' });
+      toast({ tone: 'err', message: committed ? '已恢复，有的图片没有写入' : '恢复失败，原有数据没有改动' });
     } finally {
       setBusy(false);
     }

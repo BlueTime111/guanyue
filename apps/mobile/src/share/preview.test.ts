@@ -21,6 +21,8 @@ describe('分享预览文案', () => {
   it('短票根仍导出长图，不写还有 N 张', () => {
     const ticket = readFileSync(join(process.cwd(), 'src/share/ShareTicket.tsx'), 'utf8');
     expect(ticket).toContain('shareEmptyBodyLabel');
+    expect(ticket).not.toContain('已编辑');
+    expect(ticket).toContain('onSettle={onImageLoad}');
     expect(ticket).not.toContain('还有');
     expect(ticket).not.toContain('切换主题');
   });
@@ -28,7 +30,11 @@ describe('分享预览文案', () => {
   it('长图跟随当前主题，预览页没有主题开关', () => {
     expect(source).toContain('useTheme()');
     expect(source).not.toContain('切换主题');
-    expect(source).toContain('progressOrDate: date');
+    expect(source).toContain('displayTime: when');
+    expect(source).toContain('formatDateTime');
+    expect(source).toContain('分享图预览：');
+    expect(source).toContain('startCaptureRef.current()');
+    expect(source).toContain('sharePngFileName');
   });
 });
 
@@ -47,7 +53,8 @@ describe('记录表单添加图片', () => {
     expect(source).toContain('>上移</Text>');
     expect(source).toContain('>下移</Text>');
     expect(source).toContain('>×</Text>');
-    expect(source).toContain('accessibilityLabel="删除图片"');
+    expect(source).toContain('accessibilityLabel={`删除第 ${index + 1} 张图片`}');
+    expect(source).toContain('palette.surfacePressed');
     expect(source).toContain('imagePickFailureMessage');
     const failure = source.slice(source.indexOf('if (picked.failure)'), source.indexOf('leave(picking)'));
     expect(failure).toContain('imagePickFailureMessage');
@@ -57,6 +64,21 @@ describe('记录表单添加图片', () => {
     expect(source).not.toContain('后移');
     expect(source).toContain("message: '每条记录最多 3 张'");
     expect(source).toContain('>添加图片</Text>');
+  });
+
+  it('详情和时间线交给同一份分享参数，票根不写已编辑', () => {
+    for (const file of ['src/app/work/[id]/index.tsx', 'src/app/timeline.tsx']) {
+      const page = readFileSync(join(process.cwd(), file), 'utf8');
+      const start = page.indexOf('<SharePreview');
+      const block = page.slice(start, page.indexOf('/>', start));
+      expect(block).toContain('recordedAt=');
+      expect(block).toContain('images=');
+      expect(block).not.toContain('updatedAt');
+    }
+    const preview = readFileSync(join(process.cwd(), 'src/share/SharePreview.tsx'), 'utf8');
+    const ticket = readFileSync(join(process.cwd(), 'src/share/ShareTicket.tsx'), 'utf8');
+    expect(preview).toContain('formatDate(');
+    expect(ticket).not.toContain('已编辑');
   });
 
   it('没有图片时不画空的图片区', () => {

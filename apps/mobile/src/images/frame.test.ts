@@ -36,6 +36,18 @@ describe('缺图占位', () => {
     renderer.act(() => {
       tree.unmount();
     });
+    const onSettle = jest.fn();
+    renderer.act(() => {
+      tree = renderer.create(createElement(ImageFrame, { uri: 'missing', width: 704, height: 396, radius: 16, onSettle }));
+    });
+    renderer.act(() => {
+      tree.root.findAllByType('Image')[0]?.props.onError?.();
+    });
+    expect(onSettle).toHaveBeenCalledTimes(1);
+    expect(texts(tree!)).toContain('图片无法显示');
+    renderer.act(() => {
+      tree.unmount();
+    });
   });
 
   it('图还在时不显示占位文案', () => {

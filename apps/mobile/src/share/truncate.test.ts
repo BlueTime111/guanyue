@@ -18,4 +18,20 @@ describe('分享正文 8 行', () => {
       fullInApp: true,
     });
   });
+
+  it('第 8 行放不下省略号时，换成这一行最后一个字', () => {
+    const lines = ['1', '2', '3', '4', '5', '6', '7', '第八行', '九'];
+    expect(layoutShareBody(lines, false)).toEqual({
+      lines: ['1', '2', '3', '4', '5', '6', '7', '第八…'],
+      fullInApp: true,
+    });
+    expect(layoutShareBody(['1', '2', '3', '4', '5', '6', '7', '行👍', '九'], false).lines[7]).toBe('行…');
+  });
+
+  it('第 8 行是空的就只显示省略号，不把前面的字拉下来', () => {
+    const laid = layoutShareBody(['1', '2', '3', '4', '5', '6', '第七行', '   ', '九']);
+    expect(laid.lines[6]).toBe('第七行');
+    expect(laid.lines[7]).toBe('…');
+    expect(laid.lines).toHaveLength(8);
+  });
 });

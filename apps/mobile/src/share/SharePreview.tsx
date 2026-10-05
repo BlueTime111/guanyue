@@ -1,4 +1,4 @@
-import { WORK_TYPE_LABEL, formatClock, formatDate, type WorkType } from '@guanyue/shared';
+import { WORK_TYPE_LABEL, formatClock, formatDate, formatDateTime, type WorkType } from '@guanyue/shared';
 import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -8,15 +8,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 
 import { Icon } from '@/components/Icon';
+import { SERIF } from '@/components/Ticket';
 import { PrimaryButton, QuietButton, useToast } from '@/components/ui';
-import { SHARE_CANVAS_WIDTH_PX } from '@/image';
+import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX } from '@/image';
+import { clearShareTemps } from '@/images/files';
+import { sharePngFileName } from '@/share/name';
 import { ShareTicket } from '@/share/ShareTicket';
 import { shareClipboardText } from '@/share/text';
 import { layoutShareBody, type ShareBodyLayout } from '@/share/truncate';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 
-/** 预览和导出用同一棵票根。分享不写数据库，也不改 updatedAt。 */
+function sameLines(current: readonly string[] | null, next: readonly string[]): boolean {
+  if (!current || current.length !== next.length) return false;
+  return current.every((line, index) => line === next[index]);
+}
+
+/** 预览和导出用同一棵票根。打开预览就开始出图。分享不写数据库，也不改 updatedAt。 */
 export function SharePreview({
   visible,
   onClose,
@@ -40,16 +48,37 @@ export function SharePreview({
   const { now, timeZone } = usePhoneTime();
   const screen = useWindowDimensions();
   const shot = useRef<View>(null);
-  const [layout, setLayout] = useState<ShareBodyLayout | null>(() => (note.trim() ? null : { lines: [], fullInApp: false }));
+  const inflight = useRef<Promise<string | null> | null>(null);
+  const toasted = useRef(false);
+  const generation = useRef(0);
+  const toastRef = useRef(toast);
+  const timeZoneRef = useRef(timeZone);
+  toastRef.current = toast;
+  timeZoneRef.current = timeZone;
+  const [measured, setMeasured] = useState<readonly string[] | null>(null);
+  const [ellipsisFits, setEllipsisFits] = useState(true);
+  const [probeDone, setProbeDone] = useState(false);
   const [loaded, setLoaded] = useState(0);
   const [height, setHeight] = useState(0);
+  const [fittedKey, setFittedKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [slowPreview, setSlowPreview] = useState(false);
   const [slowCapture, setSlowCapture] = useState(false);
   const clock = formatClock(recordedAt, timeZone);
   const date = formatDate(recordedAt, now, timeZone);
+  const when = formatDateTime(recordedAt, now, timeZone);
+  const emptyNote = note.trim().length === 0;
+  const eighth = measured && measured.length > 8 ? (measured[7] ?? '') : null;
+  const needsProbe = !emptyNote && eighth != null && eighth.trim().length > 0;
+  const layout: ShareBodyLayout | null = emptyNote
+    ? { lines: [], fullInApp: false }
+    : measured && (!needsProbe || probeDone)
+      ? layoutShareBody(measured, ellipsisFits)
+      : null;
+  const layoutKey = layout ? layout.lines.join('\n') : '';
+  const sized = layout != null && fittedKey === layoutKey && height > 0;
+  const ready = sized && loaded >= images.length;
 
-  const ready = layout != null && loaded >= images.length;
   useEffect(() => {
     if (!visible || ready) {
       setSlowPreview(false);
@@ -58,18 +87,77 @@ export function SharePreview({
     const timer = setTimeout(() => setSlowPreview(true), 400);
     return () => clearTimeout(timer);
   }, [visible, ready]);
+
+  useEffect(() => () => {
+    generation.current += 1;
+  }, []);
+
+  const startCaptureRef = useRef<() => Promise<string | null>>(async () => null);
+  startCaptureRef.current = () => {
+    if (inflight.current) return inflight.current;
+    const ticket = generation.current;
+    const slowTimer = setTimeout(() => setSlowCapture(true), 400);
+    const promise = (async () => {
+      try {
+        if (!shot.current) {
+          inflight.current = null;
+          return null;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 32));
+        if (ticket !== generation.current || !shot.current) return null;
+        clearShareTemps();
+        const uri = await captureRef(shot, { format: 'png', quality: 1, result: 'tmpfile' });
+        if (ticket !== generation.current) return null;
+        const dest = new File(Paths.cache, sharePngFileName(Date.now(), timeZoneRef.current));
+        if (dest.exists) dest.delete();
+        await new File(uri).copy(dest);
+        if (ticket !== generation.current) {
+          try {
+            if (dest.exists) dest.delete();
+          } catch {
+            // 预览已经关掉，这张临时图下一次冷启动再清。
+          }
+          return null;
+        }
+        console.log(`GuanyueSmoke SHARE_PNG ${dest.uri}`);
+        return dest.uri;
+      } catch {
+        inflight.current = null;
+        if (ticket === generation.current && !toasted.current) {
+          toasted.current = true;
+          toastRef.current({ tone: 'err', message: '没有生成分享图，请再试一次' });
+        }
+        return null;
+      } finally {
+        clearTimeout(slowTimer);
+        if (ticket === generation.current) setSlowCapture(false);
+      }
+    })();
+    inflight.current = promise;
+    return promise;
+  };
+
+  useEffect(() => {
+    if (!visible || !ready) return;
+    void startCaptureRef.current();
+  }, [visible, ready]);
+
   const scale = (Math.min(screen.width, 480) - 48) / SHARE_CANVAS_WIDTH_PX;
   const previewWidth = SHARE_CANVAS_WIDTH_PX * scale;
   const previewHeight = height * scale;
 
   function measure(lines: readonly string[]) {
-    setLayout((current) => current ?? layoutShareBody(lines));
-    setLoaded(0);
+    const cleaned = lines.map((line) => line.replace(/\n$/, ''));
+    if (sameLines(measured, cleaned)) return;
+    const line = cleaned.length > 8 ? (cleaned[7] ?? '') : '';
+    setEllipsisFits(true);
+    setProbeDone(!(cleaned.length > 8 && line.trim().length > 0));
+    setMeasured(cleaned);
   }
 
   async function copyText() {
     try {
-      await Clipboard.setStringAsync(shareClipboardText({ title, typeLabel: WORK_TYPE_LABEL[type], progressOrDate: date, note }));
+      await Clipboard.setStringAsync(shareClipboardText({ title, typeLabel: WORK_TYPE_LABEL[type], displayTime: when, note }));
       toast({ tone: 'ok', message: '已复制' });
     } catch {
       toast({ tone: 'err', message: '没有复制，请再试一次' });
@@ -77,32 +165,27 @@ export function SharePreview({
   }
 
   async function sharePng() {
-    if (!shot.current || !ready || busy) return;
+    if (!ready || busy) return;
     setBusy(true);
-    setSlowCapture(false);
-    const slowTimer = setTimeout(() => setSlowCapture(true), 400);
     try {
-      const uri = await captureRef(shot, { format: 'png', quality: 1, result: 'tmpfile' });
-      clearTimeout(slowTimer);
-      setSlowCapture(false);
-      const dest = new File(Paths.cache, 'guanyue-share.png');
-      if (dest.exists) dest.delete();
-      await new File(uri).copy(dest);
-      console.log(`GuanyueSmoke SHARE_PNG ${dest.uri}`);
+      const uri = await startCaptureRef.current();
+      if (!uri) {
+        if (!toasted.current) {
+          toasted.current = true;
+          toast({ tone: 'err', message: '没有生成分享图，请再试一次' });
+        }
+        return;
+      }
       if (!(await Sharing.isAvailableAsync())) {
         toast({ tone: 'err', message: '这台设备不能分享' });
         return;
       }
       try {
-        await Sharing.shareAsync(dest.uri, { mimeType: 'image/png', dialogTitle: '分享', UTI: 'public.png' });
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: '分享', UTI: 'public.png' });
       } catch {
         // 关掉系统分享面板不算失败，数据也不改。
       }
-    } catch {
-      toast({ tone: 'err', message: '没有生成分享图，请再试一次' });
     } finally {
-      clearTimeout(slowTimer);
-      setSlowCapture(false);
       setBusy(false);
     }
   }
@@ -128,6 +211,8 @@ export function SharePreview({
     />
   );
 
+  const previewLabel = `分享图预览：${title}，${WORK_TYPE_LABEL[type]}，${when}，正文…`;
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: palette.scrim }}>
@@ -141,8 +226,8 @@ export function SharePreview({
           <View style={{ width: 48 }} />
         </View>
         <ScrollView contentContainerStyle={{ alignItems: 'center', paddingBottom: 12, flexGrow: 1, justifyContent: 'center' }}>
-          {layout && height > 0 ? (
-            <View style={{ width: previewWidth, height: previewHeight, overflow: 'hidden' }}>
+          {sized ? (
+            <View accessible accessibilityLabel={previewLabel} style={{ width: previewWidth, height: previewHeight, overflow: 'hidden' }}>
               <View
                 style={{
                   width: SHARE_CANVAS_WIDTH_PX,
@@ -171,9 +256,29 @@ export function SharePreview({
           <QuietButton label="复制文字" disabled={!ready || busy} onPress={() => void copyText()} />
         </View>
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: -4000, top: 0 }}>
-          <View ref={shot} collapsable={false} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+          <View
+            key={layout ? layoutKey : 'measure'}
+            ref={shot}
+            collapsable={false}
+            onLayout={(event) => {
+              const next = event.nativeEvent.layout.height;
+              if (next > 0) setHeight(next);
+              if (layout) setFittedKey(layoutKey);
+            }}>
             {visible ? ticket(true) : null}
           </View>
+          {needsProbe && eighth ? (
+            <Text
+              accessible={false}
+              allowFontScaling={false}
+              onTextLayout={(event) => {
+                setEllipsisFits(event.nativeEvent.lines.length < 2);
+                setProbeDone(true);
+              }}
+              style={{ position: 'absolute', left: 0, top: 0, width: SHARE_IMAGE_WIDTH_PX, opacity: 0, fontFamily: SERIF, fontSize: 44, lineHeight: 72 }}>
+              {`${eighth}…`}
+            </Text>
+          ) : null}
         </View>
       </View>
     </Modal>

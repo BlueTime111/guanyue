@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
 import { createId } from '@/lib/id';
+import { isShareTempFileName, startupImageDeletes } from '@/images/sweepPlan';
 
 function partsOf(relative: string): string[] {
   return relative.split('/').filter((part) => part.length > 0 && part !== '.' && part !== '..');
@@ -126,6 +127,76 @@ export async function copyRelative(from: string, to: string): Promise<void> {
   const dest = imageFile(to);
   if (dest.exists) dest.delete();
   await imageFile(from).copy(dest);
+}
+
+function baseName(uri: string): string {
+  const trimmed = uri.replace(/\/+$/, '');
+  const cut = trimmed.lastIndexOf('/');
+  const raw = cut >= 0 ? trimmed.slice(cut + 1) : trimmed;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function listEntries(dir: Directory): (Directory | File)[] {
+  try {
+    if (!dir.exists) return [];
+    return dir.list();
+  } catch {
+    return [];
+  }
+}
+
+function deleteEntry(entry: Directory | File): void {
+  try {
+    if (entry.exists) entry.delete();
+  } catch {
+    // 单个文件删不掉不挡住启动，也不挡住下一次分享。
+  }
+}
+
+/** 生成新的分享图之前，清掉上一次留在缓存里的分享图。 */
+export function clearShareTemps(): void {
+  const cache = new Directory(Paths.cache);
+  for (const entry of listEntries(cache)) {
+    if (entry instanceof Directory) continue;
+    if (!isShareTempFileName(baseName(entry.uri))) continue;
+    deleteEntry(entry);
+  }
+}
+
+/**
+ * 迁移成功之后调用。正式目录里没有记录引用的文件删掉，选图临时目录清空，分享临时图也清。
+ * 单个文件失败不影响其余文件，也不把启动变成失败。
+ */
+export async function sweepStartupImages(referenced: readonly string[]): Promise<void> {
+  const keep = new Set(referenced);
+  const root = new Directory(Paths.document, 'images');
+  const onDisk: string[] = [];
+  const files = new Map<string, File>();
+  for (const entry of listEntries(root)) {
+    const name = baseName(entry.uri);
+    if (!(entry instanceof Directory)) {
+      const relative = `images/${name}`;
+      onDisk.push(relative);
+      files.set(relative, entry);
+      continue;
+    }
+    if (name === '.incoming') continue;
+    for (const child of listEntries(entry)) {
+      if (child instanceof Directory) continue;
+      const relative = `images/${name}/${baseName(child.uri)}`;
+      onDisk.push(relative);
+      files.set(relative, child);
+    }
+  }
+  for (const relative of startupImageDeletes(onDisk, keep)) {
+    const file = files.get(relative);
+    if (file) deleteEntry(file);
+  }
+  clearShareTemps();
 }
 
 export async function removeImages(paths: readonly string[]): Promise<void> {

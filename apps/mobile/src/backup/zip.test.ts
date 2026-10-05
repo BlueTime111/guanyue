@@ -1,5 +1,7 @@
 import { strFromU8, unzipSync, zipSync } from 'fflate';
 
+import { minimalJpeg } from '@/images/pixels';
+
 import { packBackupZip, readBackupZip } from './zip';
 
 const json = JSON.stringify({
@@ -29,7 +31,7 @@ const v1 = JSON.stringify({
 
 describe('备份 zip', () => {
   it('v2 打包再读回，图片字节还在', () => {
-    const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
+    const jpeg = minimalJpeg(32, 16);
     const packed = packBackupZip(json, { 'images/e1/0.jpg': jpeg });
     const parsed = readBackupZip(packed);
     expect(parsed.ok).toBe(true);

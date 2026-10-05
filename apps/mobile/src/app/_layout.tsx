@@ -1,7 +1,7 @@
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
 import * as SplashScreen from 'expo-splash-screen';
-import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
+import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -35,6 +35,17 @@ function installWebOutlineReset() {
 }
 
 installWebOutlineReset();
+
+async function openDatabase(db: SQLiteDatabase) {
+  await initDatabase(db);
+  try {
+    const { listAllImagePaths } = await import('@/db/repository');
+    const { sweepStartupImages } = await import('@/images/files');
+    await sweepStartupImages(await listAllImagePaths(db));
+  } catch {
+    // 清扫失败不挡住打开。迁移失败时不会走到这里。
+  }
+}
 
 function WebOutlineReset() {
   useEffect(() => {
@@ -112,7 +123,7 @@ export default function RootLayout() {
               <DbErrorBoundary onFailure={hideSplash.onFailure}>
                 {boot.error ? <InjectedFault kind={boot.error} /> : null}
                 <Suspense fallback={<Boot label="正在打开…" onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError} />}>
-                  <SQLiteProvider databaseName="guanyue.db" onInit={initDatabase} useSuspense>
+                  <SQLiteProvider databaseName="guanyue.db" onInit={openDatabase} useSuspense>
                     <Ready>
                       <Seed enabled={boot.seed} onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError}>
                         <ToastProvider>

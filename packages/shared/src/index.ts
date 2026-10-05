@@ -1,7 +1,7 @@
 export type { Entry, Work, WorkType } from './types.ts';
 export { WORK_TYPE_LABEL, WORK_TYPES, isEntryEdited, isWorkType } from './types.ts';
 
-export { countGraphemes } from './grapheme.ts';
+export { countGraphemes, splitGraphemes } from './grapheme.ts';
 
 export { isSameTitle, isWorkUnchanged, normalizeTitle, titleGraphemeCount, trimTitleEdges, validateTitle } from './title.ts';
 
@@ -46,13 +46,18 @@ export {
   sliceTimeline,
 } from './timeline.ts';
 
-export type { BackupErrorCode, BackupFailure, BackupFile, BackupResult, ParsedAutoBackupName } from './backup.ts';
+export type { BackupErrorCode, BackupFailure, BackupFile, BackupResult, BackupZipEntrySize, ParsedAutoBackupName } from './backup.ts';
 export {
   AUTO_BACKUP_KEEP,
+  BACKUP_ARCHIVE_MAX_BYTES,
   BACKUP_ERROR_TEXT,
+  BACKUP_IMAGE_MAX_BYTES,
+  BACKUP_JSON_MAX_BYTES,
+  BACKUP_MAX_COMPRESSION_RATIO,
   BACKUP_SCHEMA_VERSION,
   allocateAutoBackupFileName,
   autoBackupInstant,
+  backupZipSizeError,
   isAutoBackupFileName,
   autoBackupStamp,
   compareAutoBackupNames,

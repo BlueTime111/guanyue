@@ -1792,7 +1792,7 @@ add_image_record() {
       adb shell input swipe 540 1700 540 900 280 || true
       sleep 0.35
     done
-    shot_if "record-form-3-images" "上移" "下移" "添加图片" "删除图片" || mark_fail "三张图的记录表单不对"
+    shot_if "record-form-3-images" "上移" "下移" "添加图片" "substr:删除第" || mark_fail "三张图的记录表单不对"
   fi
   if ! tap "保存记录"; then
     mark_fail "没能保存 $note"

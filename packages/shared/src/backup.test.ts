@@ -5,6 +5,10 @@ import { isEntryEdited } from './types.ts';
 import {
   allocateAutoBackupFileName,
   autoBackupInstant,
+  BACKUP_ARCHIVE_MAX_BYTES,
+  BACKUP_IMAGE_MAX_BYTES,
+  BACKUP_JSON_MAX_BYTES,
+  backupZipSizeError,
   compareAutoBackupNames,
   parseBackup,
   planAutoBackupRetention,
@@ -223,4 +227,63 @@ test('v2 带图可以过，缺文件、越界、超过 3 张则失败', () => {
   );
   assert.equal(tooMany.ok, false);
   if (!tooMany.ok) assert.equal(tooMany.code, 'bad-images');
+});
+
+test('v1 带非空 images 是格式错误，不是缺图', () => {
+  const parsed = parseBackup(file({ entries: [{ ...entry, images: ['images/e1/0.jpg'] }] }));
+  assert.equal(parsed.ok, false);
+  if (!parsed.ok) {
+    assert.equal(parsed.code, 'bad-schema');
+    assert.equal(parsed.message, '备份格式不正确');
+  }
+  const empty = parseBackup(file({ entries: [{ ...entry, images: [] }] }));
+  assert.equal(empty.ok, true);
+});
+
+test('备份体积、单图和压缩比超限都是格式错误', () => {
+  const jsonOk = { name: 'backup.json', compressed: BACKUP_JSON_MAX_BYTES, uncompressed: BACKUP_JSON_MAX_BYTES };
+  assert.equal(backupZipSizeError([jsonOk]), null);
+  const jsonOver = backupZipSizeError([{ ...jsonOk, compressed: jsonOk.compressed + 1, uncompressed: jsonOk.uncompressed + 1 }]);
+  assert.equal(jsonOver?.code, 'bad-schema');
+  assert.equal(jsonOver?.message, '备份格式不正确');
+
+  const imageOk = { name: 'images/e1/0.jpg', compressed: BACKUP_IMAGE_MAX_BYTES, uncompressed: BACKUP_IMAGE_MAX_BYTES };
+  assert.equal(backupZipSizeError([imageOk]), null);
+  assert.equal(backupZipSizeError([{ ...imageOk, uncompressed: imageOk.uncompressed + 1, compressed: imageOk.compressed + 1 }])?.code, 'bad-schema');
+
+  assert.equal(backupZipSizeError([{ name: 'a.jpg', compressed: 10, uncompressed: 1000 }]), null);
+  assert.equal(backupZipSizeError([{ name: 'a.jpg', compressed: 10, uncompressed: 1001 }])?.code, 'bad-schema');
+  assert.equal(backupZipSizeError([{ name: 'a.jpg', compressed: 0, uncompressed: 1 }])?.code, 'bad-schema');
+
+  const chunk = BACKUP_IMAGE_MAX_BYTES;
+  const count = Math.floor(BACKUP_ARCHIVE_MAX_BYTES / chunk);
+  const packed = Array.from({ length: count }, (_, index) => ({
+    name: `images/e${index}/0.jpg`,
+    compressed: chunk,
+    uncompressed: chunk,
+  }));
+  const remain = BACKUP_ARCHIVE_MAX_BYTES - count * chunk;
+  packed.push({ name: 'tail.bin', compressed: remain, uncompressed: remain });
+  assert.equal(backupZipSizeError(packed), null);
+  packed.push({ name: 'over.bin', compressed: 1, uncompressed: 1 });
+  assert.equal(backupZipSizeError(packed)?.code, 'bad-schema');
+});
+
+test('同一张图被两条记录引用时整份恢复失败', () => {
+  const path = 'images/e1/0.jpg';
+  const parsed = parseBackup(
+    file({
+      schemaVersion: 2,
+      entries: [
+        { ...entry, images: [path] },
+        { ...entry, id: 'e2', images: [path] },
+      ],
+    }),
+    new Set([path]),
+  );
+  assert.equal(parsed.ok, false);
+  if (!parsed.ok) {
+    assert.equal(parsed.code, 'duplicate');
+    assert.equal(parsed.message, '备份里有重复的数据');
+  }
 });

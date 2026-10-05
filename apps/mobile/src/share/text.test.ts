@@ -1,14 +1,14 @@
 import { shareClipboardText } from './text';
 
 describe('复制文字', () => {
-  it('第一行是作品名、类型和票根上的日期，后面是全文，没有页脚', () => {
+  it('第一行第三段是记录的显示时间，后面是全文，没有页脚', () => {
     const body = Array.from({ length: 9 }, (_, index) => `第${index + 1}行`).join('\n');
     expect(shareClipboardText({
       title: '葬送的芙莉莲',
       typeLabel: '漫画',
-      progressOrDate: '10月15日',
+      displayTime: '10月15日 21:08',
       note: body,
-    })).toBe(`葬送的芙莉莲 · 漫画 · 10月15日
+    })).toBe(`葬送的芙莉莲 · 漫画 · 10月15日 21:08
 
 第1行
 第2行
@@ -22,13 +22,13 @@ describe('复制文字', () => {
     expect(shareClipboardText({
       title: '葬送的芙莉莲',
       typeLabel: '漫画',
-      progressOrDate: '10月15日',
+      displayTime: '10月15日 21:08',
       note: body,
     })).not.toContain('来自观阅');
     expect(shareClipboardText({
       title: '葬送的芙莉莲',
       typeLabel: '漫画',
-      progressOrDate: '10月15日',
+      displayTime: '10月15日 21:08',
       note: body,
     })).not.toContain('全文见 App');
   });
@@ -37,7 +37,7 @@ describe('复制文字', () => {
     expect(shareClipboardText({
       title: '葬送的芙莉莲',
       typeLabel: '漫画',
-      progressOrDate: '   ',
+      displayTime: '   ',
       note: '有些故事。',
     })).toBe(`葬送的芙莉莲 · 漫画
 
@@ -48,8 +48,14 @@ describe('复制文字', () => {
     expect(shareClipboardText({
       title: '葬送的芙莉莲',
       typeLabel: '漫画',
-      progressOrDate: '10月15日',
+      displayTime: '10月15日 21:08',
       note: '  \n',
-    })).toBe('葬送的芙莉莲 · 漫画 · 10月15日');
+    })).toBe('葬送的芙莉莲 · 漫画 · 10月15日 21:08');
+    expect(shareClipboardText({
+      title: '葬送的芙莉莲',
+      typeLabel: '漫画',
+      displayTime: '2025年10月15日 21:08',
+      note: '',
+    })).toBe('葬送的芙莉莲 · 漫画 · 2025年10月15日 21:08');
   });
 });

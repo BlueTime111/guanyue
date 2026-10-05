@@ -84,7 +84,17 @@ export function isSafeImagePath(path: string): boolean {
   return /^images\/[A-Za-z0-9_-]+\/[0-2]\.jpg$/.test(path);
 }
 
-function checkImages(value: unknown, files?: ReadonlySet<string>): { ok: true; images: string[] } | BackupFailure {
+function checkImages(
+  value: unknown,
+  files: ReadonlySet<string> | undefined,
+  schema: number,
+  seenImages: Set<string>,
+): { ok: true; images: string[] } | BackupFailure {
+  if (schema === 1) {
+    if (value == null) return { ok: true, images: [] };
+    if (Array.isArray(value) && value.length === 0) return { ok: true, images: [] };
+    return fail('bad-schema');
+  }
   if (value == null) return { ok: true, images: [] };
   if (!Array.isArray(value) || value.length > 3) return fail('bad-images');
   const images: string[] = [];
@@ -98,6 +108,10 @@ function checkImages(value: unknown, files?: ReadonlySet<string>): { ok: true; i
       if (!files.has(path)) return fail('bad-images');
     }
   }
+  for (const path of images) {
+    if (seenImages.has(path)) return fail('duplicate');
+    seenImages.add(path);
+  }
   return { ok: true, images };
 }
 
@@ -105,7 +119,9 @@ function checkEntry(
   item: unknown,
   seen: ReadonlySet<string>,
   workIds: ReadonlySet<string>,
-  files?: ReadonlySet<string>,
+  files: ReadonlySet<string> | undefined,
+  schema: number,
+  seenImages: Set<string>,
 ): { ok: true; entry: Entry } | BackupFailure {
   if (!isObject(item)) return fail('incomplete');
   const { id, workId, note, recordedAt, updatedAt } = item;
@@ -124,7 +140,7 @@ function checkEntry(
   if (seen.has(id)) return fail('duplicate');
   if (!isNonNegativeInt(recordedAt) || !isNonNegativeInt(updatedAt)) return fail('bad-time');
   if (!workIds.has(workId)) return fail('orphan');
-  const images = checkImages(item.images, files);
+  const images = checkImages(item.images, files, schema, seenImages);
   if (!images.ok) return images;
   return { ok: true, entry: { id, workId, note, recordedAt, updatedAt, images: images.images } };
 }
@@ -161,8 +177,9 @@ export function parseBackup(raw: string, files?: ReadonlySet<string>): BackupRes
 
   const entries: Entry[] = [];
   const entryIds = new Set<string>();
+  const seenImages = new Set<string>();
   for (const item of parsed.entries) {
-    const checked = checkEntry(item, entryIds, workIds, files);
+    const checked = checkEntry(item, entryIds, workIds, files, schema, seenImages);
     if (!checked.ok) return checked;
     entryIds.add(checked.entry.id);
     entries.push(checked.entry);
@@ -244,6 +261,44 @@ export function planAutoBackupRetention(
     keep: sorted.filter((name) => newest.has(name)),
     remove: sorted.filter((name) => !newest.has(name)),
   };
+}
+
+export const BACKUP_JSON_MAX_BYTES = 50 * 1024 * 1024;
+export const BACKUP_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
+export const BACKUP_ARCHIVE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+export const BACKUP_MAX_COMPRESSION_RATIO = 100;
+
+export interface BackupZipEntrySize {
+  name: string;
+  /** 压缩后字节。0 且未压缩大于 0 视为无限压缩比。 */
+  compressed: number;
+  uncompressed: number;
+}
+
+function isByteCount(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+/**
+ * 在解压之前用中央目录里的大小拒绝炸弹和超限文件。
+ * 压缩比按未压缩 / 压缩，大于 100 才拒绝。正好 100 可以通过。
+ * `backup.json` 单独按 50MB，其余每个条目按 20MB。全体未压缩之和不超过 2GB。
+ */
+export function backupZipSizeError(entries: readonly BackupZipEntrySize[]): BackupFailure | null {
+  let total = 0;
+  for (const entry of entries) {
+    if (!isByteCount(entry.compressed) || !isByteCount(entry.uncompressed)) return fail('bad-schema');
+    if (entry.uncompressed > entry.compressed * BACKUP_MAX_COMPRESSION_RATIO) return fail('bad-schema');
+    total += entry.uncompressed;
+    if (total > BACKUP_ARCHIVE_MAX_BYTES) return fail('bad-schema');
+    const name = entry.name.replaceAll('\\', '/');
+    if (name === 'backup.json') {
+      if (entry.uncompressed > BACKUP_JSON_MAX_BYTES) return fail('bad-schema');
+    } else if (entry.uncompressed > BACKUP_IMAGE_MAX_BYTES) {
+      return fail('bad-schema');
+    }
+  }
+  return null;
 }
 
 /** 从文件名读出 UTC 时间，不读文件内容。 */

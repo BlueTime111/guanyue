@@ -7,6 +7,7 @@ import GraphemerImport from 'graphemer';
  */
 interface Splitter {
   countGraphemes(value: string): number;
+  splitGraphemes(value: string): string[];
 }
 
 function splitterCtor(value: unknown): (new () => Splitter) | null {
@@ -23,4 +24,8 @@ const splitter = new Ctor();
 
 export function countGraphemes(value: string): number {
   return splitter.countGraphemes(value);
+}
+
+export function splitGraphemes(value: string): string[] {
+  return splitter.splitGraphemes(value);
 }
