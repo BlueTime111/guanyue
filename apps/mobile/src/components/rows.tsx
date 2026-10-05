@@ -10,7 +10,7 @@ import {
   type WorkType,
 } from '@guanyue/shared';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
@@ -19,11 +19,25 @@ import { foldToggleBox, WORK_NAME_VISUAL_GAP, workNameHitRect } from '@/list/hit
 import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
-import { STUB_CLOCK_TEXT } from '@/text/stubClock';
+import { STUB_CLOCK_TEXT, STUB_DATE_TEXT, STUB_TEXT_INSET } from '@/text/stubClock';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useSerif } from '@/theme/font';
 import { useTheme } from '@/theme/Theme';
 import type { Palette } from '@/theme/palette';
+
+/** 原生 Text 会把样式里的行高再乘系统字号。点击区和名称占位要用画出来的高度。网页的 useType 已经乘过。 */
+function drawnTextLine(design: number | undefined, fallback: number, fontScale: number): number {
+  const base = design ?? fallback;
+  return Platform.OS === 'web' ? base : base * fontScale;
+}
+
+function StubInset({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <View accessibilityLabel={label} style={{ width: '100%', paddingHorizontal: STUB_TEXT_INSET, alignItems: 'center' }}>
+      {children}
+    </View>
+  );
+}
 
 function typeColor(palette: Palette, type: WorkType): { fg: string; bg: string } {
   if (type === 'MOVIE') return { fg: palette.movie, bg: palette.movieBg };
@@ -74,7 +88,7 @@ export function ListWorkRow({
   timeZone: string;
   onPress: () => void;
 }) {
-  const { palette, scheme } = useTheme();
+  const { palette } = useTheme();
   const serif = useSerif();
   const px = usePx();
   const longName = countGraphemes(work.title) > 24;
@@ -96,10 +110,12 @@ export function ListWorkRow({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => ({ marginHorizontal: 16, marginBottom: 8, borderRadius: 10, backgroundColor: pressed ? palette.surfacePressed : 'transparent' })}>
+      style={{ marginHorizontal: 16, marginBottom: 8, borderRadius: 10 }}>
+      {({ pressed }) => (
       <TicketCard
         variant="list"
         palette={palette}
+        backgroundColor={pressed ? palette.surfacePressed : palette.card}
         stub={
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 40, height: 40, borderRadius: 9, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ fontSize: px(18), fontWeight: '700', color: colors.fg }}>
@@ -127,6 +143,7 @@ export function ListWorkRow({
           </View>
         }
       />
+      )}
     </Pressable>
   );
 }
@@ -150,6 +167,7 @@ export function FoldingNote({
   const serif = useSerif();
   const type = useType(16, 26);
   const foldType = useType(13, 20);
+  const fontScale = useFontScale();
   const [width, setWidth] = useState(0);
   const [lines, setLines] = useState(0);
   const [measured, setMeasured] = useState({ text, display: text });
@@ -164,7 +182,7 @@ export function FoldingNote({
     includeFontPadding: false as const,
   };
   const narrow = Math.max(1, width - avoidRight);
-  const foldBox = foldToggleBox(foldType.lineHeight ?? 20);
+  const foldBox = foldToggleBox(drawnTextLine(foldType.lineHeight, 20, fontScale));
   useEffect(() => {
     if (!overflow) onFoldFrame?.(null);
   }, [onFoldFrame, overflow]);
@@ -324,9 +342,11 @@ export function DetailTicket({
           variant="mini"
           palette={palette}
           stub={
-            <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: px(18), fontWeight: '700', fontVariant: ['tabular-nums'] }}>
-              {clock}
-            </Text>
+            <StubInset>
+              <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: px(18), fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+                {clock}
+              </Text>
+            </StubInset>
           }
           body={
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -346,12 +366,12 @@ export function DetailTicket({
       variant="record"
       palette={palette}
       stub={
-        <View accessibilityLabel={stubLabel} style={{ alignItems: 'center' }}>
-          <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
-          {parts.year ? <Text style={{ marginTop: 2, color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>{parts.year}</Text> : null}
-          <Text style={{ marginTop: parts.year ? 0 : 2, color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight, fontVariant: ['tabular-nums'] }}>{parts.date}</Text>
-          {edited ? <Text style={{ marginTop: 3, color: palette.text3, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>已编辑</Text> : null}
-        </View>
+        <StubInset label={stubLabel}>
+          <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
+          {parts.year ? <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', marginTop: 2, textAlign: 'center', color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>{parts.year}</Text> : null}
+          <Text {...STUB_DATE_TEXT} style={{ alignSelf: 'stretch', marginTop: parts.year ? 0 : 2, textAlign: 'center', color: palette.text2, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight, fontVariant: ['tabular-nums'] }}>{parts.date}</Text>
+          {edited ? <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', marginTop: 3, textAlign: 'center', color: palette.text3, fontSize: dateType.fontSize, lineHeight: dateType.lineHeight }}>已编辑</Text> : null}
+        </StubInset>
       }
       body={
         <View>
@@ -387,28 +407,35 @@ export function TimelineTicket({
   const px = usePx();
   const timeType = useType(15, 20);
   const nameType = useType(14, 20);
-  const nameLine = nameType.lineHeight ?? 20;
+  const fontScale = useFontScale();
+  const nameLine = drawnTextLine(nameType.lineHeight, 20, fontScale);
   const [nameText, setNameText] = useState({ y: 0, height: nameLine });
   const [noteOffset, setNoteOffset] = useState(0);
   const [foldInNote, setFoldInNote] = useState<{ y: number; height: number } | null>(null);
   const foldTop = foldInNote == null ? null : noteOffset + foldInNote.y;
   const nameHit = workNameHitRect(nameText.y, nameText.height, foldTop);
+  const [namePressed, setNamePressed] = useState(false);
   const kind = useType(11, 15);
   const colors = typeColor(palette, type);
   const clock = formatClock(recordedAt, timeZone);
   if (!note) {
     return (
       <Pressable accessibilityRole="link" accessibilityLabel={`${clock}，打开作品 ${title}，${WORK_TYPE_LABEL[type]}，记录了一次`} onPress={onOpen} style={{ marginHorizontal: 16, marginBottom: 6 }}>
+        {({ pressed }) => (
         <TicketCard
           variant="mini"
           palette={palette}
+          backgroundColor={pressed ? palette.surfacePressed : palette.card}
           stub={
-            <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontWeight: '700', fontSize: px(13), lineHeight: px(18), fontVariant: ['tabular-nums'] }}>
-              {clock}
-            </Text>
+            <StubInset>
+              <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', textAlign: 'center', color: palette.text, fontWeight: '700', fontSize: px(13), lineHeight: px(18), fontVariant: ['tabular-nums'] }}>
+                {clock}
+              </Text>
+            </StubInset>
           }
           body={<MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]}${INLINE_DOT}记录了一次`} />}
         />
+        )}
       </Pressable>
     );
   }
@@ -417,11 +444,12 @@ export function TimelineTicket({
       <TicketCard
         variant="record"
         palette={palette}
+        backgroundColor={namePressed ? palette.surfacePressed : palette.card}
         stub={
-          <View accessibilityLabel={`${clock}，${WORK_TYPE_LABEL[type]}`} style={{ alignItems: 'center' }}>
-            <Text {...STUB_CLOCK_TEXT} style={{ width: '100%', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
+          <StubInset label={`${clock}，${WORK_TYPE_LABEL[type]}`}>
+            <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
             <Text style={{ marginTop: 3, color: colors.fg, fontSize: kind.fontSize, fontWeight: '700', letterSpacing: 1 }}>{WORK_TYPE_LABEL[type]}</Text>
-          </View>
+          </StubInset>
         }
         body={
           <View style={{ position: 'relative' }}>
@@ -459,6 +487,8 @@ export function TimelineTicket({
               accessibilityRole="link"
               accessibilityLabel={`打开作品 ${title}`}
               onPress={onOpen}
+              onPressIn={() => setNamePressed(true)}
+              onPressOut={() => setNamePressed(false)}
               style={{ position: 'absolute', left: 0, right: 0, top: nameHit.top, height: nameHit.height, zIndex: 1 }}
             />
           </View>

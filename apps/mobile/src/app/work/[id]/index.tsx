@@ -200,11 +200,14 @@ export default function WorkDetailScreen() {
       <Dialog
         visible={confirmEntry != null}
         title="删除这条记录？"
+        icon="trash"
+        iconTone="danger"
         body="删除后无法恢复。"
         cancelLabel="取消"
         confirmLabel="删除"
         danger
         busy={busy}
+        a11yBusyLabel="正在删除"
         onCancel={() => setConfirmEntry(null)}
         onConfirm={() => void removeEntry()}>
         {confirmEntry ? (
@@ -219,11 +222,14 @@ export default function WorkDetailScreen() {
       <Dialog
         visible={confirmWork}
         title={`删除《${work.title}》？`}
+        icon="trash"
+        iconTone="danger"
         body={deleteWorkBody(entries.length)}
         cancelLabel="取消"
         confirmLabel="删除"
         danger
         busy={busy}
+        a11yBusyLabel="正在删除"
         onCancel={() => setConfirmWork(false)}
         onConfirm={() => void removeWork()}
       />

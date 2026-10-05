@@ -24,7 +24,7 @@
 
 ## 工程
 
-单仓。共享规则在 `packages/shared`（纯 TypeScript，可单测）。安卓应用在 `apps/mobile`（Expo、Expo Router、NativeWind、expo-sqlite）。
+单仓。共享规则在 `packages/shared`（纯 TypeScript，可单测）。安卓应用在 `apps/mobile`（Expo、Expo Router、expo-sqlite）。
 
 ```bash
 npm install

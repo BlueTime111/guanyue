@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { EmptyMark, ListWorkRow, SectionLabel } from '@/components/rows';
-import { AnchoredMenu, Chip, PrimaryButton, Sheet, useAnchor } from '@/components/ui';
+import { AnchoredMenu, Chip, PrimaryButton, RadioRow, Sheet, useAnchor } from '@/components/ui';
 import { getMeta, listWorkSummaries, setMeta } from '@/db/repository';
 import { useDataSignal } from '@/db/signal';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -122,7 +122,7 @@ export default function WorksScreen() {
         <EmptyMark title="添加你的第一部作品" body="漫画、电影、剧集都可以。之后每看一次，就记一笔。" action={<PrimaryButton label="添加作品" icon="plus" onPress={() => router.push('/work/new')} />} />
       ) : (
         <>
-          <View style={{ marginHorizontal: 16, height: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 }}>
+          <View style={{ marginHorizontal: 16, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 }}>
             <Icon name="search" size={19} color={palette.placeholder} />
             <TextInput
               accessibilityLabel="搜索作品名称"
@@ -166,6 +166,7 @@ export default function WorksScreen() {
               data={rows}
               keyExtractor={(item) => item.key}
               stickyHeaderIndices={sticky}
+              removeClippedSubviews={false}
               contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + 84 + 16 + 52 * k }}
               ListHeaderComponent={
                 <View style={{ minHeight: 36, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -206,20 +207,15 @@ export default function WorksScreen() {
             ['name', '名称', '按拼音和字母，数字在前'],
           ] as const
         ).map(([id, label, hint]) => (
-          <Pressable key={id} accessibilityRole="radio" accessibilityState={{ selected: sort === id }} onPress={() => void chooseSort(id)} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: sort === id ? 6 : 2, borderColor: sort === id ? palette.accent : palette.track }} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: sort === id ? palette.accent : palette.text, fontSize: px(16), fontWeight: sort === id ? '600' : '400' }}>{label}</Text>
-              <Text style={{ color: palette.text3, fontSize: px(12), lineHeight: px(16) }}>{hint}</Text>
-            </View>
-          </Pressable>
+          <RadioRow key={id} label={label} hint={hint} selected={sort === id} onPress={() => void chooseSort(id)} />
         ))}
       </Sheet>
       <AnchoredMenu
+        pin="end"
         visible={more.open}
         anchor={more.anchor}
         onClose={() => more.setOpen(false)}
-        items={[{ label: '数据与备份', icon: 'download', onPress: () => router.push('/settings') }]}
+        items={[{ label: '数据与备份', icon: 'db', onPress: () => router.push('/settings') }]}
       />
     </View>
   );

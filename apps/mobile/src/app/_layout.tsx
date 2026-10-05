@@ -1,5 +1,3 @@
-import '../global.css';
-
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
 import * as SplashScreen from 'expo-splash-screen';
@@ -7,12 +5,12 @@ import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { readBootQuery } from '@/app/bootQuery';
+import { readBootQuery } from '@/lib/bootQuery';
 import { BottomNav } from '@/components/BottomNav';
-import { ToastProvider } from '@/components/ui';
+import { PrimaryButton, ToastProvider } from '@/components/ui';
 import { initDatabase } from '@/db/migrate';
 import { seedShowcase } from '@/dev/seed';
 import { FONT_LOAD_TIMEOUT_MS, fontGateReady, resolveSerifFamily } from '@/theme/fontGate';
@@ -25,18 +23,54 @@ import { TimezoneProvider } from '@/time/Timezone';
 
 void SplashScreen.preventAutoHideAsync();
 
-export function ErrorBoundary({ error }: ErrorBoundaryProps) {
-  const { palette } = useTheme();
+const WEB_OUTLINE_RESET = "input, textarea, button, [role='button'] { outline: none !important; box-shadow: none !important; }";
+
+function installWebOutlineReset() {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+  if (document.getElementById('guanyue-outline-reset')) return;
+  const style = document.createElement('style');
+  style.id = 'guanyue-outline-reset';
+  style.textContent = WEB_OUTLINE_RESET;
+  document.head.appendChild(style);
+}
+
+installWebOutlineReset();
+
+function WebOutlineReset() {
   useEffect(() => {
+    installWebOutlineReset();
+  }, []);
+  return null;
+}
+
+function ErrorFallback({ error, retry }: ErrorBoundaryProps) {
+  const { palette } = useTheme();
+  const insets = useSafeAreaInsets();
+  useEffect(() => {
+    installWebOutlineReset();
     void SplashScreen.hideAsync();
   }, []);
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.bg, paddingHorizontal: 24 }}>
-      <Text style={{ fontSize: 16, fontWeight: '700', color: palette.text }}>应用打不开</Text>
-      <Text style={{ marginTop: 8, textAlign: 'center', fontSize: 14, lineHeight: 20, color: palette.text2 }}>
-        {error.message || '请重新打开'}
+    <View style={{ flex: 1, backgroundColor: palette.bg, paddingHorizontal: 24, paddingBottom: insets.bottom + 16 }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ textAlign: 'center', fontSize: 16, fontWeight: '700', color: palette.text }}>观阅遇到问题，没能打开</Text>
+        <View style={{ marginTop: 20 }}>
+          <PrimaryButton compact label="重新打开" onPress={() => { void retry(); }} />
+        </View>
+      </View>
+      <Text numberOfLines={3} style={{ textAlign: 'center', fontSize: 12, lineHeight: 16, color: palette.text2 }}>
+        {error.message}
       </Text>
     </View>
+  );
+}
+
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return (
+    <SafeAreaProvider>
+      <WebOutlineReset />
+      <ErrorFallback {...props} />
+    </SafeAreaProvider>
   );
 }
 
@@ -70,6 +104,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      <WebOutlineReset />
       <FontProvider serif={serif}>
         <FontScaleProvider forced={boot.fontScale}>
           <ThemeProvider forced={boot.scheme}>

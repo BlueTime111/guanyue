@@ -1,0 +1,535 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+// qa14 — SPEC v0.3.4 §4.2：作品页主按钮不被键盘挡住。
+// 键盘弹起时按钮 bottom = keyboardHeight + 12；收起时 = insets.bottom + 16。
+// 聚焦的输入要滚到按钮和键盘之上。下拉可用高度按键盘上沿和按钮上沿里更高的那条计算。
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+const mockBridge: {
+  show: Array<(event: { endCoordinates?: { height?: number; screenY?: number } }) => void>;
+  hide: Array<() => void>;
+  scrolls: Array<{ y: number; animated?: boolean }>;
+  buttonTop: number;
+  buttonHeight: number;
+  windowWidth: number;
+} = {
+  show: [],
+  hide: [],
+  scrolls: [],
+  buttonTop: 736,
+  buttonHeight: 52,
+  windowWidth: 393,
+};
+const mockRN: any = {};
+jest.mock('react-native', () => {
+  const React = require('react');
+  const h = React.createElement;
+  const host = (name: string) => {
+    const C = React.forwardRef((props: any, ref: any) => h(name, { ...props, ref }, props.children));
+    C.displayName = name;
+    return C;
+  };
+  const View = React.forwardRef((props: any, ref: any) => {
+    React.useImperativeHandle(ref, () => ({
+      measureInWindow(cb: (x: number, y: number, w: number, h: number) => void) {
+        const style = mockRN.StyleSheet.flatten(props.style) ?? {};
+        if (style.paddingHorizontal === 16 && style.paddingBottom != null) {
+          cb(16, mockBridge.buttonTop, 340, mockBridge.buttonHeight);
+        }
+      },
+    }));
+    return h('View', props, props.children);
+  });
+  const Pressable = React.forwardRef((props: any, ref: any) => {
+    const style = typeof props.style === 'function' ? props.style({ pressed: false }) : props.style;
+    const children = typeof props.children === 'function' ? props.children({ pressed: false }) : props.children;
+    return h('Pressable', { ...props, style, ref }, children);
+  });
+  const ScrollView = React.forwardRef((props: any, ref: any) => {
+    React.useImperativeHandle(ref, () => ({
+      scrollTo(opts: { y: number; animated?: boolean }) {
+        mockBridge.scrolls.push(opts);
+      },
+    }));
+    return h('ScrollView', props, props.children);
+  });
+  let textInputMounts = 0;
+  const TextInput = React.forwardRef((props: any, ref: any) => {
+    const mountId = React.useRef(0);
+    if (mountId.current === 0) {
+      textInputMounts += 1;
+      mountId.current = textInputMounts;
+    }
+    return h('TextInput', { ...props, ref, mountId: mountId.current }, props.children);
+  });
+  const listeners = { remove() {} };
+  Object.assign(mockRN, {
+    View, Text: host('Text'), TextInput, ScrollView, Pressable,
+    KeyboardAvoidingView: host('KeyboardAvoidingView'),
+    Modal: (p: any) => (p.visible ? h('Modal', p, p.children) : null),
+    ActivityIndicator: host('ActivityIndicator'),
+    Keyboard: {
+      addListener(event: string, cb: (event?: { endCoordinates?: { height?: number; screenY?: number } }) => void) {
+        const list = event === 'keyboardDidHide' ? mockBridge.hide : mockBridge.show;
+        list.push(cb as (event: { endCoordinates?: { height?: number; screenY?: number } }) => void);
+        return {
+          remove() {
+            const index = list.indexOf(cb as (event: { endCoordinates?: { height?: number; screenY?: number } }) => void);
+            if (index >= 0) list.splice(index, 1);
+          },
+        };
+      },
+    },
+    Platform: { OS: 'android', Version: 35, select: (o: any) => (o.android ?? o.native ?? o.default) },
+    StyleSheet: { create: (s: any) => s, flatten: (s: any) => (Array.isArray(s) ? Object.assign({}, ...s.flat(Infinity).filter(Boolean)) : s ?? {}), hairlineWidth: 1, absoluteFill: {} },
+    PixelRatio: { get: () => 3, getFontScale: () => 1, roundToNearestPixel: (n: number) => n },
+    Dimensions: { get: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }), addEventListener: () => listeners },
+    Appearance: { getColorScheme: () => 'light', addChangeListener: () => listeners },
+    AppState: { currentState: 'active', addEventListener: () => listeners },
+    BackHandler: { addEventListener: () => listeners },
+    useColorScheme: () => 'light',
+    useWindowDimensions: () => ({ width: mockBridge.windowWidth, height: 852, scale: 3, fontScale: 1 }),
+  });
+  return mockRN;
+});
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 32, bottom: 48, left: 0, right: 0 }) }));
+jest.mock('@/components/Icon', () => {
+  const { createElement: h } = require('react');
+  return { Icon: (p: any) => h('Icon', p) };
+});
+jest.mock('@/theme/font', () => ({ useSerif: () => 'serif' }));
+const mockNav = { addListener: () => () => {}, dispatch() {} };
+const mockDb = {};
+jest.mock('expo-router', () => ({
+  router: { back() {}, replace() {} },
+  useNavigation: () => mockNav,
+}));
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock('@/time/Timezone', () => ({ usePhoneTime: () => ({ timeZone: 'Asia/Shanghai', now: 0 }) }));
+jest.mock('@/db/repository', () => ({
+  getWork: async () => ({ id: 'w1', title: '葬送的芙莉莲', type: 'MOVIE', createdAt: 1, updatedAt: 1 }),
+  getEntry: async () => null,
+  entryExists: async () => false,
+  insertWorkOnce: async () => {},
+  insertEntry: async () => {},
+  listWorkSummaries: async () => [],
+  updateWork: async () => {},
+  updateEntryNote: async () => {},
+}));
+jest.mock('react-native-svg', () => {
+  const { createElement: h } = require('react');
+  const host = (name: string) => (props: any) => h(name, props, props.children);
+  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path') };
+});
+
+const { createElement } = require('react');
+const TR = require('react-test-renderer');
+const { act } = TR;
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+const { ThemeProvider } = require('@/theme/Theme');
+const ui = require('@/components/ui');
+const { WorkForm } = require('@/screens/WorkForm');
+const dock = require('@/keyboard/dock');
+const { RecordForm } = require('@/screens/RecordForm');
+const { FontScaleProvider } = require('@/theme/scale');
+
+const trees: any[] = [];
+function render(el: any) {
+  let tree: any;
+  act(() => {
+    tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, el));
+  });
+  trees.push(tree);
+  return tree;
+}
+afterEach(() => {
+  act(() => {
+    for (const tree of trees) tree.unmount();
+  });
+  trees.length = 0;
+  mockBridge.show.length = 0;
+  mockBridge.hide.length = 0;
+  mockBridge.scrolls.length = 0;
+  mockBridge.buttonTop = 736;
+  mockBridge.buttonHeight = 52;
+  mockBridge.windowWidth = 393;
+});
+
+const flat = (s: any): any => mockRN.StyleSheet.flatten(s) ?? {};
+const INSET = 48;
+const WINDOW = 852;
+
+function emitShow(height: number, screenY?: number) {
+  act(() => {
+    for (const cb of [...mockBridge.show]) cb({ endCoordinates: { height, screenY: screenY ?? WINDOW - height } });
+  });
+}
+function emitHide() {
+  act(() => {
+    for (const cb of [...mockBridge.hide]) cb();
+  });
+}
+function buttonGap(tree: any, label: string) {
+  let node = tree.root.findAll((n: any) => n.props.accessibilityLabel === label)[0];
+  expect(node).toBeTruthy();
+  while (node) {
+    const style = flat(node.props?.style);
+    if (style.paddingHorizontal === 16 && style.paddingBottom != null) return style.paddingBottom;
+    node = node.parent;
+  }
+  return undefined;
+}
+function avoiding(tree: any) {
+  return tree.root.findAll((n: any) => n.type === 'KeyboardAvoidingView')[0];
+}
+function formScroll(tree: any) {
+  return tree.root.findAll((n: any) => n.type === 'ScrollView' && n.props.contentContainerStyle)[0];
+}
+
+describe('qa14 按钮跟着键盘', () => {
+  it('键盘弹起时按钮距键盘上沿 12，收起 = insets.bottom + 16；窗口底边距还要加上键盘高度', () => {
+    expect(dock.dockedButtonGap(300, INSET)).toBe(12);
+    expect(dock.dockedButtonGap(0, INSET)).toBe(INSET + 16);
+    expect(dock.dockedButtonOffset(300, INSET)).toBe(312);
+    expect(dock.dockedButtonOffset(0, INSET)).toBe(INSET + 16);
+  });
+
+  it('滚动区不再把键盘高度加第二次', () => {
+    expect(dock.formScrollPadding()).toBe(16);
+  });
+
+  it('下拉天花板用键盘 screenY 和按钮实测上沿，不看窗口高里有没有导航栏', () => {
+    const legacy = (windowHeight: number, keyboardHeight: number, buttonHeight: number) => {
+      const keyboardTop = windowHeight - keyboardHeight;
+      const buttonTop = windowHeight - (keyboardHeight + 12) - buttonHeight;
+      return Math.min(keyboardTop, buttonTop);
+    };
+    // 2× 按钮高 70，不是 52。窗口含导航栏是 852，不含是 804。旧算法两条不一样。
+    expect(legacy(852, 300, 70)).not.toBe(legacy(804, 300, 70));
+    const keyboardScreenY = 552;
+    const measuredButtonTop = 400;
+    expect(dock.menuCeilingY(keyboardScreenY, measuredButtonTop)).toBe(400);
+    expect(dock.menuCeilingY(keyboardScreenY, measuredButtonTop)).toBe(dock.menuCeilingY(keyboardScreenY, measuredButtonTop));
+    expect(dock.menuCeilingY(null, 736)).toBe(736);
+    expect(dock.menuCeilingY(380, 460)).toBe(380);
+  });
+
+  it('字段已经在预留区之上时不用滚；被挡住时滚到预留区上沿', () => {
+    expect(dock.scrollToClear(10, 52, 700, dock.formScrollPadding())).toBe(0);
+    expect(dock.scrollToClear(400, 52, 200, dock.formScrollPadding())).toBe(268);
+  });
+
+  it('新建页：创建作品随键盘上移，名称保持自动聚焦，聚焦输入滚出来', () => {
+    const tree = render(createElement(WorkForm, { mode: 'new' }));
+    const input = tree.root.findByProps({ accessibilityLabel: '作品名称，必填，最多 100 个字' });
+    expect(input.props.autoFocus).toBe(true);
+    expect(avoiding(tree).props.behavior).toBe('padding');
+    expect(buttonGap(tree, '创建作品')).toBe(INSET + 16);
+    expect(flat(formScroll(tree).props.contentContainerStyle).paddingBottom).toBe(16);
+    expect(formScroll(tree).props.keyboardShouldPersistTaps).toBe('handled');
+    expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(736);
+
+    mockBridge.buttonTop = 400;
+    mockBridge.buttonHeight = 70;
+    act(() => {
+      formScroll(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 700 } } });
+      input.props.onLayout({ nativeEvent: { layout: { x: 0, y: 400, width: 300, height: 52 } } });
+    });
+    mockBridge.scrolls.length = 0;
+    emitShow(300, 552);
+    expect(buttonGap(tree, '创建作品')).toBe(12);
+    expect(flat(formScroll(tree).props.contentContainerStyle).paddingBottom).toBe(16);
+    expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(400);
+    act(() => {
+      formScroll(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 200 } } });
+    });
+    expect(mockBridge.scrolls).toEqual([{ y: 268, animated: false }]);
+
+    const typeField = tree.root.findByProps({ accessibilityLabel: '作品类型，必选，当前未选择' });
+    act(() => {
+      typeField.props.onLayout({ nativeEvent: { layout: { x: 0, y: 520, width: 300, height: 52 } } });
+    });
+    mockBridge.scrolls.length = 0;
+    act(() => {
+      typeField.props.onPress();
+    });
+    expect(mockBridge.scrolls).toEqual([{ y: 388, animated: false }]);
+
+    mockBridge.buttonTop = 736;
+    mockBridge.buttonHeight = 52;
+    emitHide();
+    expect(buttonGap(tree, '创建作品')).toBe(INSET + 16);
+    expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(736);
+  });
+
+  it('编辑页：保存用同一套底边距，名称不自动聚焦', async () => {
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, createElement(WorkForm, { mode: 'edit', workId: 'w1' })));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const input = tree.root.findByProps({ accessibilityLabel: '作品名称，必填，最多 100 个字' });
+    expect(input.props.autoFocus).toBe(false);
+    expect(avoiding(tree).props.behavior).toBe('padding');
+    expect(buttonGap(tree, '保存')).toBe(INSET + 16);
+    emitShow(300);
+    expect(buttonGap(tree, '保存')).toBe(12);
+    expect(tree.root.findByProps({ accessibilityLabel: '保存' })).toBeTruthy();
+  });
+
+  it('下拉可用高度按这条天花板收短；不传时首页「更多」仍用屏幕底', () => {
+    const anchor = { x: 32, y: 200, width: 300, height: 52 };
+    const items = [{ label: '漫画', icon: 'manga', onPress() {} }];
+    const frame = (limitY?: number) => {
+      const tree = render(createElement(ui.AnchoredMenu, { visible: true, anchor, onClose() {}, items, ...(limitY == null ? {} : { limitY }) }));
+      return tree.root
+        .findAll((n: any) => n.type === 'View')
+        .map((n: any) => flat(n.props.style))
+        .find((style: any) => style.position === 'absolute');
+    };
+    expect(frame().maxHeight).toBe(532);
+    expect(frame(500).maxHeight).toBe(228);
+    // 窗口高 852 含导航栏 48，键盘高 300 时 screenY = 552、按钮 measureInWindow = 400。
+    // 窗口高 804 不含导航栏时，同一物理位置的 screenY / 按钮顶各减 48。两组参数不同。
+    const nav = 48;
+    const withNavKeyboardY = 552;
+    const withNavButtonTop = 400;
+    const withNavAnchorY = 100;
+    const withoutNavKeyboardY = withNavKeyboardY - nav;
+    const withoutNavButtonTop = withNavButtonTop - nav;
+    const withoutNavAnchorY = withNavAnchorY - nav;
+    const withNav = dock.menuCeilingY(withNavKeyboardY, withNavButtonTop);
+    const withoutNav = dock.menuCeilingY(withoutNavKeyboardY, withoutNavButtonTop);
+    expect(withNavKeyboardY).not.toBe(withoutNavKeyboardY);
+    expect(withNavButtonTop).not.toBe(withoutNavButtonTop);
+    expect(withNav).toBe(withNavButtonTop);
+    expect(withoutNav).toBe(withoutNavButtonTop);
+    const placed = (anchorY: number, limitY: number) => {
+      const anchor = { x: 32, y: anchorY, width: 300, height: 52 };
+      const menuItems = ['漫画', '电影', '剧集', '小说', '纪录', '其他'].map((label) => ({ label, icon: 'manga', onPress() {} }));
+      const tree = render(createElement(ui.AnchoredMenu, { visible: true, anchor, onClose() {}, items: menuItems, limitY }));
+      return tree.root
+        .findAll((n: any) => n.type === 'View')
+        .map((n: any) => flat(n.props.style))
+        .find((style: any) => style.position === 'absolute');
+    };
+    const withFrame = placed(withNavAnchorY, withNav as number);
+    const withoutFrame = placed(withoutNavAnchorY, withoutNav as number);
+    expect(withFrame.maxHeight).toBe(withoutFrame.maxHeight);
+    expect(withFrame.top + withFrame.maxHeight).toBeLessThanOrEqual(withNavButtonTop);
+    expect(withoutFrame.top + withoutFrame.maxHeight).toBeLessThanOrEqual(withoutNavButtonTop);
+    const bottom = (limitY: number) => {
+      const style = frame(limitY);
+      return style.top + style.maxHeight;
+    };
+    expect(bottom(dock.menuCeilingY(380, 460) as number)).toBeLessThanOrEqual(460);
+  });
+
+  it.each([
+    [1, 31],
+    [1.3, 36],
+    [2, 34],
+  ])('记录页 %s×：lineHeight 是 30，横线间距来自实测，7 行纸放下 7 行', async (scale, measured) => {
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(
+        createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: scale }, createElement(RecordForm, { workId: 'w1' }))),
+      );
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const note = tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' });
+    const probe = tree.root.findByProps({ testID: 'paper-line-probe' });
+    const noteStyle = flat(note.props.style);
+    const probeStyle = flat(probe.props.style);
+    expect(noteStyle.lineHeight).toBe(30);
+    expect(noteStyle.fontSize).toBe(17);
+    expect(noteStyle.includeFontPadding).toBe(false);
+    expect(probeStyle.fontFamily).toBe(noteStyle.fontFamily);
+    expect(probeStyle.fontSize).toBe(noteStyle.fontSize);
+    expect(probeStyle.lineHeight).toBe(noteStyle.lineHeight);
+    expect(probeStyle.includeFontPadding).toBe(false);
+    expect(probeStyle.position).toBe('absolute');
+    expect(probeStyle.opacity).toBe(0);
+    expect(probe.props.accessibilityElementsHidden).toBe(true);
+    expect(probe.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(flat(note.parent.props.style).height).toBeCloseTo(30 * scale * 7);
+    act(() => {
+      probe.props.onTextLayout({ nativeEvent: { lines: [{ height: measured, text: '字' }] } });
+    });
+    expect(flat(note.parent.props.style).height).toBeCloseTo(measured * 7);
+    expect(flat(note.props.style).height).toBeCloseTo(measured * 7);
+    expect(flat(note.props.style).lineHeight).toBe(30);
+    const guides = note.parent.findAll((node: any) => node.type === 'View' && flat(node.props.style).position === 'absolute');
+    expect(guides).toHaveLength(7);
+    guides.forEach((guide: any, index: number) => {
+      expect(flat(guide.props.style).top).toBeCloseTo(measured * (index + 1) - 1);
+    });
+    if (scale === 2) {
+      expect(avoiding(tree).props.behavior).toBe('padding');
+      expect(buttonGap(tree, '保存记录')).toBe(INSET + 16);
+      emitShow(300);
+      expect(flat(note.parent.props.style).height).toBeCloseTo(measured * 3);
+      expect(buttonGap(tree, '保存记录')).toBe(12);
+      expect(tree.root.findByProps({ accessibilityLabel: '保存记录' })).toBeTruthy();
+    }
+  });
+
+  it('安卓 softwareKeyboardLayoutMode 仍是 resize；两端 KeyboardAvoidingView 都是 padding', () => {
+    const app = JSON.parse(readFileSync(join(process.cwd(), 'app.json'), 'utf8'));
+    expect(app.expo.android.softwareKeyboardLayoutMode).toBe('resize');
+    const record = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
+    const work = readFileSync(join(process.cwd(), 'src/screens/WorkForm.tsx'), 'utf8');
+    expect(record).toContain('behavior="padding"');
+    expect(work).toContain('behavior="padding"');
+    expect(record).not.toContain("Platform.OS === 'ios' ? 'padding'");
+    expect(work).toContain("autoFocus={mode === 'new'}");
+    expect(work).not.toMatch(/position:\s*'fixed'/);
+    expect(record).toContain('onTextLayout');
+    expect(record).toContain('paperBlockHeight');
+    expect(record).toContain('useMeasuredFirstLine');
+    expect(record).toContain('includeFontPadding: false');
+    expect(record).toContain('no-hide-descendants');
+    expect(record).toContain('? 30 * fontScale : 30');
+  });
+
+  it('信纸在字号、宽度、深浅色变化后重新测量，值不变不再写', async () => {
+    let tree: any;
+    const mount = (scheme: 'light' | 'dark', scale: number) =>
+      createElement(ThemeProvider, { forced: scheme }, createElement(FontScaleProvider, { forced: scale }, createElement(RecordForm, { workId: 'w1' })));
+    await act(async () => {
+      tree = TR.create(mount('light', 1));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const probe = () => tree.root.findByProps({ testID: 'paper-line-probe' });
+    const paperHeight = () => flat(probe().parent.parent ? tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' }).parent.props.style : {}).height;
+    const noteParent = () => tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' }).parent;
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 40, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    mockBridge.windowWidth = 320;
+    await act(async () => {
+      tree.update(mount('light', 1));
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    const stale = probe().props.onTextLayout;
+    mockBridge.windowWidth = 280;
+    await act(async () => {
+      stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+      tree.update(mount('light', 1));
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    act(() => {
+      stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 7);
+    await act(async () => {
+      tree.update(mount('dark', 1));
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(32 * 7);
+    const beforeScale = probe().props.onTextLayout;
+    await act(async () => {
+      beforeScale({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
+      tree.update(mount('dark', 1.3));
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 7);
+    act(() => {
+      beforeScale({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 7);
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36.2, text: '字' }] } });
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 7);
+    expect(paperHeight()).toBeCloseTo(36 * 7);
+  });
+
+  it('深浅色变化后行高测量被去重，探针换 key 重挂载后仍能重新量到', async () => {
+    mockBridge.windowWidth = 393;
+    let tree: any;
+    const mount = (scheme: 'light' | 'dark') =>
+      createElement(ThemeProvider, { forced: scheme }, createElement(FontScaleProvider, { forced: 1 }, createElement(RecordForm, { workId: 'w1' })));
+    await act(async () => {
+      tree = TR.create(mount('light'));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const probe = () => tree.root.findAll((n: any) => n.type === 'Text' && n.props.testID === 'paper-line-probe')[0];
+    const input = () => tree.root.findAll((n: any) => n.type === 'TextInput')[0];
+    const noteParent = () => input().parent;
+    const reactKey = (node: any) => {
+      let fiber = node._currentFiber();
+      while (fiber) {
+        if (fiber.key != null) return fiber.key;
+        fiber = fiber.return;
+      }
+      return null;
+    };
+    act(() => {
+      input().props.onChangeText('还没保存');
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(input().props.value).toBe('还没保存');
+    const inputMount = input().props.mountId;
+    const inputKey = reactKey(input());
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    const keyBefore = reactKey(probe());
+    const stale = probe().props.onTextLayout;
+    await act(async () => {
+      // 原生去重：只改深浅色时旧探针不再派发 onTextLayout。晚到的旧事件也不能写回。
+      stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+      tree.update(mount('dark'));
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(reactKey(probe())).not.toBe(keyBefore);
+    expect(input().props.mountId).toBe(inputMount);
+    expect(input().props.value).toBe('还没保存');
+    expect(reactKey(input())).toBe(inputKey);
+    mockBridge.windowWidth = 280;
+    await act(async () => {
+      tree.update(mount('dark'));
+    });
+    expect(input().props.mountId).toBe(inputMount);
+    expect(input().props.value).toBe('还没保存');
+    expect(reactKey(input())).toBe(inputKey);
+    act(() => {
+      stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 38, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(38 * 7);
+    expect(input().props.value).toBe('还没保存');
+    mockBridge.windowWidth = 393;
+  });
+});

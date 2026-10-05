@@ -1,6 +1,5 @@
 const path = require('path');
 const { getDefaultConfig } = require('expo/metro-config');
-const { withNativeWind } = require('nativewind/metro');
 
 const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, '../..');
@@ -18,11 +17,9 @@ if (!config.resolver.assetExts.includes('otf')) {
   config.resolver.assetExts.push('otf');
 }
 
-const wrapped = withNativeWind(config, { input: './src/global.css' });
-
-const upstreamEnhance = wrapped.server?.enhanceMiddleware;
-wrapped.server = wrapped.server ?? {};
-wrapped.server.enhanceMiddleware = (middleware, server) => {
+const upstreamEnhance = config.server?.enhanceMiddleware;
+config.server = config.server ?? {};
+config.server.enhanceMiddleware = (middleware, server) => {
   const base = upstreamEnhance ? upstreamEnhance(middleware, server) : middleware;
   return (req, res, next) => {
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -31,8 +28,8 @@ wrapped.server.enhanceMiddleware = (middleware, server) => {
   };
 };
 
-const upstreamResolve = wrapped.resolver.resolveRequest;
-wrapped.resolver.resolveRequest = (context, moduleName, platform) => {
+const upstreamResolve = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (platform === 'web' && moduleName === 'expo-sqlite') {
     return context.resolveRequest(context, path.resolve(projectRoot, 'src/shims/expo-sqlite.web.tsx'), platform);
   }
@@ -40,4 +37,4 @@ wrapped.resolver.resolveRequest = (context, moduleName, platform) => {
   return context.resolveRequest(context, moduleName, platform);
 };
 
-module.exports = wrapped;
+module.exports = config;

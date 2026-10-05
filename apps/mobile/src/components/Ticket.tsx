@@ -83,12 +83,15 @@ export function TicketCard({
   stub,
   body,
   accessibilityLabel,
+  backgroundColor,
 }: {
   variant: TicketVariant;
   palette: Palette;
   stub: ReactNode;
   body: ReactNode;
   accessibilityLabel?: string;
+  /** 按下时整张票根（存根和正文）换成 surface-pressed。缺口、描边、打孔、阴影不跟它走。 */
+  backgroundColor?: string;
 }) {
   const [height, setHeight] = useState(0);
   const { scheme } = useTheme();
@@ -100,7 +103,7 @@ export function TicketCard({
       accessibilityLabel={accessibilityLabel}
       onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
       style={{
-        backgroundColor: palette.card,
+        backgroundColor: backgroundColor ?? palette.card,
         borderRadius: corner,
         borderWidth: 1,
         borderColor: palette.cardLine,

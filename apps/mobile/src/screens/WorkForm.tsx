@@ -2,10 +2,11 @@ import { WORK_TYPE_LABEL, WORK_TYPES, countGraphemes, formatDateTime, isSameTitl
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { dockedButtonGap, formScrollPadding, menuCeilingY, scrollToClear, useKeyboardFrame } from '@/keyboard/dock';
 import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } from '@/components/ui';
 import { workTypeIcon } from '@/copy/dialogs';
 import { getWork, insertWorkOnce, listWorkSummaries, updateWork } from '@/db/repository';
@@ -23,6 +24,10 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const db = useSQLiteContext();
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardFrame();
+  const keyboardHeight = keyboard.height;
+  const buttonRef = useRef<View>(null);
+  const [buttonTop, setButtonTop] = useState<number | null>(null);
   const navigation = useNavigation();
   const toast = useToast();
   const { now, timeZone } = usePhoneTime();
@@ -44,9 +49,23 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const [askLeave, setAskLeave] = useState(false);
   const menu = useAnchor();
   const allowLeave = useRef(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollY = useRef(0);
+  const viewportH = useRef(0);
+  const nameBox = useRef({ y: 0, height: 0 });
+  const typeBox = useRef({ y: 0, height: 0 });
+  const focusedField = useRef<'name' | 'type' | null>(mode === 'new' ? 'name' : null);
   const saving = useRef(false);
   const pending = useRef<Readonly<{ type: string; payload?: object; source?: string; target?: string }> | null>(null);
   const draftKey = mode === 'edit' && workId ? `draft:work:${workId}` : 'draft:work:new';
+  const measureButton = () => {
+    buttonRef.current?.measureInWindow((_x, y, _width, height) => {
+      if (height > 0) setButtonTop((prev) => (prev === y ? prev : y));
+    });
+  };
+  useEffect(() => {
+    measureButton();
+  }, [keyboardHeight, keyboard.screenY, insets.bottom]);
 
   useEffect(() => {
     let cancel = false;
@@ -97,6 +116,26 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
     });
     return sub;
   }, [navigation, dirty]);
+
+  function clearField(box: { y: number; height: number }) {
+    const reserve = formScrollPadding();
+    const delta = scrollToClear(box.y, box.height, viewportH.current, reserve, scrollY.current);
+    if (delta === 0 || !scrollRef.current) return false;
+    const y = Math.max(0, scrollY.current + delta);
+    scrollRef.current.scrollTo({ y, animated: false });
+    scrollY.current = y;
+    return true;
+  }
+
+  function revealFocused() {
+    const which = focusedField.current;
+    const box = which === 'name' ? nameBox.current : which === 'type' ? typeBox.current : null;
+    if (box) clearField(box);
+  }
+
+  useEffect(() => {
+    revealFocused();
+  }, [keyboardHeight, insets.bottom]);
 
   const liveCount = countGraphemes(title.replace(/\r\n|\n|\r/g, ' '));
   const summaryFor = useMemo(() => {
@@ -158,12 +197,25 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   if (!ready) return <View style={{ flex: 1, backgroundColor: palette.bg }} />;
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
       <View style={{ minHeight: structuralSize(APP_BAR_BASE, fontScale), flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="back" size={22} color={palette.accent} />
         </Pressable>
       </View>
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: formScrollPadding() }}
+        scrollEventThrottle={16}
+        onScroll={(event) => {
+          scrollY.current = event.nativeEvent.contentOffset.y;
+        }}
+        onLayout={(event) => {
+          viewportH.current = event.nativeEvent.layout.height;
+          revealFocused();
+        }}>
       <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
         <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>{mode === 'new' ? '添加作品' : '编辑作品'}</Text>
         <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>
@@ -177,6 +229,15 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           accessibilityLabel="作品名称，必填，最多 100 个字"
           autoFocus={mode === 'new'}
           value={title}
+          onFocus={() => {
+            focusedField.current = 'name';
+            clearField(nameBox.current);
+          }}
+          onLayout={(event) => {
+            const { y, height } = event.nativeEvent.layout;
+            nameBox.current = { y, height };
+            if (focusedField.current === 'name') clearField(nameBox.current);
+          }}
           onChangeText={(value) => {
             setTitle(value.replace(/\r\n|\n|\r/g, ' '));
             setTitleError('');
@@ -185,14 +246,18 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           placeholderTextColor={palette.placeholder}
           style={{
             marginTop: 8,
-            height: 52,
+            minHeight: 52,
             borderRadius: 14,
             borderWidth: titleError ? 1.5 : 1,
             borderColor: titleError ? palette.danger : palette.lineField,
             backgroundColor: palette.surface,
             paddingHorizontal: 16,
+            paddingVertical: 14,
             color: palette.text,
             fontSize: inputType.fontSize,
+            lineHeight: inputType.lineHeight,
+            includeFontPadding: false,
+            textAlignVertical: 'center',
           }}
         />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -207,7 +272,17 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           ref={menu.ref}
           accessibilityRole="button"
           accessibilityLabel={`作品类型，必选，当前${type ? WORK_TYPE_LABEL[type] : '未选择'}`}
-          onPress={menu.measure}
+          onLayout={(event) => {
+            const { y, height } = event.nativeEvent.layout;
+            typeBox.current = { y, height };
+            if (focusedField.current === 'type') clearField(typeBox.current);
+          }}
+          onPress={() => {
+            focusedField.current = 'type';
+            const moved = clearField(typeBox.current);
+            if (moved) queueMicrotask(() => menu.measure());
+            else menu.measure();
+          }}
           style={{
             marginTop: 8,
             minHeight: 52,
@@ -216,10 +291,11 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
             borderColor: typeError ? palette.danger : palette.lineField,
             backgroundColor: palette.surface,
             paddingHorizontal: 16,
+            paddingVertical: 14,
             flexDirection: 'row',
             alignItems: 'center',
           }}>
-          <Text style={{ flex: 1, color: type ? palette.text : palette.placeholder, fontSize: inputType.fontSize }}>{type ? WORK_TYPE_LABEL[type] : '请选择类型'}</Text>
+          <Text style={{ flex: 1, color: type ? palette.text : palette.placeholder, fontSize: inputType.fontSize, lineHeight: inputType.lineHeight, includeFontPadding: false, textAlignVertical: 'center' }}>{type ? WORK_TYPE_LABEL[type] : '请选择类型'}</Text>
           <Icon name="down" size={20} color={palette.text2} />
         </Pressable>
         {typeError ? <FieldError message={typeError} /> : null}
@@ -230,16 +306,22 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           </Text>
         </View>
       </View>
-      <View style={{ flex: 1 }} />
-      <View style={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) }}>
+      </ScrollView>
+      <View
+        ref={buttonRef}
+        onLayout={measureButton}
+        style={{ paddingHorizontal: 16, paddingBottom: dockedButtonGap(keyboardHeight, insets.bottom) }}>
         <PrimaryButton label={mode === 'new' ? '创建作品' : '保存'} busy={busy} onPress={() => void persist(false)} />
       </View>
       <AnchoredMenu
+        pin="anchor"
+        limitY={menuCeilingY(keyboardHeight > 0 ? keyboard.screenY : null, buttonTop) ?? undefined}
         visible={menu.open}
         anchor={menu.anchor}
         onClose={() => menu.setOpen(false)}
         items={WORK_TYPES.map((item) => ({
           label: WORK_TYPE_LABEL[item],
+          icon: workTypeIcon(item),
           selected: type === item,
           onPress: () => {
             setType(item);
@@ -272,6 +354,8 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       <Dialog
         visible={askLeave}
         title="放弃修改？"
+        icon="pen"
+        iconTone="neutral"
         body="还没有保存，离开后这次填写不会保留。"
         cancelLabel="继续编辑"
         confirmLabel="放弃"
@@ -287,6 +371,6 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
           else router.back();
         }}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
