@@ -6,6 +6,11 @@
   ui_dump.py desc <dump.xml> <content-desc prefix>
       Print the center of the clickable node whose content-desc starts with the prefix.
 
+  ui_dump.py row <dump.xml> <label>
+      Print the center of the clickable row that owns this label.
+      Directory grids put the name on a non-clickable TextView inside a clickable card.
+      Exact text or content-desc wins; otherwise the label may be a prefix.
+
   ui_dump.py contains <dump.xml> <needle>...
       Exit 0 when every needle is an exact text or content-desc.
       Default is whole-string equality, so 保存 does not match 保存记录.
@@ -88,6 +93,36 @@ def point_of(tree, needle: str, desc_only: bool = False):
     return best[2], best[3]
 
 
+def row_point(tree, label: str):
+    if not label:
+        return None
+    parent = {}
+    for node in tree.iter():
+        for child in list(node):
+            parent[child] = node
+    best = None
+    for node in tree.iter('node'):
+        text, desc = values(node)
+        exact = label in (text, desc)
+        prefixed = (text.startswith(label) or desc.startswith(label)) and (text or desc)
+        if not exact and not prefixed:
+            continue
+        current = node
+        while current is not None and current.attrib.get('clickable') != 'true':
+            current = parent.get(current)
+        if current is None:
+            continue
+        point = center(current.attrib.get('bounds', ''))
+        if point is None:
+            continue
+        rank = (0 if exact else 1, point[1], point[0])
+        if best is None or rank < best[0]:
+            best = (rank, (point[0], point[1]))
+    if best is None:
+        return None
+    return best[1]
+
+
 def contains(tree, needles) -> list[str]:
     texts = []
     for node in tree.iter('node'):
@@ -126,8 +161,17 @@ def contains(tree, needles) -> list[str]:
 def main() -> int:
     args = sys.argv[1:]
     if len(args) < 2:
-        print('usage: ui_dump.py <dump.xml> <needle> | desc <dump.xml> <prefix> | contains <dump.xml> <needle>...', file=sys.stderr)
+        print('usage: ui_dump.py <dump.xml> <needle> | desc <dump.xml> <prefix> | row <dump.xml> <label> | contains <dump.xml> <needle>...', file=sys.stderr)
         return 2
+    if args[0] == 'row':
+        tree = load(args[1]) if len(args) == 3 else None
+        if tree is None:
+            return 1
+        point = row_point(tree, args[2])
+        if point is None:
+            return 1
+        print(f'{point[0]} {point[1]}')
+        return 0
     if args[0] == 'contains':
         tree = load(args[1])
         if tree is None:

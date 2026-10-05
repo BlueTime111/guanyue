@@ -97,6 +97,29 @@ tap_desc() {
   tap_xy "$xy"
 }
 
+# 目录格子的名字在不可点的 TextView 上，要点外层卡片。
+tap_row() {
+  local xy
+  refresh_ui || return 1
+  xy=$(python3 "$UI" row "$DUMP" "$1" 2>/dev/null) || return 1
+  tap_xy "$xy"
+}
+
+# 列表项在屏幕外时 uiautomator 看不到。每次只滑一小段，避免一步滑过目标。
+scroll_until() {
+  local tries="$1"
+  shift
+  local i
+  for i in $(seq 1 "$tries"); do
+    if screen_ok -q "$@"; then
+      return 0
+    fi
+    adb shell input swipe 540 1600 540 1120 420 || true
+    sleep 0.45
+  done
+  screen_ok -q "$@"
+}
+
 # 详情按记录时间倒序。10 月 15 日那条是拨快时钟存的，会压在后写的长正文上面。
 # 不能点屏幕上第一颗「记录操作」。
 tap_note_more() {
@@ -1434,6 +1457,8 @@ shoot_font_pass() {
   back_key
   wait_screen 8 "我的作品" || true
   tap "时间线" || mark_fail "${tag} 点不开时间线"
+  # 2× 时前面的插图记录比一屏高，SmokeNote 在扁列表下面。标题在列表外，滑完还在。
+  scroll_until 16 "SmokeNote" || true
   shot_if "timeline-light-${tag}" "时间线" "SmokeNote" || mark_fail "${tag} 时间线不对"
   shoot_filter_sheet "light-${tag}" || true
   shoot_oct15_stub "light-${tag}" || true
@@ -1955,13 +1980,26 @@ shoot_v04_images() {
 shoot_v04_views() {
   local suffix="$1"
   open_frieren || { mark_fail "插图截图进不了详情 ($suffix)"; return 1; }
-  # 往上滑会把作品名和「记录足迹」滑出无障碍树，截图对不上。
-  shot_if "detail-${suffix}-images" "Frieren" "记录足迹" "OnePic" || mark_fail "详情插图不对 ($suffix)"
+  if ! screen_ok -q "Frieren" "记录足迹"; then
+    mark_fail "详情页头不对 ($suffix)"
+    capture "FAIL-detail-${suffix}-images" || true
+  elif ! screen_ok -q "OnePic"; then
+    # 2× 时 Oct15 和三张图把 OnePic 顶出第一屏。作品名在列表里，滑下去后不会和 OnePic 同时留下。
+    scroll_until 16 "OnePic" || true
+    if screen_ok -q "OnePic"; then
+      shot_if "detail-${suffix}-images" "OnePic" || mark_fail "详情插图不对 ($suffix)"
+    else
+      mark_fail "详情插图不对 ($suffix)"
+      capture "FAIL-detail-${suffix}-images" || true
+    fi
+  else
+    shot_if "detail-${suffix}-images" "Frieren" "记录足迹" "OnePic" || mark_fail "详情插图不对 ($suffix)"
+  fi
   back_key
   wait_screen 8 "我的作品" || true
   tap "时间线" || { mark_fail "进不了时间线 ($suffix)"; return 1; }
-  adb shell input swipe 540 1700 540 700 300 || true
-  sleep 0.3
+  # 标题「时间线」在列表外。只滑到 OnePic 出现，不要固定滑一次把目标滑走。
+  scroll_until 16 "OnePic" || true
   shot_if "timeline-${suffix}-images" "时间线" "OnePic" || mark_fail "时间线插图不对 ($suffix)"
   if [[ "$suffix" == "dark" ]]; then
     open_frieren || return 1
@@ -2041,20 +2079,75 @@ shoot_long_share() {
   go_home || true
 }
 
-saf_confirm() {
-  local label xy i
-  for i in 1 2 3; do
+# API 34 不允许把主存储根目录交给应用。警告还在时点 USE THIS FOLDER 没有用。
+# 文件夹名字在不可点的 TextView 上，要点卡片。Download 同样被系统拒绝，先进 Documents。
+saf_blocked() {
+  python3 "$UI" contains "$DUMP" "substr:choose another folder" >/dev/null 2>&1
+}
+
+saf_open_allowed_dir() {
+  tap_row "Documents" || tap_row "文档" || tap_row "Download" || tap_row "下载" || return 1
+  sleep 0.45
+}
+
+saf_make_folder() {
+  local xy
+  refresh_ui || return 1
+  xy=$(python3 "$UI" "$DUMP" "CREATE NEW FOLDER" 2>/dev/null || python3 "$UI" "$DUMP" "新建文件夹" 2>/dev/null || python3 "$UI" desc "$DUMP" "New folder" 2>/dev/null || true)
+  if [[ -z "$xy" ]]; then
+    return 1
+  fi
+  tap_xy "$xy"
+  sleep 0.6
+  adb shell input text 'GuanyueSmoke' || true
+  sleep 0.3
+  tap "OK" || tap "确定" || tap "CREATE" || tap "创建" || adb shell input keyevent 66 >/dev/null || true
+  sleep 0.7
+}
+
+picker_open() {
+  python3 -c 'import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+raise SystemExit(0 if any((node.attrib.get("package") or "") == "com.google.android.documentsui" for node in root.iter("node")) else 1)' "$DUMP"
+}
+
+# 确认目录授权，并等到「备份已导出」。选中按钮后不要立刻返回，否则第二次乱点会把提示条拖没。
+saf_export() {
+  local label xy i tapped
+  for i in $(seq 1 16); do
     refresh_ui || return 1
-    for label in "使用此文件夹" "USE THIS FOLDER" "允许" "保存" "SAVE"; do
+    if python3 "$UI" contains "$DUMP" "备份已导出" >/dev/null 2>&1; then
+      return 0
+    fi
+    if ! picker_open; then
+      sleep 0.45
+      continue
+    fi
+    if saf_blocked; then
+      if [[ "$i" -le 3 ]]; then
+        saf_open_allowed_dir || true
+      elif [[ "$i" -eq 4 ]]; then
+        saf_make_folder || saf_open_allowed_dir || true
+      else
+        tap_row "GuanyueSmoke" || saf_open_allowed_dir || true
+      fi
+      sleep 0.35
+      continue
+    fi
+    tapped=0
+    for label in "使用此文件夹" "USE THIS FOLDER" "ALLOW" "Allow" "允许"; do
       xy=$(python3 "$UI" "$DUMP" "$label" 2>/dev/null || true)
       if [[ -n "$xy" ]]; then
         tap_xy "$xy"
-        sleep 0.4
-        return 0
+        tapped=1
+        sleep 0.5
+        break
       fi
     done
-    tap "下载" || tap "Downloads" || tap "Documents" || true
-    sleep 0.4
+    if [[ "$tapped" == 0 ]]; then
+      saf_open_allowed_dir || true
+      sleep 0.35
+    fi
   done
   return 1
 }
@@ -2066,17 +2159,10 @@ shoot_backup_roundtrip() {
   wait_screen 10 "导出备份" || { mark_fail "备份页没打开"; return 1; }
   tap "导出备份" || { mark_fail "点不了导出备份"; return 1; }
   sleep 1.2
-  if ! saf_confirm; then
-    mark_fail "系统目录选择器没有确认"
-    capture "FAIL-backup-export" || true
-    back_key || true
-    return 1
-  fi
-  sleep 0.8
-  saf_confirm || true
-  if ! wait_screen 16 "备份已导出"; then
+  if ! saf_export; then
     mark_fail "没有看到备份已导出"
     capture "FAIL-backup-exported" || true
+    back_key || true
     return 1
   fi
   shot_if "backup-exported" "备份已导出" || true
@@ -2090,11 +2176,18 @@ shoot_backup_roundtrip() {
   wait_screen 10 "从备份恢复" || return 1
   tap "从备份恢复" || return 1
   sleep 1.2
-  tap "下载" || tap "Downloads" || true
-  sleep 0.5
-  tap "观阅" || true
-  sleep 0.6
-  tap "观阅" || true
+  local i
+  for i in 1 2 3 4 5 6; do
+    if screen_ok -q "替换并恢复"; then
+      break
+    fi
+    tap_row "Documents" || tap_row "文档" || tap_row "Download" || tap_row "下载" || true
+    sleep 0.45
+    tap_row "GuanyueSmoke" || true
+    sleep 0.4
+    tap_row "观阅" || true
+    sleep 0.6
+  done
   if ! wait_screen 14 "替换并恢复"; then
     mark_fail "没有打开恢复确认"
     capture "FAIL-backup-restore" || true
