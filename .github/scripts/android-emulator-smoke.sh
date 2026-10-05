@@ -1272,6 +1272,66 @@ shoot_filled_paper() {
   fi
 }
 
+# 再存一条今年 10月15日（两位月、两位日）的记录，在 2× 下拍详情存根和时间线。
+# 记录时间取保存当时的系统时间，所以先把时钟拨到 10月15日，拍完拨回去。
+shoot_oct15_stub() {
+  local suffix="$1" auto prev got
+  auto=$(adb shell settings get global auto_time 2>/dev/null | tr -d '\r' || true)
+  prev=$(adb shell date '+%m%d%H%M%Y.%S' 2>/dev/null | tr -d '\r' || true)
+  adb shell settings put global auto_time 0 || true
+  if ! adb shell date 101503242026.00 >/dev/null 2>&1; then
+    mark_fail "拨不到 10月15日"
+    adb shell date "$prev" >/dev/null 2>&1 || true
+    if [[ "$auto" == "1" ]]; then adb shell settings put global auto_time 1 || true; fi
+    return 1
+  fi
+  got=$(adb shell date '+%Y-%m-%d' 2>/dev/null | tr -d '\r' || true)
+  if [[ "$got" != "2026-10-15" ]]; then
+    mark_fail "时钟不是 2026-10-15（${got:-空}）"
+    adb shell date "$prev" >/dev/null 2>&1 || true
+    if [[ "$auto" == "1" ]]; then adb shell settings put global auto_time 1 || true; fi
+    return 1
+  fi
+  tap "作品" || true
+  wait_screen 8 "我的作品" "Frieren" || true
+  if ! tap "Frieren"; then
+    mark_fail "10月15日进不了详情"
+  else
+    wait_screen 12 "添加记录" "记录足迹" || true
+    if tap "添加记录" && wait_screen 12 "保存记录" "写一句话"; then
+      tap_desc "写一句话，选填" || true
+      sleep 0.2
+      adb shell input text 'Oct15' || mark_fail "10月15日没写上记录"
+      sleep 0.2
+      hide_keyboard
+      tap "保存记录" || mark_fail "10月15日没能保存"
+      if wait_screen 15 "Frieren" "substr:10月15日" "记录足迹"; then
+        shot_if "detail-${suffix}-1015" "Frieren" "substr:10月15日" "记录足迹" || mark_fail "10月15日详情存根不对"
+      else
+        mark_fail "保存后详情没有 10月15日"
+        capture "FAIL-detail-${suffix}-1015" || true
+      fi
+    else
+      mark_fail "10月15日打不开记录页"
+      capture "FAIL-detail-${suffix}-1015" || true
+    fi
+    back_key
+    if screen_ok -q "放弃修改？"; then
+      tap "放弃" || true
+      sleep 0.3
+    fi
+  fi
+  wait_screen 8 "我的作品" || true
+  tap "时间线" || mark_fail "10月15日点不开时间线"
+  shot_if "timeline-${suffix}-1015" "时间线" "substr:10月15日" || mark_fail "10月15日时间线不对"
+  if ! adb shell date "$prev" >/dev/null 2>&1; then
+    mark_fail "没能把时钟拨回去"
+  fi
+  if [[ "$auto" == "1" ]]; then
+    adb shell settings put global auto_time 1 || true
+  fi
+}
+
 shoot_font_pass() {
   local tag="$1" scale="$2"
   # font2x 和最大档都是 2.0，合并成这一组，文件名用 fontmax。
@@ -1339,6 +1399,7 @@ shoot_font_pass() {
   tap "时间线" || mark_fail "${tag} 点不开时间线"
   shot_if "timeline-light-${tag}" "时间线" "SmokeNote" || mark_fail "${tag} 时间线不对"
   shoot_filter_sheet "light-${tag}" || true
+  shoot_oct15_stub "light-${tag}" || true
   tap "作品" || true
   wait_screen 8 "我的作品" || true
   tap "Frieren" || { mark_fail "${tag} 回不到详情"; return 1; }

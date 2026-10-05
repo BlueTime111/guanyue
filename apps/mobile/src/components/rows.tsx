@@ -110,7 +110,7 @@ export function ListWorkRow({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => ({ marginHorizontal: 16, marginBottom: 8, borderRadius: 10, backgroundColor: pressed ? palette.surfacePressed : 'transparent' })}>
+      style={{ marginHorizontal: 16, marginBottom: 8, borderRadius: 10 }}>
       {({ pressed }) => (
       <TicketCard
         variant="list"
@@ -420,7 +420,7 @@ export function TimelineTicket({
   const clock = formatClock(recordedAt, timeZone);
   if (!note) {
     return (
-      <Pressable accessibilityRole="link" accessibilityLabel={`${clock}，打开作品 ${title}，${WORK_TYPE_LABEL[type]}，记录了一次`} onPress={onOpen} style={({ pressed }) => ({ marginHorizontal: 16, marginBottom: 6, backgroundColor: pressed ? palette.surfacePressed : 'transparent' })}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`${clock}，打开作品 ${title}，${WORK_TYPE_LABEL[type]}，记录了一次`} onPress={onOpen} style={{ marginHorizontal: 16, marginBottom: 6 }}>
         {({ pressed }) => (
         <TicketCard
           variant="mini"

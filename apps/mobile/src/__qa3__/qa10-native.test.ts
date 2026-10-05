@@ -343,7 +343,7 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
   it('首页作品票根按下时整张换 surface-pressed，缺口、描边、打孔、阴影和首字块不动', () => {
     const light = homeRow('light');
     expect(isNoBg(flat(light.row.props.style).backgroundColor)).toBe(true);
-    expect(flat(light.row.props.stylePressed).backgroundColor).toBe(P.surfacePressed);
+    expect(isNoBg(flat(light.row.props.stylePressed).backgroundColor)).toBe(true);
     expectWholeTicket(light.resting, P, P.card);
     expectWholeTicket(light.pressed, P, P.surfacePressed);
     const mark = (card: any) => card.findAll((n: any) => n.type === 'View' && flat(n.props.style).width === 40 && flat(n.props.style).height === 40)[0];
@@ -365,6 +365,9 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     act(() => {
       miniPressed = TR.create(createElement(ThemeProvider, { forced: 'light' }, miniRow.props.childrenPressed));
     });
+    expect(isNoBg(flat(miniRow.props.style).backgroundColor)).toBe(true);
+    expect(isNoBg(flat(miniRow.props.stylePressed).backgroundColor)).toBe(true);
+    expect(flat(miniRow.props.style).borderRadius).toBeUndefined();
     expectWholeTicket(ticketCard(mini), P, P.card);
     expectWholeTicket(ticketCard(miniPressed), P, P.surfacePressed);
     const record = render(createElement(TimelineTicket, {
