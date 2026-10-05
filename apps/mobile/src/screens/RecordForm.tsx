@@ -426,18 +426,21 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             accessibilityRole="button"
             accessibilityLabel={addButton.accessibilityLabel}
             onPress={() => void addImage()}
-            style={({ pressed }) => ({
-              marginTop: 8,
-              minHeight: 48,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: addButton.greyed ? palette.text3 : palette.lineField,
-              backgroundColor: pressed ? palette.surfacePressed : 'transparent',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexDirection: 'row',
-              gap: 6,
-            })}>
+            style={({ pressed }) => {
+              const ink = addButton.greyed ? (pressed ? palette.text2 : palette.text3) : palette.accent;
+              return {
+                marginTop: 8,
+                minHeight: 48,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: addButton.greyed ? ink : palette.lineField,
+                backgroundColor: pressed ? palette.surfacePressed : 'transparent',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexDirection: 'row',
+                gap: 6,
+              };
+            }}>
             {({ pressed }) => {
               const ink = addButton.greyed ? (pressed ? palette.text2 : palette.text3) : palette.accent;
               return (

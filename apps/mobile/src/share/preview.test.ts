@@ -48,7 +48,8 @@ describe('记录表单添加图片', () => {
     const button = source.slice(start, source.indexOf('>添加图片</Text>', start));
     expect(source).toContain('addImageButtonState(images.length)');
     expect(button).toContain('accessibilityLabel={addButton.accessibilityLabel}');
-    expect(button).toContain('addButton.greyed ? palette.text3');
+    expect(button).toContain('pressed ? palette.text2 : palette.text3');
+    expect(button).toContain('borderColor: addButton.greyed ? ink');
     expect(button).toContain('palette.text2');
     expect(button).not.toContain('disabled');
     expect(button).not.toContain('accessibilityState');
