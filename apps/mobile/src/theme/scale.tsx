@@ -69,10 +69,13 @@ export function nextMeasuredLineHeight(prev: number | null, fallback: number, me
  * Android 首帧用 fallbackHeight，onTextLayout 的 lines[0].height 到来后改用实测，只跳一帧。
  * 系统字号、窗口宽度或深浅色变化时清空已测值，先退回公式，并换一代。
  * 这一代之前发出的 onTextLayout（布局先于字号到达，或旧事件晚到）对不上代数，直接丢掉。
+ * Android 14 在只改深浅色或宽度时，行高数字没变就不会再发 onTextLayout。
+ * 调用方要把 generation 当作测量 Text 的 key，换代就重新挂载，才能再量到一次。
  * 图标偏移和信纸横线都走这里。iOS 保持 fallbackHeight，不挂 onTextLayout。
  */
 export function useMeasuredFirstLine(fallbackHeight: number): {
   height: number;
+  generation: number;
   onTextLayout?: (event: FirstLineLayoutEvent) => void;
 } {
   const fontScale = useFontScale();
@@ -99,8 +102,8 @@ export function useMeasuredFirstLine(fallbackHeight: number): {
       return nextMeasuredLineHeight(prev, fallbackRef.current, height, false);
     });
   }, [generation]);
-  if (Platform.OS !== 'android') return { height: fallbackHeight };
-  return { height: measured ?? fallbackHeight, onTextLayout };
+  if (Platform.OS !== 'android') return { height: fallbackHeight, generation };
+  return { height: measured ?? fallbackHeight, generation, onTextLayout };
 }
 
 /**
@@ -109,13 +112,14 @@ export function useMeasuredFirstLine(fallbackHeight: number): {
  */
 export function useFirstLineIconOffset(designLineHeight: number, iconSize: number): {
   offset: number;
+  generation: number;
   onTextLayout?: (event: FirstLineLayoutEvent) => void;
 } {
   const fontScale = useFontScale();
   const fallback = firstLineIconOffset(designLineHeight, iconSize, fontScale);
-  const { height, onTextLayout } = useMeasuredFirstLine(designLineHeight * fontScale);
-  if (Platform.OS !== 'android') return { offset: fallback };
-  return { offset: firstLineIconOffsetFromRendered(height, iconSize), onTextLayout };
+  const { height, onTextLayout, generation } = useMeasuredFirstLine(designLineHeight * fontScale);
+  if (Platform.OS !== 'android') return { offset: fallback, generation };
+  return { offset: firstLineIconOffsetFromRendered(height, iconSize), generation, onTextLayout };
 }
 
 /** 网页不会自动放大 Text，字号和行高都乘系统倍数。

@@ -493,4 +493,74 @@ describe('qa12 按钮规格', () => {
     layoutEnv.scheme = 'light';
     layoutEnv.fontScale = 1;
   });
+
+  it('深浅色变化后原生不再派发相同行高，测量文字换 key 重挂载后才能重新量到', () => {
+    const { FontScaleProvider } = require('@/theme/scale');
+    const item = { label: '数据与备份', icon: 'db', onPress: noop };
+    layoutEnv.width = 393;
+    layoutEnv.scheme = 'light';
+    layoutEnv.fontScale = 1;
+    const el = (node: any) =>
+      createElement(ThemeProvider, { forced: layoutEnv.scheme }, createElement(FontScaleProvider, { forced: layoutEnv.fontScale }, node));
+    let menu: any;
+    let sheet: any;
+    let radio: any;
+    act(() => {
+      menu = TR.create(el(createElement(ui.AnchoredMenu, {
+        visible: true, anchor: { x: 16, y: 80, width: 200, height: 48 }, onClose: noop, items: [item],
+      })));
+      sheet = TR.create(el(createElement(ui.ActionSheet, { visible: true, caption: '更多', onClose: noop, items: [item] })));
+      radio = TR.create(el(createElement(ui.RadioRow, { label: '最近记录', selected: false, onPress: noop })));
+    });
+    const labelOf = (tree: any, text: string) => texts(tree.root).find((node: any) => textOf(node) === text);
+    const menuLabel = () => labelOf(menu, '数据与备份');
+    const icon = () => menu.root.findAll((node: any) => node.type === 'Icon' && node.props.size === 18)[0];
+    const top = () => flat(icon().props.style).marginTop;
+    const reactKey = (node: any) => {
+      let fiber = node._currentFiber();
+      while (fiber) {
+        if (fiber.key != null) return fiber.key;
+        fiber = fiber.return;
+      }
+      return null;
+    };
+    act(() => {
+      menuLabel().props.onTextLayout({ nativeEvent: { lines: [{ height: 34 }] } });
+    });
+    expect(top()).toBe(2 + 8);
+    const menuKey = reactKey(menuLabel());
+    const sheetKey = reactKey(labelOf(sheet, '数据与备份'));
+    const radioKey = reactKey(labelOf(radio, '最近记录'));
+    const stale = menuLabel().props.onTextLayout;
+    layoutEnv.scheme = 'dark';
+    act(() => {
+      // 原生去重：颜色变了、行高数字没变，旧 Text 不会再来 onTextLayout。
+      stale({ nativeEvent: { lines: [{ height: 34 }] } });
+      menu.update(el(createElement(ui.AnchoredMenu, {
+        visible: true, anchor: { x: 16, y: 80, width: 200, height: 48 }, onClose: noop, items: [item],
+      })));
+      sheet.update(el(createElement(ui.ActionSheet, { visible: true, caption: '更多', onClose: noop, items: [item] })));
+      radio.update(el(createElement(ui.RadioRow, { label: '最近记录', selected: false, onPress: noop })));
+    });
+    expect(top()).toBe(2 + 1);
+    expect(reactKey(menuLabel())).not.toBe(menuKey);
+    expect(reactKey(labelOf(sheet, '数据与备份'))).not.toBe(sheetKey);
+    expect(reactKey(labelOf(radio, '最近记录'))).not.toBe(radioKey);
+    act(() => {
+      stale({ nativeEvent: { lines: [{ height: 34 }] } });
+    });
+    expect(top()).toBe(2 + 1);
+    act(() => {
+      menuLabel().props.onTextLayout({ nativeEvent: { lines: [{ height: 36 }] } });
+    });
+    expect(top()).toBe(2 + 9);
+    act(() => {
+      menu.unmount();
+      sheet.unmount();
+      radio.unmount();
+    });
+    layoutEnv.width = 393;
+    layoutEnv.scheme = 'light';
+    layoutEnv.fontScale = 1;
+  });
 });

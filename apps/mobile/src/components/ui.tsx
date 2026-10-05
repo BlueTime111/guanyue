@@ -330,7 +330,7 @@ export function RadioRow({
   const { palette } = useTheme();
   const type = useType(16, 24);
   const hintType = useType(12, 16);
-  const { offset: markOffset, onTextLayout } = useFirstLineIconOffset(24, 20);
+  const { offset: markOffset, onTextLayout, generation } = useFirstLineIconOffset(24, 20);
   return (
     <Pressable
       accessibilityRole="radio"
@@ -339,7 +339,7 @@ export function RadioRow({
       style={{ minHeight: 52, paddingVertical: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
       <View style={{ width: 20, height: 20, borderRadius: 10, marginTop: markOffset, borderWidth: selected ? 6 : 2, borderColor: selected ? palette.accent : palette.track }} />
       <View style={{ flex: 1 }}>
-        <Text onTextLayout={onTextLayout} style={{ color: selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: selected ? '600' : '400' }}>{label}</Text>
+        <Text key={generation} onTextLayout={onTextLayout} style={{ color: selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: selected ? '600' : '400' }}>{label}</Text>
         {hint ? <Text style={{ color: palette.text3, fontSize: hintType.fontSize, lineHeight: hintType.lineHeight }}>{hint}</Text> : null}
       </View>
     </Pressable>
@@ -360,7 +360,7 @@ function ActionSheetRow({
   onClose: () => void;
 }) {
   const { palette } = useTheme();
-  const { offset, onTextLayout } = useFirstLineIconOffset(24, 18);
+  const { offset, onTextLayout, generation } = useFirstLineIconOffset(24, 18);
   return (
     <Pressable
       accessibilityRole="button"
@@ -380,7 +380,7 @@ function ActionSheetRow({
         backgroundColor: pressed ? palette.surfacePressed : 'transparent',
       })}>
       {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} style={{ marginTop: offset }} /> : <View style={{ width: px(18) }} />}
-      <Text onTextLayout={onTextLayout} style={{ flex: 1, color: item.danger ? palette.danger : palette.text, fontSize: rowType.fontSize, lineHeight: rowType.lineHeight, fontWeight: '600' }}>
+      <Text key={generation} onTextLayout={onTextLayout} style={{ flex: 1, color: item.danger ? palette.danger : palette.text, fontSize: rowType.fontSize, lineHeight: rowType.lineHeight, fontWeight: '600' }}>
         {item.label}
       </Text>
     </Pressable>
@@ -503,7 +503,7 @@ function AnchoredMenuRow({
   const { palette } = useTheme();
   // 文字上边距固定 2。图标再从第一行文字顶部偏移；Android 首帧用倍数公式，onTextLayout 之后改用实测行高。
   const labelTop = 2;
-  const { offset, onTextLayout } = useFirstLineIconOffset(20, 18);
+  const { offset, onTextLayout, generation } = useFirstLineIconOffset(20, 18);
   const iconOffset = labelTop + offset;
   return (
     <Pressable
@@ -522,7 +522,7 @@ function AnchoredMenuRow({
         backgroundColor: pressed ? palette.surfacePressed : 'transparent',
       })}>
       {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} style={{ marginTop: iconOffset }} /> : null}
-      <Text onTextLayout={onTextLayout} style={{ flex: 1, marginTop: labelTop, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: item.selected ? '600' : '400' }}>
+      <Text key={generation} onTextLayout={onTextLayout} style={{ flex: 1, marginTop: labelTop, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: item.selected ? '600' : '400' }}>
         {item.label}
       </Text>
       {item.selected ? <Icon name="check" size={18} color={palette.accent} style={{ marginTop: iconOffset }} /> : null}

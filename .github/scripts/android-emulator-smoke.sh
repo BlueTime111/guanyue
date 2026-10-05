@@ -1075,6 +1075,31 @@ shoot_detail() {
   back_key
 }
 
+# 首页排序、时间线筛选都是单选面板。拍完用返回关掉，避免挡住后面的「更多」。
+shoot_sort_sheet() {
+  local suffix="$1"
+  if ! screen_ok -q "我的作品"; then
+    mark_fail "不在首页，拍不了排序 ($suffix)"
+    return 1
+  fi
+  tap_desc "调整：排序" || { mark_fail "点不开排序 ($suffix)"; return 1; }
+  shot_if "home-${suffix}-sort" "排序" "最近记录" "最近添加" "名称" || mark_fail "排序单选不对 ($suffix)"
+  back_key
+  wait_screen 8 "我的作品" "!排序" || true
+}
+
+shoot_filter_sheet() {
+  local suffix="$1"
+  if ! screen_ok -q "时间线"; then
+    mark_fail "不在时间线，拍不了筛选 ($suffix)"
+    return 1
+  fi
+  tap_desc "调整：类型筛选" || { mark_fail "点不开筛选 ($suffix)"; return 1; }
+  shot_if "timeline-${suffix}-filter" "只看这类记录" "全部" "漫画" "电影" "剧集" || mark_fail "筛选单选不对 ($suffix)"
+  back_key
+  wait_screen 8 "时间线" "!只看这类记录" || true
+}
+
 shoot_rest() {
   local suffix="$1"
   if ! wait_screen 12 "我的作品" "Frieren" "!给喜欢的故事，留一个位置。"; then
@@ -1089,6 +1114,7 @@ shoot_rest() {
     back_key
     wait_screen 8 "我的作品" "Frieren" || true
   fi
+  shoot_sort_sheet "$suffix" || true
   tap "更多" || mark_fail "点不开更多 ($suffix)"
   shot_if "home-${suffix}-more" "数据与备份" || mark_fail "更多菜单不对 ($suffix)"
   press_shot "数据与备份" "home-${suffix}-more-pressed" "数据与备份" || mark_fail "没截到菜单按压 ($suffix)"
@@ -1106,6 +1132,7 @@ shoot_rest() {
   else
     shot_if "timeline-${suffix}" "时间线" "SmokeNote" "!把看过的日子" || true
   fi
+  shoot_filter_sheet "$suffix" || true
   tap "更多" || mark_fail "时间线点不开更多 ($suffix)"
   # SPEC §3 / §11：P5「更多」菜单只有「数据与备份」。菜单窗口的 dump 不含页标题「时间线」。
   shot_if "timeline-${suffix}-more" "数据与备份" || mark_fail "时间线更多不对 ($suffix)"
@@ -1255,6 +1282,7 @@ shoot_font_pass() {
     return 1
   fi
   shot_if "home-light-${tag}" "我的作品" "Frieren" "!给喜欢的故事，留一个位置。" || mark_fail "${tag} 首页不对"
+  shoot_sort_sheet "light-${tag}" || true
   open_add "light-${tag}" || return 1
   shot_if "add-light-${tag}" "添加作品" "作品名称" "创建作品" || mark_fail "${tag} 添加页不对"
   note_button_gap "创建作品" "light-${tag}" create
@@ -1265,12 +1293,29 @@ shoot_font_pass() {
     printf 'FAIL %s\n' "add-light-${tag}-dropdown" >>"$OUT/checks.txt"
     mark_fail "${tag} 下拉没出现"
   fi
-  close_form
+  back_key
+  tap_desc "作品名称，必填" || true
+  adb shell input text 'Q' || mark_fail "${tag} 没能把添加页改脏"
+  if ! reach_discard; then
+    mark_fail "${tag} 没有出现放弃修改"
+  fi
+  shot_if "add-light-${tag}-discard" "放弃修改？" "继续编辑" "放弃" || mark_fail "${tag} 放弃框不对"
+  tap "放弃" || close_form
   if ! wait_screen 8 "我的作品" "Frieren"; then
     mark_fail "${tag} 关添加页后不在首页"
   fi
   tap "Frieren" || { mark_fail "${tag} 进不了详情"; return 1; }
   shot_if "detail-light-${tag}" "Frieren" "记录足迹" "添加记录" || mark_fail "${tag} 详情不对"
+  tap "作品操作" || mark_fail "${tag} 点不开作品操作"
+  shot_if "detail-light-${tag}-actions" "编辑作品" "删除作品" || mark_fail "${tag} 作品操作不对"
+  tap "编辑作品" || mark_fail "${tag} 点不开编辑作品"
+  shot_if "edit-light-${tag}" "编辑作品" "保存" || mark_fail "${tag} 编辑页不对"
+  back_key
+  if screen_ok -q "放弃修改？"; then
+    tap "放弃" || true
+    sleep 0.3
+  fi
+  wait_screen 8 "作品操作" "记录足迹" "添加记录" || true
   tap "添加记录" || mark_fail "${tag} 点不开记录页"
   if ! wait_keyboard; then
     mark_fail "${tag} 记录页键盘没有弹起"
@@ -1278,12 +1323,22 @@ shoot_font_pass() {
   fi
   shot_if "record-light-${tag}" "保存记录" "写一句话" || mark_fail "${tag} 记录页不对"
   note_button_gap "保存记录" "light-${tag}" record
+  adb shell input text '1' || mark_fail "${tag} 没能把记录页改脏"
   leave_record_to_detail "light-${tag}" || true
   wait_screen 8 "作品操作" "记录足迹" "添加记录" || true
   back_key
   wait_screen 8 "我的作品" || true
+  tap "更多" || mark_fail "${tag} 点不开更多"
+  shot_if "home-light-${tag}-more" "数据与备份" || mark_fail "${tag} 更多菜单不对"
+  if ! tap "数据与备份"; then
+    mark_fail "${tag} 进不了备份"
+  fi
+  shot_if "backup-light-${tag}" "保存在这台手机" || mark_fail "${tag} 备份页不对"
+  back_key
+  wait_screen 8 "我的作品" || true
   tap "时间线" || mark_fail "${tag} 点不开时间线"
   shot_if "timeline-light-${tag}" "时间线" "SmokeNote" || mark_fail "${tag} 时间线不对"
+  shoot_filter_sheet "light-${tag}" || true
   tap "作品" || true
   wait_screen 8 "我的作品" || true
   tap "Frieren" || { mark_fail "${tag} 回不到详情"; return 1; }

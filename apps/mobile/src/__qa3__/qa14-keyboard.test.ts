@@ -461,4 +461,50 @@ describe('qa14 按钮跟着键盘', () => {
     expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 7);
     expect(paperHeight()).toBeCloseTo(36 * 7);
   });
+
+  it('深浅色变化后行高测量被去重，探针换 key 重挂载后仍能重新量到', async () => {
+    mockBridge.windowWidth = 393;
+    let tree: any;
+    const mount = (scheme: 'light' | 'dark') =>
+      createElement(ThemeProvider, { forced: scheme }, createElement(FontScaleProvider, { forced: 1 }, createElement(RecordForm, { workId: 'w1' })));
+    await act(async () => {
+      tree = TR.create(mount('light'));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const probe = () => tree.root.findByProps({ testID: 'paper-line-probe' });
+    const noteParent = () => tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' }).parent;
+    const reactKey = (node: any) => {
+      let fiber = node._currentFiber();
+      while (fiber) {
+        if (fiber.key != null) return fiber.key;
+        fiber = fiber.return;
+      }
+      return null;
+    };
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    const keyBefore = reactKey(probe());
+    const stale = probe().props.onTextLayout;
+    await act(async () => {
+      // 原生去重：只改深浅色时旧探针不再派发 onTextLayout。晚到的旧事件也不能写回。
+      stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+      tree.update(mount('dark'));
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(reactKey(probe())).not.toBe(keyBefore);
+    act(() => {
+      stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 38, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(38 * 7);
+    mockBridge.windowWidth = 393;
+  });
 });

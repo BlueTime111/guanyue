@@ -73,7 +73,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   // 传给输入框的是设计行高 30。系统会再放大；横线用实测行高，首帧用 30×字号倍数。
   const paperFontSize = Platform.OS === 'web' ? 17 * fontScale : 17;
   const paperLineHeight = Platform.OS === 'web' ? 30 * fontScale : 30;
-  const { height: linePitch, onTextLayout: onPaperLine } = useMeasuredFirstLine(paperLineFallback(30, fontScale));
+  const { height: linePitch, onTextLayout: onPaperLine, generation: paperLineGeneration } = useMeasuredFirstLine(paperLineFallback(30, fontScale));
   const rows = keyboard ? 3 : 7;
 
   useEffect(() => {
@@ -270,6 +270,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             }}
           />
           <Text
+            key={paperLineGeneration}
             testID="paper-line-probe"
             accessible={false}
             accessibilityElementsHidden
