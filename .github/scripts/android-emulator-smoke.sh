@@ -369,7 +369,9 @@ PY
     if [[ -n "${code:-}" && "$code" -ge 0 ]]; then
       return 0
     fi
-    if (( i % 5 == 0 )); then
+    if (( i % 4 == 0 )); then
+      refresh_ui || true
+      dismiss_anr
       log "还没拉起 $comp（result ${code:-无}）"
     fi
     sleep 0.8
@@ -1151,7 +1153,16 @@ shoot_rest() {
   fi
   wait_screen 8 "我的作品" || true
   tap "时间线" || mark_fail "点不开时间线 ($suffix)"
-  if ! wait_screen 12 "SmokeNote"; then
+  # 插图记录更新，会排在 SmokeNote 前面，扁列表先看不见它。
+  local try
+  for try in 1 2 3 4 5 6 7 8; do
+    if screen_ok -q "SmokeNote"; then
+      break
+    fi
+    adb shell input swipe 540 1800 540 900 280 || true
+    sleep 0.35
+  done
+  if ! screen_ok -q "SmokeNote"; then
     mark_fail "时间线没有刚保存的记录 ($suffix)"
     capture "FAIL-timeline-${suffix}" || true
     printf 'FAIL %s\n' "timeline-${suffix}" >>"$OUT/checks.txt"
@@ -1944,8 +1955,7 @@ shoot_v04_images() {
 shoot_v04_views() {
   local suffix="$1"
   open_frieren || { mark_fail "插图截图进不了详情 ($suffix)"; return 1; }
-  adb shell input swipe 540 1700 540 600 300 || true
-  sleep 0.4
+  # 往上滑会把作品名和「记录足迹」滑出无障碍树，截图对不上。
   shot_if "detail-${suffix}-images" "Frieren" "记录足迹" "OnePic" || mark_fail "详情插图不对 ($suffix)"
   back_key
   wait_screen 8 "我的作品" || true
