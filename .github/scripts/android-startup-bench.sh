@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 同一台模拟器上，开机完成并空闲之后，fix 和 vc4 交替各测 5 次。
+# 同一台模拟器上，开机完成并空闲之后，fix 和 vc4 交替各测 7 次。
 # 两个包名都是 com.leonxgp.guanyue，安装会互相覆盖并共用数据库。
 # 每轮安装后先 pm clear，预热启动一次，force-stop，再量第二次冷启动。
 # 中位数写进 meta：进程启动到 Running "main"，以及到 Displayed。安装和预热不算进去。
@@ -176,7 +176,7 @@ fi
 results="$OUT/bench-results.txt"
 : >"$results"
 : >"$OUT/bench-errors.txt"
-for round in 1 2 3 4 5; do
+for round in 1 2 3 4 5 6 7; do
   for label in fix vc4; do
     apk="$FIX_APK"
     if [[ "$label" == "vc4" ]]; then
@@ -214,10 +214,10 @@ for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
             vals[k] = None if v == "na" else float(v)
     rows.append((label, round_s, vals.get("running"), vals.get("displayed")))
 
-def samples(label, key):
+def samples(label, key, skip_rounds=()):
     nums = []
-    for lab, _, run, disp in rows:
-        if lab != label:
+    for lab, round_s, run, disp in rows:
+        if lab != label or round_s in skip_rounds:
             continue
         value = run if key == "running" else disp
         if value is not None:
@@ -240,12 +240,13 @@ def spread(nums):
 def fmt_s(value):
     return "na" if value is None else f"{value:.3f}s"
 
-lines = ["startup_bench: 同一台模拟器，每轮安装后 pm clear、预热一次、force-stop，再量第二次冷启动。fix / vc4 交替各 5 次"]
+ROUNDS = 7
+lines = ["startup_bench: 同一台模拟器，每轮安装后 pm clear、预热一次、force-stop，再量第二次冷启动。fix / vc4 交替各 7 次"]
 for label in ("fix", "vc4"):
     run_nums = samples(label, "running")
     disp_nums = samples(label, "displayed")
-    lines.append(f"startup_bench_{label}_proc_to_running_median: {fmt_s(median(run_nums))} ({len(run_nums)}/5)")
-    lines.append(f"startup_bench_{label}_proc_to_displayed_median: {fmt_s(median(disp_nums))} ({len(disp_nums)}/5)")
+    lines.append(f"startup_bench_{label}_proc_to_running_median: {fmt_s(median(run_nums))} ({len(run_nums)}/{ROUNDS})")
+    lines.append(f"startup_bench_{label}_proc_to_displayed_median: {fmt_s(median(disp_nums))} ({len(disp_nums)}/{ROUNDS})")
     run_min, run_max, run_iqr = spread(run_nums)
     disp_min, disp_max, disp_iqr = spread(disp_nums)
     lines.append(f"startup_bench_{label}_proc_to_running_min: {fmt_s(run_min)}")
@@ -275,6 +276,21 @@ elif (run_gap is not None and run_gap >= 0.30) or (disp_gap is not None and disp
     lines.append(f"startup_bench_note: 样本偏慢，对照原始样本和离散，不在这里下产品结论（{delta}）")
 else:
     lines.append(f"startup_bench_note: 未见变慢（{delta}）")
+drop = ("1", "2")
+fix_run_d = samples("fix", "running", drop)
+vc4_run_d = samples("vc4", "running", drop)
+fix_disp_d = samples("fix", "displayed", drop)
+vc4_disp_d = samples("vc4", "displayed", drop)
+run_gap_d = slower(median(fix_run_d), median(vc4_run_d))
+disp_gap_d = slower(median(fix_disp_d), median(vc4_disp_d))
+lines.append(
+    "startup_bench_drop_first_two: 去掉第 1、2 轮后，"
+    f"fix Running 中位数 {fmt_s(median(fix_run_d))}（{len(fix_run_d)}/5），"
+    f"Displayed 中位数 {fmt_s(median(fix_disp_d))}（{len(fix_disp_d)}/5）；"
+    f"vc4 Running 中位数 {fmt_s(median(vc4_run_d))}（{len(vc4_run_d)}/5），"
+    f"Displayed 中位数 {fmt_s(median(vc4_disp_d))}（{len(vc4_disp_d)}/5）；"
+    f"Running 中位数 {pct(run_gap_d)}，Displayed 中位数 {pct(disp_gap_d)}"
+)
 lines.append("startup_bench_samples:")
 for lab, round_s, run, disp in rows:
     def fmt(v):

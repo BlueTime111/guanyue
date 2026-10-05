@@ -9,6 +9,7 @@
   ui_dump.py contains <dump.xml> <needle>...
       Exit 0 when every needle is an exact text or content-desc.
       A needle starting with ! must be absent as an exact value.
+      A needle starting with * must occur inside some text or content-desc.
 """
 
 import sys
@@ -84,17 +85,26 @@ def point_of(tree, needle: str, desc_only: bool = False):
 
 
 def contains(tree, needles) -> list[str]:
-    present = set()
+    texts = []
     for node in tree.iter('node'):
         text, desc = values(node)
         if text:
-            present.add(text)
+            texts.append(text)
         if desc:
-            present.add(desc)
+            texts.append(desc)
+    present = set(texts)
     missing = []
     for needle in needles:
-        if needle.startswith('!'):
+        if needle.startswith('!*'):
+            fragment = needle[2:]
+            if any(fragment in item for item in texts):
+                missing.append(needle)
+        elif needle.startswith('!'):
             if needle[1:] in present:
+                missing.append(needle)
+        elif needle.startswith('*'):
+            fragment = needle[1:]
+            if not fragment or not any(fragment in item for item in texts):
                 missing.append(needle)
         elif needle not in present:
             missing.append(needle)

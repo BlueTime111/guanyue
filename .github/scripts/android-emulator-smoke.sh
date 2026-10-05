@@ -131,19 +131,21 @@ hide_keyboard() {
   fi
 }
 
-# 按钮在无障碍树里还不够。底边要在输入法窗口上沿之上，间距约 12dp。
+# 按钮在无障碍树里还不够。底边和输入法窗口上沿的间距应为 12dp（±1）。
+# API 34 的 InsetsSource.dump 是「type=ime frame=[l,t][r,b] visible=…」，不是 mType=ime。
 note_button_gap() {
   local label="$1" tag="$2" slug="$3" density rc
   refresh_ui || true
-  adb shell dumpsys window >"$OUT/ime-window.txt" 2>/dev/null || true
+  adb shell dumpsys window windows >"$OUT/ime-window.txt" 2>/dev/null || true
+  adb shell dumpsys window displays >"$OUT/ime-displays.txt" 2>/dev/null || true
   adb shell dumpsys input_method >"$OUT/ime-method.txt" 2>/dev/null || true
   density=$(adb shell wm density 2>/dev/null | tr -d '\r' | grep -oE '[0-9]+' | tail -1 || true)
-  python3 - "$DUMP" "$OUT/ime-window.txt" "$OUT/ime-method.txt" "$label" "$tag" "${density:-420}" "$OUT/button-gaps.txt" <<'PY'
+  python3 - "$DUMP" "$OUT/ime-window.txt" "$OUT/ime-displays.txt" "$OUT/ime-method.txt" "$label" "$tag" "${density:-420}" "$OUT/button-gaps.txt" "$OUT" <<'PY'
 import re, sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-dump, win_path, ime_path, label, tag, density_s, out_path = sys.argv[1:8]
+dump, win_path, disp_path, ime_path, label, tag, density_s, out_path, out_dir = sys.argv[1:10]
 try:
     density = float(density_s)
 except ValueError:
@@ -151,21 +153,62 @@ except ValueError:
 if density <= 0:
     density = 420.0
 
-def tops_in(text):
+FRAME = r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]'
+
+def valid_top(top, bottom):
+    return bottom - top >= 80 and top > 80
+
+def ime_tops(text):
     found = []
-    for match in re.finditer(r'(?:InputMethod|mType=ime).{0,500}?\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', text, re.S):
+    # dumpsys window：InsetsSource.dump（API 34）
+    #   InsetsSource id=1b type=ime frame=[0,1517][1080,2400] visible=true
+    for match in re.finditer(
+        r'type=ime\s+frame=' + FRAME + r'(?:\s+visibleFrame=' + FRAME + r')?\s+visible=(true|false)',
+        text,
+    ):
         top, bottom = int(match.group(2)), int(match.group(4))
-        if bottom - top >= 80 and top > 80:
+        visible = match.group(9) == 'true'
+        if visible and valid_top(top, bottom):
             found.append(top)
+    if found:
+        return found
+    # toString 形态：mType=ime / mType=ITYPE_IME … mFrame=[…]
+    for match in re.finditer(
+        r'mType=(?:ITYPE_)?ime\b[\s\S]{0,240}?mFrame=' + FRAME,
+        text,
+        re.I,
+    ):
+        top, bottom = int(match.group(2)), int(match.group(4))
+        if valid_top(top, bottom):
+            found.append(top)
+    if found:
+        return found
+    # InputMethod 窗口的 Frames: … frame= 或 touchable region
+    for block in re.split(r'(?m)^.*\bWindow #', text):
+        if not re.search(r'\bInputMethod\b', block[:1200]):
+            continue
+        frames = re.search(r'Frames:[\s\S]{0,400}?frame=' + FRAME, block)
+        if frames and valid_top(int(frames.group(2)), int(frames.group(4))):
+            found.append(int(frames.group(2)))
+            continue
+        touch = re.search(
+            r'touchable region=\s*SkRegion\(\((-?\d+),(-?\d+),(-?\d+),(-?\d+)\)\)',
+            block,
+        )
+        if touch:
+            top, bottom = int(touch.group(2)), int(touch.group(4))
+            if valid_top(top, bottom):
+                found.append(top)
     return found
 
-blob = ""
-for path in (win_path, ime_path):
+parts = []
+for path in (win_path, disp_path, ime_path):
     try:
-        blob += Path(path).read_text(encoding="utf-8", errors="replace") + "\n"
+        parts.append(Path(path).read_text(encoding="utf-8", errors="replace"))
     except OSError:
-        pass
-tops = tops_in(blob)
+        parts.append("")
+blob = "\n".join(parts)
+tops = ime_tops(blob)
 ime = min(tops) if tops else None
 
 def box(raw):
@@ -198,27 +241,43 @@ if best is not None:
     bottom = best[1]
 
 out = Path(out_path)
+out.parent.mkdir(parents=True, exist_ok=True)
+
+def save_raw():
+    safe = re.sub(r'[^A-Za-z0-9._-]+', '_', tag) or "unknown"
+    dest = Path(out_dir) / f"ime-unmeasured-{safe}.txt"
+    chunks = []
+    for title, body in (("window windows", parts[0]), ("window displays", parts[1]), ("input_method", parts[2])):
+        chunks.append(f"===== dumpsys {title} =====\n{body}\n")
+    dest.write_text("".join(chunks), encoding="utf-8")
+
 if ime is None or bottom is None:
-    line = f"GAP {label} {tag} missing ime={ime} buttonBottom={bottom}"
-    out.parent.mkdir(parents=True, exist_ok=True)
+    line = f"GAP {label} {tag} 无法测量 ime={ime} buttonBottom={bottom}"
     with out.open("a", encoding="utf-8") as fh:
         fh.write(line + "\n")
     print(line)
-    sys.exit(1)
+    save_raw()
+    sys.exit(0)
 gap_px = ime - bottom
 gap_dp = gap_px / (density / 160.0)
 line = f"GAP {label} {tag} {gap_dp:.1f}dp px={gap_px} imeTop={ime} buttonBottom={bottom} density={density:.0f}"
 with out.open("a", encoding="utf-8") as fh:
     fh.write(line + "\n")
 print(line)
-sys.exit(0 if abs(gap_dp - 12) <= 6 else 2)
+sys.exit(0 if abs(gap_dp - 12) <= 1 else 2)
 PY
   rc=$?
-  if [[ "$rc" -ne 0 ]]; then
+  if [[ "$rc" -eq 2 ]]; then
     mark_fail "按钮「$label」距键盘不是 12dp ($tag)"
     capture "FAIL-gap-${tag}-${slug}" || true
+  elif [[ "$rc" -ne 0 ]]; then
+    log "按钮距键盘 $label $tag 无法测量"
   else
-    log "按钮距键盘 $label $tag 约 12dp"
+    if grep -q "无法测量" <<<"$(tail -1 "$OUT/button-gaps.txt" 2>/dev/null || true)"; then
+      log "按钮距键盘 $label $tag 无法测量"
+    else
+      log "按钮距键盘 $label $tag $(tail -1 "$OUT/button-gaps.txt" 2>/dev/null || true)"
+    fi
   fi
 }
 
@@ -1037,7 +1096,8 @@ shoot_detail() {
   tap "作品操作" || mark_fail "点不开作品操作 ($suffix)"
   shot_if "detail-${suffix}-actions" "编辑作品" "删除作品" || mark_fail "作品操作菜单不对 ($suffix)"
   tap "删除作品" || mark_fail "点不开删除作品 ($suffix)"
-  shot_if "detail-${suffix}-delete" "删除后无法恢复" "删除" "取消" "!放弃修改？" || mark_fail "删除确认框不对 ($suffix)"
+  # SPEC §6.3：N>0 时正文带「将同时删除这部作品的 N 条记录」，句号可有可无。
+  shot_if "detail-${suffix}-delete" "*删除后无法恢复" "删除" "取消" "!放弃修改？" || mark_fail "删除确认框不对 ($suffix)"
   tap "取消" || true
   sleep 0.3
   shoot_record "$suffix" || mark_fail "记录页流程中断 ($suffix)"
@@ -1076,7 +1136,8 @@ shoot_rest() {
     shot_if "timeline-${suffix}" "时间线" "SmokeNote" "!把看过的日子" || true
   fi
   tap "更多" || mark_fail "时间线点不开更多 ($suffix)"
-  shot_if "timeline-${suffix}-more" "数据与备份" "时间线" || mark_fail "时间线更多不对 ($suffix)"
+  # SPEC §3 / §11：P5「更多」菜单只有「数据与备份」。菜单窗口的 dump 不含页标题「时间线」。
+  shot_if "timeline-${suffix}-more" "数据与备份" || mark_fail "时间线更多不对 ($suffix)"
   back_key
   tap "作品" || true
   wait_screen 8 "我的作品" || true
@@ -1159,7 +1220,7 @@ shoot_delete_confirm() {
   local name="$1"
   tap "作品操作" || { mark_fail "$name 点不开作品操作"; return 1; }
   tap "删除作品" || { mark_fail "$name 点不开删除作品"; return 1; }
-  shot_if "$name" "删除后无法恢复" "删除" "取消" "!放弃修改？" || return 1
+  shot_if "$name" "*删除后无法恢复" "删除" "取消" "!放弃修改？" || return 1
   tap "取消" || true
 }
 

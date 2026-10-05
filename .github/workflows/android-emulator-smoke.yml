@@ -223,6 +223,8 @@ jobs:
             emu-out/checks.txt
             emu-out/cold-starts.txt
             emu-out/force-dark.txt
+            emu-out/button-gaps.txt
+            emu-out/ime-unmeasured-*.txt
             emu-out/*uidump.xml
           if-no-files-found: warn
 
