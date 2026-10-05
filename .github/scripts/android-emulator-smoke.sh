@@ -1831,12 +1831,12 @@ open_share_preview() {
   sleep 0.4
   shot_if "entry-menu-${suffix}" "分享" "编辑" "删除" || mark_fail "记录菜单顺序不对 ($suffix)"
   tap "分享" || return 1
-  if ! wait_screen 12 "复制文字" "关闭"; then
+  if ! wait_screen 12 "分享预览" "复制文字" "关闭"; then
     mark_fail "分享预览没出现 ($suffix)"
     capture "FAIL-share-preview-${suffix}" || true
     return 1
   fi
-  shot_if "share-preview-${suffix}" "分享" "复制文字" || return 1
+  shot_if "share-preview-${suffix}" "分享预览" "分享" "复制文字" || return 1
   tap "关闭" || back_key
   sleep 0.3
 }
@@ -1913,12 +1913,12 @@ shoot_long_share() {
   fi
   tap_desc "记录操作" || return 1
   tap "分享" || return 1
-  if ! wait_screen 15 "全文见 App" "复制文字"; then
+  if ! wait_screen 15 "分享预览" "全文见 App" "复制文字"; then
     mark_fail "长正文分享没有截断提示"
     capture "FAIL-share-long" || true
     return 1
   fi
-  shot_if "share-preview-long" "全文见 App" "复制文字" "分享" || mark_fail "长正文预览不对"
+  shot_if "share-preview-long" "分享预览" "全文见 App" "复制文字" "分享" || mark_fail "长正文预览不对"
   tap "分享" || { mark_fail "预览里点不了分享"; return 1; }
   sleep 1.6
   if ! pull_share_png; then

@@ -1,0 +1,36 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+describe('分享预览文案', () => {
+  const source = readFileSync(join(process.cwd(), 'src/share/SharePreview.tsx'), 'utf8');
+
+  it('标题、按钮和复制成功提示用定稿', () => {
+    expect(source).toContain('分享预览');
+    expect(source).toContain('label="分享"');
+    expect(source).toContain('label="复制文字"');
+    expect(source).toContain("message: '已复制'");
+    expect(source).toContain("message: '没有生成分享图，请再试一次'");
+  });
+
+  it('生成超过约 0.4 秒才在预览区转圈', () => {
+    expect(source).toContain('setTimeout(() => setSlowPreview(true), 400)');
+    expect(source).toContain('setTimeout(() => setSlowCapture(true), 400)');
+    expect(source).toContain('accessibilityLabel="正在生成分享图"');
+  });
+});
+
+describe('记录表单添加图片', () => {
+  const source = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
+
+  it('按钮写添加图片，满 3 张仍可点并提示', () => {
+    expect(source).toContain('>添加图片</Text>');
+    expect(source).toContain("message: '每条记录最多 3 张'");
+    expect(source).toContain('images.length >= IMAGE_MAX_PER_RECORD');
+    expect(source).not.toMatch(/disabled=\{images\.length/);
+  });
+
+  it('没有图片时不画空的图片区', () => {
+    expect(source).not.toContain('最多 {IMAGE_MAX_PER_RECORD} 张');
+    expect(source).not.toContain('>图片</Text>');
+  });
+});

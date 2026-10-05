@@ -3,7 +3,7 @@ name: Android emulator smoke
 on:
   push:
     branches:
-      - cursor/fix-white-buttons-912b
+      - cursor/v04-images-share-912b
   workflow_dispatch:
     inputs:
       ref:

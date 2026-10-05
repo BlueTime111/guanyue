@@ -386,10 +386,6 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           <Text style={{ color: tooLong || over ? palette.danger : palette.text2, fontWeight: tooLong || over ? '600' : '400', fontSize: px(12) }}>{count} / 1000</Text>
         </View>
         <View onLayout={(event) => setImageWidth(event.nativeEvent.layout.width - 36)} style={{ paddingHorizontal: 18, paddingBottom: 16 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ color: palette.text2, fontSize: px(12) }}>图片</Text>
-            <Text style={{ color: palette.text2, fontSize: px(12) }}>最多 {IMAGE_MAX_PER_RECORD} 张</Text>
-          </View>
           {images.map((path, index) => {
             const thumbWidth = imageWidth > 0 ? imageWidth : 0;
             const thumbHeight = thumbWidth / IMAGE_ASPECT;
