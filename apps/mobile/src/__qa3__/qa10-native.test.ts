@@ -45,7 +45,8 @@ jest.mock('react-native', () => {
     const style = isFn ? props.style({ pressed: false }) : props.style;
     const stylePressed = isFn ? props.style({ pressed: true }) : props.style;
     const children = typeof props.children === 'function' ? props.children({ pressed: false }) : props.children;
-    return h('Pressable', { ...props, style, stylePressed, ref }, children);
+    const childrenPressed = typeof props.children === 'function' ? props.children({ pressed: true }) : children;
+    return h('Pressable', { ...props, style, stylePressed, childrenPressed, ref }, children);
   });
   Pressable.displayName = 'Pressable';
   const FlatList = (props: any) => {
@@ -123,14 +124,14 @@ const wrapType = (t: any) => (api ? api.interopComponents.get(t) ?? t : t);
 
 const ROOT = process.cwd(); // apps/mobile
 const SRC = join(ROOT, 'src');
-const { lightPalette: P } = require('@/theme/palette');
+const { lightPalette: P, darkPalette: DARK } = require('@/theme/palette');
 const { ThemeProvider } = require('@/theme/Theme');
 const ui = require('@/components/ui');
 
-function render(el: any) {
+function render(el: any, scheme: 'light' | 'dark' = 'light') {
   let tree: any;
   act(() => {
-    tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, el));
+    tree = TR.create(createElement(ThemeProvider, { forced: scheme }, el));
   });
   return tree;
 }
@@ -298,13 +299,34 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(isNoBg(fn!({ pressed: false }).backgroundColor)).toBe(true);
     expect(fn!({ pressed: true }).backgroundColor).toBe(P.surfacePressed);
   });
-  it('首页作品票根行（rows.tsx:99）：静止透明，按下 surface-pressed', () => {
+  function ticketFill(tree: any) {
+    const cards = hosts(tree, 'View').filter((n: any) => {
+      const s = flat(n.props.style);
+      return s.borderRadius === 10 && s.borderWidth === 1;
+    });
+    expect(cards).toHaveLength(1);
+    return flat(cards[0].props.style).backgroundColor;
+  }
+  function homeRow(scheme: 'light' | 'dark') {
     const { ListWorkRow } = require('@/components/rows');
     const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null };
-    const t = render(createElement(ListWorkRow, { work, sortAdded: false, now: 1759600000000, timeZone: 'Asia/Shanghai', onPress() {} }));
+    const t = render(createElement(ListWorkRow, { work, sortAdded: false, now: 1759600000000, timeZone: 'Asia/Shanghai', onPress() {} }), scheme);
     const row = hosts(t, 'Pressable')[0];
-    expect(isNoBg(flat(row.props.style).backgroundColor)).toBe(true);
-    expect(flat(row.props.stylePressed).backgroundColor).toBe(P.surfacePressed);
+    let pressed: any;
+    act(() => {
+      pressed = TR.create(createElement(ThemeProvider, { forced: scheme }, row.props.childrenPressed));
+    });
+    return { row, resting: ticketFill(t), pressed: ticketFill(pressed) };
+  }
+  it('首页作品票根行：外层按下 surface-pressed，票根底色本身也换成 surface-pressed', () => {
+    const light = homeRow('light');
+    expect(isNoBg(flat(light.row.props.style).backgroundColor)).toBe(true);
+    expect(flat(light.row.props.stylePressed).backgroundColor).toBe(P.surfacePressed);
+    expect(light.resting).toBe(P.card);
+    expect(light.pressed).toBe(P.surfacePressed);
+    const dark = homeRow('dark');
+    expect(dark.resting).toBe(DARK.card);
+    expect(dark.pressed).toBe(DARK.surfacePressed);
   });
 });
 
