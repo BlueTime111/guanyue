@@ -37,6 +37,7 @@ describe('分享预览文案', () => {
     expect(source).toContain('label="复制文字" disabled={busy}');
     expect(source).toContain('startCaptureRef.current()');
     expect(source).toContain('sharePngFileName');
+    expect(source).toContain('width: SHARE_CANVAS_WIDTH_PX');
   });
 });
 

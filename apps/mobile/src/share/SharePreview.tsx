@@ -106,7 +106,14 @@ export function SharePreview({
         await new Promise((resolve) => setTimeout(resolve, 32));
         if (ticket !== generation.current || !shot.current) return null;
         clearShareTemps();
-        const uri = await captureRef(shot, { format: 'png', quality: 1, result: 'tmpfile' });
+        const outputHeight = Math.max(1, Math.round(height));
+        const uri = await captureRef(shot, {
+          format: 'png',
+          quality: 1,
+          result: 'tmpfile',
+          width: SHARE_CANVAS_WIDTH_PX,
+          height: outputHeight,
+        });
         if (ticket !== generation.current) return null;
         const dest = new File(Paths.cache, sharePngFileName(Date.now(), timeZoneRef.current));
         if (dest.exists) dest.delete();

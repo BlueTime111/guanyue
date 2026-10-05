@@ -1765,7 +1765,7 @@ tap_add_image() {
     xy=$(python3 "$UI" "$DUMP" "添加图片" 2>/dev/null || true)
     if [[ -n "$xy" ]]; then
       y="${xy##* }"
-      if [[ "$y" -ge 220 && "$y" -le 2050 ]]; then
+      if [[ "$y" -ge 220 && "$y" -le 2160 ]]; then
         tap_xy "$xy"
         return 0
       fi
@@ -1782,8 +1782,20 @@ tap_add_image() {
   return 1
 }
 
+# 相册选择器有时和本应用在同一个任务里，mCurrentFocus 一直带着包名，
+# 脚本看不见「离开再回来」。图已经回到记录页（出现「删除第 N 张」且选择器已关）就算选上了。
+gallery_returned() {
+  local want="$1"
+  python3 "$UI" contains "$DUMP" "删除第 ${want} 张图片" "保存记录" >/dev/null 2>&1 || return 1
+  python3 -c 'import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+open_picker = any("photopicker" in (node.attrib.get("package") or "") or (node.attrib.get("package") or "") == "com.google.android.providers.media.module" for node in root.iter("node"))
+raise SystemExit(0 if open_picker else 1)' "$DUMP" && return 1
+  return 0
+}
+
 pick_gallery_once() {
-  local i xy focus saw_other=0
+  local want="$1" i xy focus saw_other=0
   for i in $(seq 1 12); do
     sleep 0.45
     focus=$(focus_line)
@@ -1794,6 +1806,9 @@ pick_gallery_once() {
       return 0
     fi
     refresh_ui || true
+    if gallery_returned "$want"; then
+      return 0
+    fi
     xy=$(python3 "$ROOT/.github/scripts/picker_tap.py" "$DUMP" "$i" 2>/dev/null || true)
     if [[ -n "$xy" ]]; then
       tap_xy "$xy"
@@ -1823,7 +1838,7 @@ add_image_record() {
       capture "FAIL-picker-$note-$i" || true
       return 1
     fi
-    if ! pick_gallery_once; then
+    if ! pick_gallery_once "$i"; then
       mark_fail "相册没选上（$note 第 $i 张）"
       capture "FAIL-picker-$note-$i" || true
       back_key || true
