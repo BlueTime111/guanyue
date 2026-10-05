@@ -269,6 +269,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
               backgroundColor: 'transparent',
             }}
           />
+          {/* 换代只重挂这颗测量文字。TextInput 不能带这个 key，否则深浅色一切换，焦点和未保存的字就没了。 */}
           <Text
             key={paperLineGeneration}
             testID="paper-line-probe"

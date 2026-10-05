@@ -90,7 +90,7 @@ export function TicketCard({
   stub: ReactNode;
   body: ReactNode;
   accessibilityLabel?: string;
-  /** 列表票根按下时换成 surface-pressed。缺省仍是卡片底色。 */
+  /** 按下时整张票根（存根和正文）换成 surface-pressed。缺口、描边、打孔、阴影不跟它走。 */
   backgroundColor?: string;
 }) {
   const [height, setHeight] = useState(0);

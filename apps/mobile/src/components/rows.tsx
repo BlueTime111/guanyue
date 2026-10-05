@@ -414,15 +414,18 @@ export function TimelineTicket({
   const [foldInNote, setFoldInNote] = useState<{ y: number; height: number } | null>(null);
   const foldTop = foldInNote == null ? null : noteOffset + foldInNote.y;
   const nameHit = workNameHitRect(nameText.y, nameText.height, foldTop);
+  const [namePressed, setNamePressed] = useState(false);
   const kind = useType(11, 15);
   const colors = typeColor(palette, type);
   const clock = formatClock(recordedAt, timeZone);
   if (!note) {
     return (
-      <Pressable accessibilityRole="link" accessibilityLabel={`${clock}，打开作品 ${title}，${WORK_TYPE_LABEL[type]}，记录了一次`} onPress={onOpen} style={{ marginHorizontal: 16, marginBottom: 6 }}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`${clock}，打开作品 ${title}，${WORK_TYPE_LABEL[type]}，记录了一次`} onPress={onOpen} style={({ pressed }) => ({ marginHorizontal: 16, marginBottom: 6, backgroundColor: pressed ? palette.surfacePressed : 'transparent' })}>
+        {({ pressed }) => (
         <TicketCard
           variant="mini"
           palette={palette}
+          backgroundColor={pressed ? palette.surfacePressed : palette.card}
           stub={
             <StubInset>
               <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', textAlign: 'center', color: palette.text, fontWeight: '700', fontSize: px(13), lineHeight: px(18), fontVariant: ['tabular-nums'] }}>
@@ -432,6 +435,7 @@ export function TimelineTicket({
           }
           body={<MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]}${INLINE_DOT}记录了一次`} />}
         />
+        )}
       </Pressable>
     );
   }
@@ -440,6 +444,7 @@ export function TimelineTicket({
       <TicketCard
         variant="record"
         palette={palette}
+        backgroundColor={namePressed ? palette.surfacePressed : palette.card}
         stub={
           <StubInset label={`${clock}，${WORK_TYPE_LABEL[type]}`}>
             <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
@@ -482,6 +487,8 @@ export function TimelineTicket({
               accessibilityRole="link"
               accessibilityLabel={`打开作品 ${title}`}
               onPress={onOpen}
+              onPressIn={() => setNamePressed(true)}
+              onPressOut={() => setNamePressed(false)}
               style={{ position: 'absolute', left: 0, right: 0, top: nameHit.top, height: nameHit.height, zIndex: 1 }}
             />
           </View>

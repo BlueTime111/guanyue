@@ -299,16 +299,38 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(isNoBg(fn!({ pressed: false }).backgroundColor)).toBe(true);
     expect(fn!({ pressed: true }).backgroundColor).toBe(P.surfacePressed);
   });
-  function ticketFill(tree: any) {
+  function ticketCard(tree: any) {
     const cards = hosts(tree, 'View').filter((n: any) => {
       const s = flat(n.props.style);
-      return s.borderRadius === 10 && s.borderWidth === 1;
+      return (s.borderRadius === 10 || s.borderRadius === 12) && s.borderWidth === 1 && s.overflow === 'hidden';
     });
     expect(cards).toHaveLength(1);
-    return flat(cards[0].props.style).backgroundColor;
+    return cards[0];
+  }
+  function expectWholeTicket(card: any, palette: any, fill: string) {
+    const style = flat(card.props.style);
+    expect(style.backgroundColor).toBe(fill);
+    expect(style.borderColor).toBe(palette.cardLine);
+    expect(style.elevation).toBe(palette === P ? 1 : 2);
+    const columns = card.findAll((n: any) => {
+      if (n.type !== 'View') return false;
+      const column = flat(n.props.style);
+      return column.flex === 1 || (typeof column.width === 'number' && column.paddingTop != null);
+    });
+    expect(columns).toHaveLength(2);
+    for (const column of columns) expect(flat(column.props.style).backgroundColor).toBeUndefined();
+    const notches = card.findAll((n: any) => n.type === 'View' && flat(n.props.style).position === 'absolute' && flat(n.props.style).backgroundColor === palette.bg);
+    expect(notches).toHaveLength(2);
+    act(() => {
+      card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
+    });
+    const dots = card.findAll((n: any) => n.type === 'Circle');
+    expect(dots.length).toBeGreaterThan(0);
+    for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);
   }
   function homeRow(scheme: 'light' | 'dark') {
     const { ListWorkRow } = require('@/components/rows');
+    const palette = scheme === 'dark' ? DARK : P;
     const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null };
     const t = render(createElement(ListWorkRow, { work, sortAdded: false, now: 1759600000000, timeZone: 'Asia/Shanghai', onPress() {} }), scheme);
     const row = hosts(t, 'Pressable')[0];
@@ -316,17 +338,44 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     act(() => {
       pressed = TR.create(createElement(ThemeProvider, { forced: scheme }, row.props.childrenPressed));
     });
-    return { row, resting: ticketFill(t), pressed: ticketFill(pressed) };
+    return { row, palette, resting: ticketCard(t), pressed: ticketCard(pressed) };
   }
-  it('首页作品票根行：外层按下 surface-pressed，票根底色本身也换成 surface-pressed', () => {
+  it('首页作品票根按下时整张换 surface-pressed，缺口、描边、打孔、阴影和首字块不动', () => {
     const light = homeRow('light');
     expect(isNoBg(flat(light.row.props.style).backgroundColor)).toBe(true);
     expect(flat(light.row.props.stylePressed).backgroundColor).toBe(P.surfacePressed);
-    expect(light.resting).toBe(P.card);
-    expect(light.pressed).toBe(P.surfacePressed);
+    expectWholeTicket(light.resting, P, P.card);
+    expectWholeTicket(light.pressed, P, P.surfacePressed);
+    const mark = (card: any) => card.findAll((n: any) => n.type === 'View' && flat(n.props.style).width === 40 && flat(n.props.style).height === 40)[0];
+    expect(flat(mark(light.resting).props.style).backgroundColor).toBe(P.movieBg);
+    expect(flat(mark(light.pressed).props.style).backgroundColor).toBe(P.movieBg);
+    expect(flat(light.resting.props.style).boxShadow).toBe(flat(light.pressed.props.style).boxShadow);
     const dark = homeRow('dark');
-    expect(dark.resting).toBe(DARK.card);
-    expect(dark.pressed).toBe(DARK.surfacePressed);
+    expectWholeTicket(dark.resting, DARK, DARK.card);
+    expectWholeTicket(dark.pressed, DARK, DARK.surfacePressed);
+    expect(flat(mark(dark.pressed).props.style).backgroundColor).toBe(DARK.movieBg);
+  });
+  it('可按的迷你票根和记录票根也是整张换底', () => {
+    const { TimelineTicket } = require('@/components/rows');
+    const mini = render(createElement(TimelineTicket, {
+      title: '葬送的芙莉莲', type: 'MANGA', recordedAt: 1759600000000, note: '', timeZone: 'Asia/Shanghai', expanded: false, onToggle() {}, onOpen() {},
+    }));
+    const miniRow = hosts(mini, 'Pressable')[0];
+    let miniPressed: any;
+    act(() => {
+      miniPressed = TR.create(createElement(ThemeProvider, { forced: 'light' }, miniRow.props.childrenPressed));
+    });
+    expectWholeTicket(ticketCard(mini), P, P.card);
+    expectWholeTicket(ticketCard(miniPressed), P, P.surfacePressed);
+    const record = render(createElement(TimelineTicket, {
+      title: '葬送的芙莉莲', type: 'MANGA', recordedAt: 1759600000000, note: '看完了', timeZone: 'Asia/Shanghai', expanded: false, onToggle() {}, onOpen() {},
+    }));
+    expect(flat(ticketCard(record).props.style).backgroundColor).toBe(P.card);
+    const name = hosts(record, 'Pressable').find((n: any) => n.props.accessibilityLabel === '打开作品 葬送的芙莉莲');
+    act(() => { name.props.onPressIn(); });
+    expectWholeTicket(ticketCard(record), P, P.surfacePressed);
+    act(() => { name.props.onPressOut(); });
+    expect(flat(ticketCard(record).props.style).backgroundColor).toBe(P.card);
   });
 });
 

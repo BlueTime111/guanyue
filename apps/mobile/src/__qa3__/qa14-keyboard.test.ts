@@ -53,9 +53,18 @@ jest.mock('react-native', () => {
     }));
     return h('ScrollView', props, props.children);
   });
+  let textInputMounts = 0;
+  const TextInput = React.forwardRef((props: any, ref: any) => {
+    const mountId = React.useRef(0);
+    if (mountId.current === 0) {
+      textInputMounts += 1;
+      mountId.current = textInputMounts;
+    }
+    return h('TextInput', { ...props, ref, mountId: mountId.current }, props.children);
+  });
   const listeners = { remove() {} };
   Object.assign(mockRN, {
-    View, Text: host('Text'), TextInput: host('TextInput'), ScrollView, Pressable,
+    View, Text: host('Text'), TextInput, ScrollView, Pressable,
     KeyboardAvoidingView: host('KeyboardAvoidingView'),
     Modal: (p: any) => (p.visible ? h('Modal', p, p.children) : null),
     ActivityIndicator: host('ActivityIndicator'),
@@ -474,8 +483,9 @@ describe('qa14 按钮跟着键盘', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    const probe = () => tree.root.findByProps({ testID: 'paper-line-probe' });
-    const noteParent = () => tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' }).parent;
+    const probe = () => tree.root.findAll((n: any) => n.type === 'Text' && n.props.testID === 'paper-line-probe')[0];
+    const input = () => tree.root.findAll((n: any) => n.type === 'TextInput')[0];
+    const noteParent = () => input().parent;
     const reactKey = (node: any) => {
       let fiber = node._currentFiber();
       while (fiber) {
@@ -485,8 +495,12 @@ describe('qa14 按钮跟着键盘', () => {
       return null;
     };
     act(() => {
+      input().props.onChangeText('还没保存');
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
+    expect(input().props.value).toBe('还没保存');
+    const inputMount = input().props.mountId;
+    const inputKey = reactKey(input());
     expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
     const keyBefore = reactKey(probe());
     const stale = probe().props.onTextLayout;
@@ -497,6 +511,16 @@ describe('qa14 按钮跟着键盘', () => {
     });
     expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
     expect(reactKey(probe())).not.toBe(keyBefore);
+    expect(input().props.mountId).toBe(inputMount);
+    expect(input().props.value).toBe('还没保存');
+    expect(reactKey(input())).toBe(inputKey);
+    mockBridge.windowWidth = 280;
+    await act(async () => {
+      tree.update(mount('dark'));
+    });
+    expect(input().props.mountId).toBe(inputMount);
+    expect(input().props.value).toBe('还没保存');
+    expect(reactKey(input())).toBe(inputKey);
     act(() => {
       stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
@@ -505,6 +529,7 @@ describe('qa14 按钮跟着键盘', () => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 38, text: '字' }] } });
     });
     expect(flat(noteParent().props.style).height).toBeCloseTo(38 * 7);
+    expect(input().props.value).toBe('还没保存');
     mockBridge.windowWidth = 393;
   });
 });
