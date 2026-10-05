@@ -52,6 +52,24 @@ export function planCenterCrop(srcWidth: number, srcHeight: number): CropPlan {
   return { originX, originY, width: cropW, height: cropH, outputWidth, outputHeight };
 }
 
+/** 满 3 张仍可点。读屏用文案说「暂不可用」，不用 accessibilityState.disabled。 */
+export function addImageButtonState(count: number): {
+  pressable: true;
+  greyed: boolean;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+} {
+  if (count >= IMAGE_MAX_PER_RECORD) {
+    return {
+      pressable: true,
+      greyed: true,
+      accessibilityLabel: '添加图片，暂不可用',
+      accessibilityHint: '暂不可用',
+    };
+  }
+  return { pressable: true, greyed: false, accessibilityLabel: '添加图片' };
+}
+
 export function sameImageList(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((path, index) => path === right[index]);
 }

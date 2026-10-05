@@ -26,7 +26,7 @@ import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getWork, insertEntry, saveEntryEdit } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
-import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, removedImagePaths, sameImageList } from '@/image';
+import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, removedImagePaths, sameImageList } from '@/image';
 import { imageDisplayUri, publishStaged, removeImages, savedImageRelative, stageCopies } from '@/images/files';
 import { pickRecordImage } from '@/images/pick';
 import { leave, tryEnter } from '@/ui/reentry';
@@ -262,6 +262,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const count = noteLiveCount(note);
   const tooLong = noteExceedsLimit(note);
   const shownTime = keyboard ? timeCompact : timeType;
+  const addButton = addImageButtonState(images.length);
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
@@ -412,11 +413,12 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           })}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={images.length >= IMAGE_MAX_PER_RECORD ? '添加图片，每条记录最多 3 张' : '添加图片'}
+            accessibilityLabel={addButton.accessibilityLabel}
+            accessibilityHint={addButton.accessibilityHint}
             onPress={() => void addImage()}
-            style={{ marginTop: 8, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.lineField, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6, opacity: images.length >= IMAGE_MAX_PER_RECORD ? 0.45 : 1 }}>
-            <Icon name="image" size={18} color={palette.accent} />
-            <Text style={{ color: palette.accent, fontWeight: '600' }}>添加图片</Text>
+            style={{ marginTop: 8, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.lineField, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
+            <Icon name="image" size={18} color={addButton.greyed ? palette.text4 : palette.accent} />
+            <Text style={{ color: addButton.greyed ? palette.text4 : palette.accent, fontWeight: '600' }}>添加图片</Text>
           </Pressable>
         </View>
       </View>

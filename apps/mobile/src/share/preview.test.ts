@@ -23,10 +23,16 @@ describe('记录表单添加图片', () => {
   const source = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
 
   it('按钮写添加图片，满 3 张仍可点并提示', () => {
-    expect(source).toContain('>添加图片</Text>');
+    const start = source.indexOf('accessibilityLabel={addButton.accessibilityLabel}');
+    const button = source.slice(start, source.indexOf('>添加图片</Text>', start));
+    expect(source).toContain('addImageButtonState(images.length)');
+    expect(button).toContain('accessibilityLabel={addButton.accessibilityLabel}');
+    expect(button).toContain('accessibilityHint={addButton.accessibilityHint}');
+    expect(button).toContain('addButton.greyed ? palette.text4');
+    expect(button).not.toContain('disabled');
+    expect(button).not.toContain('accessibilityState');
     expect(source).toContain("message: '每条记录最多 3 张'");
-    expect(source).toContain('images.length >= IMAGE_MAX_PER_RECORD');
-    expect(source).not.toMatch(/disabled=\{images\.length/);
+    expect(source).toContain('>添加图片</Text>');
   });
 
   it('没有图片时不画空的图片区', () => {

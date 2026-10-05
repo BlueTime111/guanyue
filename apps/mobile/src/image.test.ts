@@ -1,4 +1,4 @@
-import { IMAGE_MASTER_MAX_EDGE, planCenterCrop, removedImagePaths, sameImageList } from './image';
+import { IMAGE_MASTER_MAX_EDGE, addImageButtonState, planCenterCrop, removedImagePaths, sameImageList } from './image';
 
 describe('16:9 居中裁切', () => {
   it('3000×2000 裁掉上下多余，最长边收到 1920 且不放大', () => {
@@ -53,5 +53,27 @@ describe('插图列表', () => {
 
   it('只删掉保存后不再引用的文件', () => {
     expect(removedImagePaths(['images/e/0.jpg', 'images/tmp/x.jpg'], ['images/e/0.jpg'])).toEqual(['images/tmp/x.jpg']);
+  });
+});
+
+describe('添加图片按钮', () => {
+  it('未满 3 张时可以点，读屏只说添加图片', () => {
+    const state = addImageButtonState(0);
+    expect(state.pressable).toBe(true);
+    expect(state.greyed).toBe(false);
+    expect(state.accessibilityLabel).toBe('添加图片');
+    expect(state.accessibilityHint).toBeUndefined();
+    expect(state).not.toHaveProperty('disabled');
+    expect(state).not.toHaveProperty('accessibilityState');
+  });
+
+  it('满 3 张时仍可点，只变灰，读屏说暂不可用', () => {
+    const state = addImageButtonState(3);
+    expect(state.pressable).toBe(true);
+    expect(state.greyed).toBe(true);
+    expect(state.accessibilityLabel).toBe('添加图片，暂不可用');
+    expect(state.accessibilityHint).toBe('暂不可用');
+    expect(state).not.toHaveProperty('disabled');
+    expect(state).not.toHaveProperty('accessibilityState');
   });
 });
