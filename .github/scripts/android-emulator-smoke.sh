@@ -2017,6 +2017,30 @@ shoot_v04_share_and_backup() {
 }
 
 
+assert_a48_permissions() {
+  # vc4 是旧基线。A48 只核对这次安装包，对照 vc5 已有的三项。
+  if [[ "${SMOKE_LABEL:-}" == "vc4" ]]; then
+    return 0
+  fi
+  local dump line extra=0
+  dump=$(adb shell dumpsys package "$PKG" | tr -d '\r' || true)
+  : >"$OUT/a48-permissions.txt"
+  while IFS= read -r line; do
+    printf '%s\n' "$line" >>"$OUT/a48-permissions.txt"
+    case "$line" in
+      *android.permission.INTERNET*|*android.permission.VIBRATE*|*DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION*) ;;
+      *android.permission.*|*com.leonxgp.guanyue.*)
+        extra=1
+        mark_fail "A48 多了权限: $line"
+        ;;
+    esac
+  done < <(printf '%s\n' "$dump" | awk '/requested permissions:/{flag=1; next} /install permissions:/{flag=0} flag && NF { print }')
+  if [[ "$extra" == 0 ]]; then
+    printf 'PASS %s\n' "A48-no-new-dangerous-permissions" >>"$OUT/checks.txt"
+    log "A48 权限与 vc5 一致"
+  fi
+}
+
 main() {
   local apk
   apk="${APK:-}"
@@ -2029,6 +2053,7 @@ main() {
   fi
   log "install $apk"
   adb install -r -d "$apk" | tee -a "$OUT/steps.log"
+  assert_a48_permissions
   if ! bash "$ROOT/.github/scripts/build-force-dark-control.sh" "$OUT/force-dark-control.apk" >>"$OUT/steps.log" 2>&1; then
     mark_fail "对照包没有编出来"
     exit 1

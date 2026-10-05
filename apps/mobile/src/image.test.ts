@@ -1,4 +1,4 @@
-import { IMAGE_MASTER_MAX_EDGE, addImageButtonState, planCenterCrop, removedImagePaths, sameImageList } from './image';
+import { IMAGE_MASTER_MAX_EDGE, addImageButtonState, planCenterCrop, removedImagePaths, sameImageList, takeIncomingImages } from './image';
 
 describe('16:9 居中裁切', () => {
   it('3000×2000 裁掉上下多余，最长边收到 1920 且不放大', () => {
@@ -62,18 +62,25 @@ describe('添加图片按钮', () => {
     expect(state.pressable).toBe(true);
     expect(state.greyed).toBe(false);
     expect(state.accessibilityLabel).toBe('添加图片');
-    expect(state.accessibilityHint).toBeUndefined();
     expect(state).not.toHaveProperty('disabled');
     expect(state).not.toHaveProperty('accessibilityState');
+    expect(state).not.toHaveProperty('accessibilityHint');
   });
 
-  it('满 3 张时仍可点，只变灰，读屏说暂不可用', () => {
+  it('满 3 张时仍可点，只变灰，读屏说暂不可用和上限', () => {
     const state = addImageButtonState(3);
     expect(state.pressable).toBe(true);
     expect(state.greyed).toBe(true);
-    expect(state.accessibilityLabel).toBe('添加图片，暂不可用');
-    expect(state.accessibilityHint).toBe('暂不可用');
+    expect(state.accessibilityLabel).toBe('添加图片，暂不可用，每条记录最多 3 张');
     expect(state).not.toHaveProperty('disabled');
     expect(state).not.toHaveProperty('accessibilityState');
+  });
+});
+
+describe('多选时只留还能放的张数', () => {
+  it('按选择顺序保留前 N 张，多出来的记为超出', () => {
+    expect(takeIncomingImages(1, ['a', 'b', 'c', 'd'])).toEqual({ kept: ['a', 'b'], overflow: true });
+    expect(takeIncomingImages(0, ['a'])).toEqual({ kept: ['a'], overflow: false });
+    expect(takeIncomingImages(3, ['a'])).toEqual({ kept: [], overflow: true });
   });
 });

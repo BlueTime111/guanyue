@@ -69,7 +69,7 @@ export function SharePreview({
 
   async function copyText() {
     try {
-      await Clipboard.setStringAsync(shareClipboardText({ title, typeLabel: WORK_TYPE_LABEL[type], when: `${date} ${clock}`, note }));
+      await Clipboard.setStringAsync(shareClipboardText({ title, typeLabel: WORK_TYPE_LABEL[type], progressOrDate: date, note }));
       toast({ tone: 'ok', message: '已复制' });
     } catch {
       toast({ tone: 'err', message: '没有复制，请再试一次' });

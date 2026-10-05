@@ -1,8 +1,11 @@
-/** 复制文字：作品名 · 类型、时间、正文。不含图片。 */
-export function shareClipboardText(input: { title: string; typeLabel: string; when: string; note: string }): string {
-  const lines = [`${input.title} · ${input.typeLabel}`, input.when, ''];
+/**
+ * 复制文字。第一行是票根上的作品名、类型，以及票根正在显示的第三项（目前是日期，没有进度）。
+ * 没有第三项就不写「 · 」。正文用全文，不按 8 行截断，也不加页脚。
+ */
+export function shareClipboardText(input: { title: string; typeLabel: string; progressOrDate?: string; note: string }): string {
+  const third = (input.progressOrDate ?? '').trim();
+  const head = third ? `${input.title} · ${input.typeLabel} · ${third}` : `${input.title} · ${input.typeLabel}`;
   const note = input.note.replace(/\r\n/g, '\n').trim();
-  if (note) lines.push(note, '');
-  lines.push('—— 来自观阅');
-  return lines.join('\n');
+  if (!note) return head;
+  return `${head}\n\n${note}`;
 }

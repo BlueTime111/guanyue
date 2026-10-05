@@ -26,9 +26,9 @@ import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getWork, insertEntry, saveEntryEdit } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
-import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, removedImagePaths, sameImageList } from '@/image';
+import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, removedImagePaths, sameImageList, takeIncomingImages } from '@/image';
 import { imageDisplayUri, publishStaged, removeImages, savedImageRelative, stageCopies } from '@/images/files';
-import { pickRecordImage } from '@/images/pick';
+import { pickRecordImages } from '@/images/pick';
 import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
@@ -225,28 +225,21 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       return;
     }
     if (!tryEnter(picking)) return;
+    const room = IMAGE_MAX_PER_RECORD - images.length;
     try {
-      const path = await pickRecordImage();
-      if (path) {
-        setImages((current) => (current.length >= IMAGE_MAX_PER_RECORD ? current : [...current, path]));
-      }
+      const picked = await pickRecordImages(room);
+      let added = 0;
+      setImages((current) => {
+        const accepted = takeIncomingImages(current.length, picked.paths);
+        added = accepted.kept.length;
+        return [...current, ...accepted.kept];
+      });
+      if (picked.overflow) toast({ tone: 'err', message: `已添加 ${added} 张，每条记录最多 3 张` });
     } catch {
       toast({ tone: 'err', message: '没有添加图片，请再试一次' });
     } finally {
       leave(picking);
     }
-  }
-
-  function moveImage(index: number, delta: number) {
-    setImages((current) => {
-      const next = index + delta;
-      if (next < 0 || next >= current.length) return current;
-      const copy = current.slice();
-      const [item] = copy.splice(index, 1);
-      if (!item) return current;
-      copy.splice(next, 0, item);
-      return copy;
-    });
   }
 
   function dropImage(index: number) {
@@ -397,24 +390,15 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
                     <Image accessible={false} source={{ uri: imageDisplayUri(path) }} resizeMode="cover" style={{ width: '100%', height: thumbHeight }} />
                   ) : null}
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="前移" accessibilityState={{ disabled: index === 0 }} disabled={index === 0} onPress={() => moveImage(index, -1)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8, opacity: index === 0 ? 0.35 : 1 }}>
-                    <Text style={{ color: palette.accent, fontWeight: '600' }}>前移</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel="后移" accessibilityState={{ disabled: index === images.length - 1 }} disabled={index === images.length - 1} onPress={() => moveImage(index, 1)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8, opacity: index === images.length - 1 ? 0.35 : 1 }}>
-                    <Text style={{ color: palette.accent, fontWeight: '600' }}>后移</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel="删除图片" onPress={() => dropImage(index)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
-                    <Text style={{ color: palette.danger, fontWeight: '600' }}>删除</Text>
-                  </Pressable>
-                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="删除图片" onPress={() => dropImage(index)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8, marginTop: 4 }}>
+                  <Text style={{ color: palette.danger, fontWeight: '600' }}>删除</Text>
+                </Pressable>
               </View>
             );
           })}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={addButton.accessibilityLabel}
-            accessibilityHint={addButton.accessibilityHint}
             onPress={() => void addImage()}
             style={{ marginTop: 8, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.lineField, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
             <Icon name="image" size={18} color={addButton.greyed ? palette.text4 : palette.accent} />

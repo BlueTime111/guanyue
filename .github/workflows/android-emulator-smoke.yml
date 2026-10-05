@@ -86,6 +86,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: A47 migration and A48 permission tests
+        if: matrix.label == 'fix'
+        run: |
+          npm test -w @guanyue/shared
+          npm test -w @guanyue/mobile -- --watchman=false --forceExit \
+            src/db/migrate.test.ts \
+            src/share/permissions.test.ts \
+            src/images/exif.test.ts \
+            src/share/text.test.ts \
+            src/image.test.ts \
+            src/backup/auto.test.ts
+
       - name: Prebuild Android
         working-directory: apps/mobile
         run: npx expo prebuild --platform android --non-interactive --no-install
@@ -166,6 +178,11 @@ jobs:
             echo "sha256: $sha"
           } > emu-out/meta.txt
           cat emu-out/meta.txt
+          if [[ "${{ matrix.label }}" == "fix" ]]; then
+            test -n "${aapt:-}"
+            "$aapt" dump permissions "$apk" | tee emu-out/a48-permissions.txt
+            python3 .github/scripts/apk_permissions.py emu-out/a48-permissions.txt
+          fi
 
       - name: Install ImageMagick
         run: sudo apt-get update && sudo apt-get install -y imagemagick

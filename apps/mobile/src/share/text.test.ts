@@ -1,17 +1,55 @@
 import { shareClipboardText } from './text';
 
 describe('复制文字', () => {
-  it('带作品名、类型、时间和正文，末尾是来自观阅，不含图片', () => {
+  it('第一行是作品名、类型和票根上的日期，后面是全文，没有页脚', () => {
+    const body = Array.from({ length: 9 }, (_, index) => `第${index + 1}行`).join('\n');
     expect(shareClipboardText({
       title: '葬送的芙莉莲',
       typeLabel: '漫画',
-      when: '10月15日 21:08',
-      note: '有些故事，要走很远以后才读得懂。',
+      progressOrDate: '10月15日',
+      note: body,
+    })).toBe(`葬送的芙莉莲 · 漫画 · 10月15日
+
+第1行
+第2行
+第3行
+第4行
+第5行
+第6行
+第7行
+第8行
+第9行`);
+    expect(shareClipboardText({
+      title: '葬送的芙莉莲',
+      typeLabel: '漫画',
+      progressOrDate: '10月15日',
+      note: body,
+    })).not.toContain('来自观阅');
+    expect(shareClipboardText({
+      title: '葬送的芙莉莲',
+      typeLabel: '漫画',
+      progressOrDate: '10月15日',
+      note: body,
+    })).not.toContain('全文见 App');
+  });
+
+  it('没有第三项时不留多余的间隔号', () => {
+    expect(shareClipboardText({
+      title: '葬送的芙莉莲',
+      typeLabel: '漫画',
+      progressOrDate: '   ',
+      note: '有些故事。',
     })).toBe(`葬送的芙莉莲 · 漫画
-10月15日 21:08
 
-有些故事，要走很远以后才读得懂。
+有些故事。`);
+  });
 
-—— 来自观阅`);
+  it('没有正文时只复制第一行', () => {
+    expect(shareClipboardText({
+      title: '葬送的芙莉莲',
+      typeLabel: '漫画',
+      progressOrDate: '10月15日',
+      note: '  \n',
+    })).toBe('葬送的芙莉莲 · 漫画 · 10月15日');
   });
 });

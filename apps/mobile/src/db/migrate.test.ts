@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { initDatabase } from './migrate';
 import { openMemoryDatabase } from './memory-sqlite';
 
@@ -32,7 +35,7 @@ describe('数据库迁移', () => {
     sqlite.close();
   });
 
-  it('从只有作品和记录的版本 1 升上来，旧数据还在，插图表是空的', async () => {
+  it('A47：vc5 的库升上来后作品、记录和设置都还在，插图表是空的', async () => {
     const { sqlite, db } = openMemoryDatabase();
     sqlite.exec(`
       CREATE TABLE works (
@@ -58,16 +61,25 @@ describe('数据库迁移', () => {
       INSERT INTO schema_migrations (version, applied_at) VALUES (1, 1);
       INSERT INTO works (id, title, type, created_at, updated_at) VALUES ('w1', '葬送的芙莉莲', 'MANGA', 10, 10);
       INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES ('e1', 'w1', '旧记录', 20, 20);
+      INSERT INTO app_meta (key, value, updated_at) VALUES ('theme', 'dark', 30);
     `);
     await initDatabase(db);
     const work = sqlite.prepare('SELECT title FROM works WHERE id = ?').get('w1') as { title: string };
     const entry = sqlite.prepare('SELECT note FROM entries WHERE id = ?').get('e1') as { note: string };
+    const theme = sqlite.prepare('SELECT value FROM app_meta WHERE key = ?').get('theme') as { value: string };
     const images = sqlite.prepare('SELECT COUNT(*) AS count FROM entry_images').get() as { count: number };
     const version = sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
     expect(work.title).toBe('葬送的芙莉莲');
     expect(entry.note).toBe('旧记录');
+    expect(theme.value).toBe('dark');
     expect(images.count).toBe(0);
     expect(version.count).toBe(2);
     sqlite.close();
+  });
+
+  it('没有单独的降级路径', () => {
+    const source = readFileSync(join(process.cwd(), 'src/db/migrate.ts'), 'utf8');
+    expect(source).not.toMatch(/downgrade/i);
+    expect(source).not.toContain('DROP TABLE');
   });
 });

@@ -17,6 +17,12 @@ describe('分享预览文案', () => {
     expect(source).toContain('setTimeout(() => setSlowCapture(true), 400)');
     expect(source).toContain('accessibilityLabel="正在生成分享图"');
   });
+
+  it('长图跟随当前主题，预览页没有主题开关', () => {
+    expect(source).toContain('useTheme()');
+    expect(source).not.toContain('切换主题');
+    expect(source).toContain('progressOrDate: date');
+  });
 });
 
 describe('记录表单添加图片', () => {
@@ -27,10 +33,12 @@ describe('记录表单添加图片', () => {
     const button = source.slice(start, source.indexOf('>添加图片</Text>', start));
     expect(source).toContain('addImageButtonState(images.length)');
     expect(button).toContain('accessibilityLabel={addButton.accessibilityLabel}');
-    expect(button).toContain('accessibilityHint={addButton.accessibilityHint}');
     expect(button).toContain('addButton.greyed ? palette.text4');
     expect(button).not.toContain('disabled');
     expect(button).not.toContain('accessibilityState');
+    expect(button).not.toContain('accessibilityHint');
+    expect(source).not.toContain('前移');
+    expect(source).not.toContain('后移');
     expect(source).toContain("message: '每条记录最多 3 张'");
     expect(source).toContain('>添加图片</Text>');
   });

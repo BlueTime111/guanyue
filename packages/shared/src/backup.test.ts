@@ -145,6 +145,22 @@ test('按文件名保留最新 3 份，且不删刚写入的那份', () => {
   assert.equal(forced.keep.length, 4);
 });
 
+test('保留 3 份时 zip 和 json 放在一起，删最旧的，不管后缀', () => {
+  const names = [
+    'guanyue-20261001-000000Z.zip',
+    'guanyue-20261002-000000Z.json',
+    'guanyue-20261003-000000Z.zip',
+    'guanyue-20261004-000000Z.json',
+  ];
+  const plan = planAutoBackupRetention(names, 'guanyue-20261004-000000Z.json');
+  assert.deepEqual(plan.keep, [
+    'guanyue-20261002-000000Z.json',
+    'guanyue-20261003-000000Z.zip',
+    'guanyue-20261004-000000Z.json',
+  ]);
+  assert.deepEqual(plan.remove, ['guanyue-20261001-000000Z.zip']);
+});
+
 test('清理只删除合法自动备份文件名，notes.txt 保留', () => {
   const names = [
     'notes.txt',

@@ -72,10 +72,12 @@ export type PickedBytes =
   | { ok: false; cancelled: true }
   | { ok: false; cancelled: false; message: string };
 
+export const BACKUP_IMPORT_TYPES = ['application/zip', 'application/json', 'text/plain', '*/*'] as const;
+
 export async function pickBackupBytes(): Promise<PickedBytes> {
   try {
     const result = await DocumentPicker.getDocumentAsync({
-      type: ['application/zip', 'application/json', 'text/plain', '*/*'],
+      type: [...BACKUP_IMPORT_TYPES],
       copyToCacheDirectory: true,
       base64: false,
       multiple: false,

@@ -1,9 +1,11 @@
 import { manipulateAsync, SaveFormat, type Action } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { File } from 'expo-file-system';
 import { Image } from 'react-native';
 
 import { IMAGE_JPEG_QUALITY, planCenterCrop } from '@/image';
-import { copyUriToRelative, tempImageRelative } from '@/images/files';
+import { stripJpegExif } from '@/images/exif';
+import { tempImageRelative, writeImageBytes } from '@/images/files';
 
 function sizeOf(uri: string, width: number, height: number): Promise<{ width: number; height: number }> {
   if (width > 0 && height > 0) return Promise.resolve({ width, height });
@@ -12,28 +14,38 @@ function sizeOf(uri: string, width: number, height: number): Promise<{ width: nu
   });
 }
 
-/** 相册单张选图。取消返回 null。不打开相机。 */
-export async function pickRecordImage(): Promise<string | null> {
+async function storeCropped(uri: string, width: number, height: number): Promise<string> {
+  const size = await sizeOf(uri, width, height);
+  const plan = planCenterCrop(size.width, size.height);
+  const actions: Action[] = [{ crop: { originX: plan.originX, originY: plan.originY, width: plan.width, height: plan.height } }];
+  if (plan.outputWidth !== plan.width || plan.outputHeight !== plan.height) {
+    actions.push({ resize: { width: plan.outputWidth, height: plan.outputHeight } });
+  }
+  const saved = await manipulateAsync(uri, actions, { compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
+  const stripped = stripJpegExif(await new File(saved.uri).bytes());
+  const relative = tempImageRelative();
+  await writeImageBytes(relative, stripped);
+  return relative;
+}
+
+/** 相册选图，最多 remaining 张。取消时 paths 为空。不打开相机。 */
+export async function pickRecordImages(remaining: number): Promise<{ paths: string[]; overflow: boolean }> {
+  if (remaining <= 0) return { paths: [], overflow: false };
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
-    allowsMultipleSelection: false,
+    allowsMultipleSelection: remaining > 1,
+    selectionLimit: remaining,
     quality: 1,
     exif: false,
     legacy: false,
   });
-  if (result.canceled) return null;
-  const asset = result.assets[0];
-  if (!asset?.uri) return null;
-  const size = await sizeOf(asset.uri, asset.width, asset.height);
-  const plan = planCenterCrop(size.width, size.height);
-  const actions: Action[] = [
-    { crop: { originX: plan.originX, originY: plan.originY, width: plan.width, height: plan.height } },
-  ];
-  if (plan.outputWidth !== plan.width || plan.outputHeight !== plan.height) {
-    actions.push({ resize: { width: plan.outputWidth, height: plan.outputHeight } });
+  if (result.canceled || result.assets.length === 0) return { paths: [], overflow: false };
+  const chosen = result.assets.filter((asset) => asset.uri);
+  const overflow = chosen.length > remaining;
+  const paths: string[] = [];
+  for (const asset of chosen.slice(0, remaining)) {
+    if (!asset.uri) continue;
+    paths.push(await storeCropped(asset.uri, asset.width, asset.height));
   }
-  const saved = await manipulateAsync(asset.uri, actions, { compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
-  const relative = tempImageRelative();
-  await copyUriToRelative(saved.uri, relative);
-  return relative;
+  return { paths, overflow };
 }
