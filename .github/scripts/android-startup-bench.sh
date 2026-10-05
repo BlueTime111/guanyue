@@ -264,12 +264,17 @@ def slower(a, b):
     return (a - b) / b
 run_gap = slower(median(fix_run), median(vc4_run))
 disp_gap = slower(median(fix_disp), median(vc4_disp))
+def pct(gap):
+    if gap is None:
+        return "na"
+    return f"{gap * 100:+.1f}%"
+delta = f"Running 中位数 {pct(run_gap)}，Displayed 中位数 {pct(disp_gap)}"
 if len(fix_run) < 3 or len(vc4_run) < 3:
-    lines.append("startup_bench_note: 样本不足，不能下结论")
+    lines.append(f"startup_bench_note: 样本不足，不能下结论（{delta}）")
 elif (run_gap is not None and run_gap >= 0.30) or (disp_gap is not None and disp_gap >= 0.30):
-    lines.append("startup_bench_note: 样本偏慢，对照原始样本和离散，不在这里下产品结论")
+    lines.append(f"startup_bench_note: 样本偏慢，对照原始样本和离散，不在这里下产品结论（{delta}）")
 else:
-    lines.append("startup_bench_note: 未见变慢")
+    lines.append(f"startup_bench_note: 未见变慢（{delta}）")
 lines.append("startup_bench_samples:")
 for lab, round_s, run, disp in rows:
     def fmt(v):

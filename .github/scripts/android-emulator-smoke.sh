@@ -131,6 +131,97 @@ hide_keyboard() {
   fi
 }
 
+# 按钮在无障碍树里还不够。底边要在输入法窗口上沿之上，间距约 12dp。
+note_button_gap() {
+  local label="$1" tag="$2" slug="$3" density rc
+  refresh_ui || true
+  adb shell dumpsys window >"$OUT/ime-window.txt" 2>/dev/null || true
+  adb shell dumpsys input_method >"$OUT/ime-method.txt" 2>/dev/null || true
+  density=$(adb shell wm density 2>/dev/null | tr -d '\r' | grep -oE '[0-9]+' | tail -1 || true)
+  python3 - "$DUMP" "$OUT/ime-window.txt" "$OUT/ime-method.txt" "$label" "$tag" "${density:-420}" "$OUT/button-gaps.txt" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+dump, win_path, ime_path, label, tag, density_s, out_path = sys.argv[1:8]
+try:
+    density = float(density_s)
+except ValueError:
+    density = 420.0
+if density <= 0:
+    density = 420.0
+
+def tops_in(text):
+    found = []
+    for match in re.finditer(r'(?:InputMethod|mType=ime).{0,500}?\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', text, re.S):
+        top, bottom = int(match.group(2)), int(match.group(4))
+        if bottom - top >= 80 and top > 80:
+            found.append(top)
+    return found
+
+blob = ""
+for path in (win_path, ime_path):
+    try:
+        blob += Path(path).read_text(encoding="utf-8", errors="replace") + "\n"
+    except OSError:
+        pass
+tops = tops_in(blob)
+ime = min(tops) if tops else None
+
+def box(raw):
+    match = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', raw or "")
+    if not match:
+        return None
+    return tuple(int(part) for part in match.groups())
+
+bottom = None
+try:
+    root = ET.parse(dump).getroot()
+except (ET.ParseError, OSError):
+    root = None
+best = None
+if root is not None:
+    for node in root.iter("node"):
+        text = node.attrib.get("text") or ""
+        desc = node.attrib.get("content-desc") or ""
+        if label not in (text, desc):
+            continue
+        bounds = box(node.attrib.get("bounds"))
+        if bounds is None:
+            continue
+        clickable = node.attrib.get("clickable") == "true"
+        height = abs(bounds[3] - bounds[1])
+        rank = (0 if clickable else 1, -height)
+        if best is None or rank < best[0]:
+            best = (rank, bounds[3])
+if best is not None:
+    bottom = best[1]
+
+out = Path(out_path)
+if ime is None or bottom is None:
+    line = f"GAP {label} {tag} missing ime={ime} buttonBottom={bottom}"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+    print(line)
+    sys.exit(1)
+gap_px = ime - bottom
+gap_dp = gap_px / (density / 160.0)
+line = f"GAP {label} {tag} {gap_dp:.1f}dp px={gap_px} imeTop={ime} buttonBottom={bottom} density={density:.0f}"
+with out.open("a", encoding="utf-8") as fh:
+    fh.write(line + "\n")
+print(line)
+sys.exit(0 if abs(gap_dp - 12) <= 6 else 2)
+PY
+  rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    mark_fail "按钮「$label」距键盘不是 12dp ($tag)"
+    capture "FAIL-gap-${tag}-${slug}" || true
+  else
+    log "按钮距键盘 $label $tag 约 12dp"
+  fi
+}
+
 # 截图前把 ANR / 系统崩溃框点掉，否则画面和判定都会停在对话框上。
 dismiss_anr() {
   [[ -f "$DUMP" ]] || return 0
@@ -707,11 +798,17 @@ skip_step() {
 # 详情页的无障碍标识是「作品操作」。长按「添加记录」会打开记录页且键盘开着，
 # 第一次返回只收键盘。先截键盘还在的记录页，再仅在 mInputShown 时收键盘，然后返回。
 leave_record_to_detail() {
-  local suffix="$1" shot_name="${2:-}"
-  if ! screen_ok -q "保存记录"; then
+  local suffix="$1" shot_name="${2:-}" i
+  for i in 1 2 3 4 5 6 7 8; do
+    if screen_ok -q "保存记录"; then
+      break
+    fi
     if screen_ok -q "作品操作" "记录足迹" "!保存记录" "!放弃修改？"; then
       return 0
     fi
+    sleep 0.25
+  done
+  if ! screen_ok -q "保存记录"; then
     mark_fail "不在记录页，也没在详情 ($suffix)"
     capture "FAIL-leave-record-${suffix}" || true
     return 1
@@ -722,8 +819,9 @@ leave_record_to_detail() {
       capture "FAIL-${shot_name}-keyboard" || true
     fi
     shot_if "$shot_name" "保存记录" "写一句话" || true
+    note_button_gap "保存记录" "$suffix" record
   fi
-  # hide_keyboard 自己看 mInputShown。键盘还在时它可能发出一次返回，那一下只收键盘。
+  # 和 leave_edit 一样：先按 mInputShown 收键盘，再发返回。键盘还在时第一次返回只收键盘。
   hide_keyboard
   if screen_ok -q "放弃修改？"; then
     shot_if "record-${suffix}-discard" "放弃修改？" "继续编辑" "放弃" || true
@@ -780,6 +878,7 @@ open_add() {
       fi
       for j in 1 2 3 4 5 6 7 8; do
         if screen_ok -q "创建作品"; then
+          note_button_gap "创建作品" "$tag" create
           return 0
         fi
         sleep 0.4
@@ -860,6 +959,7 @@ shoot_record() {
     capture "FAIL-record-${suffix}-keyboard" || true
     return 1
   fi
+  note_button_gap "保存记录" "$suffix-again" record
   shot_if "record-${suffix}" "保存记录" "写一句话" || return 1
   if [[ ! -f "$OUT/record-saved" ]]; then
     tap_desc "写一句话，选填" || true
@@ -914,6 +1014,7 @@ shoot_edit_keyboard() {
     leave_edit
     return 1
   fi
+  note_button_gap "保存" "$suffix" save
   shot_if "edit-${suffix}-keyboard" "编辑作品" "保存" || { leave_edit; return 1; }
   leave_edit
 }
@@ -1011,6 +1112,7 @@ pass_create() {
     capture "FAIL-create-${suffix}" || true
     return 1
   fi
+  note_button_gap "创建作品" "${suffix}-submit" create
   tap "创建作品" || { mark_fail "点不了创建作品"; capture "FAIL-create-${suffix}" || true; return 1; }
   shoot_detail "$suffix" || true
   shoot_rest "$suffix" || true
@@ -1123,6 +1225,7 @@ shoot_font_pass() {
   shot_if "home-light-${tag}" "我的作品" "Frieren" "!给喜欢的故事，留一个位置。" || mark_fail "${tag} 首页不对"
   open_add "light-${tag}" || return 1
   shot_if "add-light-${tag}" "添加作品" "作品名称" "创建作品" || mark_fail "${tag} 添加页不对"
+  note_button_gap "创建作品" "light-${tag}" create
   if open_type_menu; then
     shot_if "add-light-${tag}-dropdown" "漫画" "电影" "剧集" || mark_fail "${tag} 下拉不对"
   else
@@ -1142,6 +1245,7 @@ shoot_font_pass() {
     capture "FAIL-record-light-${tag}-keyboard" || true
   fi
   shot_if "record-light-${tag}" "保存记录" "写一句话" || mark_fail "${tag} 记录页不对"
+  note_button_gap "保存记录" "light-${tag}" record
   leave_record_to_detail "light-${tag}" || true
   wait_screen 8 "作品操作" "记录足迹" "添加记录" || true
   back_key
@@ -1325,9 +1429,9 @@ if label == "vc4":
     lines.append(f"force_dark_subject: {NA_VC4}")
 else:
     lines.append(f"force_dark_subject_vs_dark: {word(subject[0])}")
-if control[1] is not None:
+if control[1] is not None and control[2] is not None:
     lines.append(f"force_dark_control_luma: {control[1]:.3f} -> {control[2]:.3f}")
-if subject is not None and subject[1] is not None:
+if subject is not None and subject[1] is not None and subject[2] is not None:
     lines.append(f"force_dark_subject_luma: {subject[1]:.3f} -> {subject[2]:.3f}")
 lines.append(f"force_dark_crop: top={top} bottom={bot}")
 lines.append(f"force_dark: {verdict}")
@@ -1412,6 +1516,10 @@ PY
     if [[ -f "$OUT/cold-start-waits.txt" ]]; then
       echo "cold_start_wait:"
       sed 's/^/  /' "$OUT/cold-start-waits.txt"
+    fi
+    if [[ -f "$OUT/button-gaps.txt" ]]; then
+      echo "button_keyboard_gap:"
+      sed 's/^/  /' "$OUT/button-gaps.txt"
     fi
     echo "boot_timing:"
     python3 - "$OUT/logcat-full.txt" <<'PY'

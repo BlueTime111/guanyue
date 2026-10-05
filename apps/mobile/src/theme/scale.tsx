@@ -1,6 +1,8 @@
 import { ticketScale } from '@guanyue/shared';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, PixelRatio, Platform } from 'react-native';
+import { AppState, PixelRatio, Platform, useWindowDimensions } from 'react-native';
+
+import { useTheme } from '@/theme/Theme';
 
 const FontScaleContext = createContext<number | null>(null);
 
@@ -52,33 +54,45 @@ export type FirstLineLayoutEvent = { nativeEvent: { lines?: Array<{ height?: num
 
 /**
  * 还没有实测时保持 null。和回退值差不到 0.5 不写入。
- * 写过一次就锁住，后面的事件原样返回，避免反复 setState。
+ * 写过一次就锁住。acceptNew 只在字号、窗口宽度或深浅色变了之后打开一次：
+ * 新值和旧值差不到 0.5 就原样返回，避免 setState 打转。
  */
-export function nextMeasuredLineHeight(prev: number | null, fallback: number, measured: number): number | null {
+export function nextMeasuredLineHeight(prev: number | null, fallback: number, measured: number, acceptNew = false): number | null {
   if (!(measured > 0)) return prev;
-  if (prev != null) return prev;
+  if (prev != null && !acceptNew) return prev;
+  if (prev != null && Math.abs(measured - prev) < 0.5) return prev;
   if (Math.abs(measured - fallback) < 0.5) return null;
   return measured;
 }
 
 /**
  * Android 首帧用 fallbackHeight，onTextLayout 的 lines[0].height 到来后改用实测，只跳一帧。
+ * 系统字号、窗口宽度或深浅色变化时解锁，下一帧重新测量。图标偏移和信纸横线都走这里。
  * iOS 保持 fallbackHeight，不挂 onTextLayout。
  */
 export function useMeasuredFirstLine(fallbackHeight: number): {
   height: number;
   onTextLayout?: (event: FirstLineLayoutEvent) => void;
 } {
+  const fontScale = useFontScale();
+  const windowWidth = useWindowDimensions().width;
+  const { scheme } = useTheme();
   const [measured, setMeasured] = useState<number | null>(null);
   const fallbackRef = useRef(fallbackHeight);
   fallbackRef.current = fallbackHeight;
-  useEffect(() => {
-    setMeasured(null);
-  }, [fallbackHeight]);
+  const resetKey = `${fallbackHeight}|${fontScale}|${windowWidth}|${scheme}`;
+  const keyRef = useRef(resetKey);
+  const acceptRef = useRef(false);
+  if (keyRef.current !== resetKey) {
+    keyRef.current = resetKey;
+    acceptRef.current = true;
+  }
   const onTextLayout = useCallback((event: FirstLineLayoutEvent) => {
     const height = event.nativeEvent.lines?.[0]?.height;
     if (height == null) return;
-    setMeasured((prev) => nextMeasuredLineHeight(prev, fallbackRef.current, height));
+    const accept = acceptRef.current;
+    setMeasured((prev) => nextMeasuredLineHeight(prev, fallbackRef.current, height, accept));
+    if (accept) acceptRef.current = false;
   }, []);
   if (Platform.OS !== 'android') return { height: fallbackHeight };
   return { height: measured ?? fallbackHeight, onTextLayout };

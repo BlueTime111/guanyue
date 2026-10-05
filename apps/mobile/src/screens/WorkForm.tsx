@@ -2,11 +2,11 @@ import { WORK_TYPE_LABEL, WORK_TYPES, countGraphemes, formatDateTime, isSameTitl
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
-import { dockedButtonGap, formScrollPadding, menuCeilingY, scrollToClear, useKeyboardHeight } from '@/keyboard/dock';
+import { dockedButtonGap, formScrollPadding, menuCeilingY, scrollToClear, useKeyboardFrame } from '@/keyboard/dock';
 import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } from '@/components/ui';
 import { workTypeIcon } from '@/copy/dialogs';
 import { getWork, insertWorkOnce, listWorkSummaries, updateWork } from '@/db/repository';
@@ -24,8 +24,10 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const db = useSQLiteContext();
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
-  const keyboardHeight = useKeyboardHeight();
+  const keyboard = useKeyboardFrame();
+  const keyboardHeight = keyboard.height;
+  const buttonRef = useRef<View>(null);
+  const [buttonTop, setButtonTop] = useState<number | null>(null);
   const navigation = useNavigation();
   const toast = useToast();
   const { now, timeZone } = usePhoneTime();
@@ -56,6 +58,14 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const saving = useRef(false);
   const pending = useRef<Readonly<{ type: string; payload?: object; source?: string; target?: string }> | null>(null);
   const draftKey = mode === 'edit' && workId ? `draft:work:${workId}` : 'draft:work:new';
+  const measureButton = () => {
+    buttonRef.current?.measureInWindow((_x, y, _width, height) => {
+      if (height > 0) setButtonTop((prev) => (prev === y ? prev : y));
+    });
+  };
+  useEffect(() => {
+    measureButton();
+  }, [keyboardHeight, keyboard.screenY, insets.bottom]);
 
   useEffect(() => {
     let cancel = false;
@@ -297,12 +307,15 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         </View>
       </View>
       </ScrollView>
-      <View style={{ paddingHorizontal: 16, paddingBottom: dockedButtonGap(keyboardHeight, insets.bottom) }}>
+      <View
+        ref={buttonRef}
+        onLayout={measureButton}
+        style={{ paddingHorizontal: 16, paddingBottom: dockedButtonGap(keyboardHeight, insets.bottom) }}>
         <PrimaryButton label={mode === 'new' ? '创建作品' : '保存'} busy={busy} onPress={() => void persist(false)} />
       </View>
       <AnchoredMenu
         pin="anchor"
-        limitY={menuCeilingY(window.height, keyboardHeight, insets.bottom)}
+        limitY={menuCeilingY(keyboardHeight > 0 ? keyboard.screenY : null, buttonTop) ?? undefined}
         visible={menu.open}
         anchor={menu.anchor}
         onClose={() => menu.setOpen(false)}

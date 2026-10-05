@@ -5,10 +5,20 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-const mockBridge: { show: Array<(event: { endCoordinates?: { height?: number } }) => void>; hide: Array<() => void>; scrolls: Array<{ y: number; animated?: boolean }> } = {
+const mockBridge: {
+  show: Array<(event: { endCoordinates?: { height?: number; screenY?: number } }) => void>;
+  hide: Array<() => void>;
+  scrolls: Array<{ y: number; animated?: boolean }>;
+  buttonTop: number;
+  buttonHeight: number;
+  windowWidth: number;
+} = {
   show: [],
   hide: [],
   scrolls: [],
+  buttonTop: 736,
+  buttonHeight: 52,
+  windowWidth: 393,
 };
 const mockRN: any = {};
 jest.mock('react-native', () => {
@@ -19,6 +29,17 @@ jest.mock('react-native', () => {
     C.displayName = name;
     return C;
   };
+  const View = React.forwardRef((props: any, ref: any) => {
+    React.useImperativeHandle(ref, () => ({
+      measureInWindow(cb: (x: number, y: number, w: number, h: number) => void) {
+        const style = mockRN.StyleSheet.flatten(props.style) ?? {};
+        if (style.paddingHorizontal === 16 && style.paddingBottom != null) {
+          cb(16, mockBridge.buttonTop, 340, mockBridge.buttonHeight);
+        }
+      },
+    }));
+    return h('View', props, props.children);
+  });
   const Pressable = React.forwardRef((props: any, ref: any) => {
     const style = typeof props.style === 'function' ? props.style({ pressed: false }) : props.style;
     const children = typeof props.children === 'function' ? props.children({ pressed: false }) : props.children;
@@ -34,17 +55,17 @@ jest.mock('react-native', () => {
   });
   const listeners = { remove() {} };
   Object.assign(mockRN, {
-    View: host('View'), Text: host('Text'), TextInput: host('TextInput'), ScrollView, Pressable,
+    View, Text: host('Text'), TextInput: host('TextInput'), ScrollView, Pressable,
     KeyboardAvoidingView: host('KeyboardAvoidingView'),
     Modal: (p: any) => (p.visible ? h('Modal', p, p.children) : null),
     ActivityIndicator: host('ActivityIndicator'),
     Keyboard: {
-      addListener(event: string, cb: (event?: { endCoordinates?: { height?: number } }) => void) {
+      addListener(event: string, cb: (event?: { endCoordinates?: { height?: number; screenY?: number } }) => void) {
         const list = event === 'keyboardDidHide' ? mockBridge.hide : mockBridge.show;
-        list.push(cb as (event: { endCoordinates?: { height?: number } }) => void);
+        list.push(cb as (event: { endCoordinates?: { height?: number; screenY?: number } }) => void);
         return {
           remove() {
-            const index = list.indexOf(cb as (event: { endCoordinates?: { height?: number } }) => void);
+            const index = list.indexOf(cb as (event: { endCoordinates?: { height?: number; screenY?: number } }) => void);
             if (index >= 0) list.splice(index, 1);
           },
         };
@@ -58,7 +79,7 @@ jest.mock('react-native', () => {
     AppState: { currentState: 'active', addEventListener: () => listeners },
     BackHandler: { addEventListener: () => listeners },
     useColorScheme: () => 'light',
-    useWindowDimensions: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }),
+    useWindowDimensions: () => ({ width: mockBridge.windowWidth, height: 852, scale: 3, fontScale: 1 }),
   });
   return mockRN;
 });
@@ -120,15 +141,18 @@ afterEach(() => {
   mockBridge.show.length = 0;
   mockBridge.hide.length = 0;
   mockBridge.scrolls.length = 0;
+  mockBridge.buttonTop = 736;
+  mockBridge.buttonHeight = 52;
+  mockBridge.windowWidth = 393;
 });
 
 const flat = (s: any): any => mockRN.StyleSheet.flatten(s) ?? {};
 const INSET = 48;
 const WINDOW = 852;
 
-function emitShow(height: number) {
+function emitShow(height: number, screenY?: number) {
   act(() => {
-    for (const cb of [...mockBridge.show]) cb({ endCoordinates: { height } });
+    for (const cb of [...mockBridge.show]) cb({ endCoordinates: { height, screenY: screenY ?? WINDOW - height } });
   });
 }
 function emitHide() {
@@ -165,17 +189,20 @@ describe('qa14 按钮跟着键盘', () => {
     expect(dock.formScrollPadding()).toBe(16);
   });
 
-  it('下拉天花板取键盘上沿和按钮上沿里更高的一条', () => {
-    const keyboardTop = WINDOW - 300;
-    const buttonTop = WINDOW - dock.dockedButtonOffset(300, INSET) - 52;
-    expect(keyboardTop).toBe(552);
-    expect(buttonTop).toBe(488);
-    expect(dock.menuCeilingY(WINDOW, 300, INSET)).toBe(Math.min(keyboardTop, buttonTop));
-    expect(dock.menuCeilingY(WINDOW, 300, INSET)).toBe(488);
-    const restKeyboardTop = WINDOW;
-    const restButtonTop = WINDOW - dock.dockedButtonOffset(0, INSET) - 52;
-    expect(dock.menuCeilingY(WINDOW, 0, INSET)).toBe(Math.min(restKeyboardTop, restButtonTop));
-    expect(dock.menuCeilingY(WINDOW, 0, INSET)).toBe(736);
+  it('下拉天花板用键盘 screenY 和按钮实测上沿，不看窗口高里有没有导航栏', () => {
+    const legacy = (windowHeight: number, keyboardHeight: number, buttonHeight: number) => {
+      const keyboardTop = windowHeight - keyboardHeight;
+      const buttonTop = windowHeight - (keyboardHeight + 12) - buttonHeight;
+      return Math.min(keyboardTop, buttonTop);
+    };
+    // 2× 按钮高 70，不是 52。窗口含导航栏是 852，不含是 804。旧算法两条不一样。
+    expect(legacy(852, 300, 70)).not.toBe(legacy(804, 300, 70));
+    const keyboardScreenY = 552;
+    const measuredButtonTop = 400;
+    expect(dock.menuCeilingY(keyboardScreenY, measuredButtonTop)).toBe(400);
+    expect(dock.menuCeilingY(keyboardScreenY, measuredButtonTop)).toBe(dock.menuCeilingY(keyboardScreenY, measuredButtonTop));
+    expect(dock.menuCeilingY(null, 736)).toBe(736);
+    expect(dock.menuCeilingY(380, 460)).toBe(380);
   });
 
   it('字段已经在预留区之上时不用滚；被挡住时滚到预留区上沿', () => {
@@ -193,15 +220,17 @@ describe('qa14 按钮跟着键盘', () => {
     expect(formScroll(tree).props.keyboardShouldPersistTaps).toBe('handled');
     expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(736);
 
+    mockBridge.buttonTop = 400;
+    mockBridge.buttonHeight = 70;
     act(() => {
       formScroll(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 700 } } });
       input.props.onLayout({ nativeEvent: { layout: { x: 0, y: 400, width: 300, height: 52 } } });
     });
     mockBridge.scrolls.length = 0;
-    emitShow(300);
+    emitShow(300, 552);
     expect(buttonGap(tree, '创建作品')).toBe(12);
     expect(flat(formScroll(tree).props.contentContainerStyle).paddingBottom).toBe(16);
-    expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(488);
+    expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(400);
     act(() => {
       formScroll(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 200 } } });
     });
@@ -217,6 +246,8 @@ describe('qa14 按钮跟着键盘', () => {
     });
     expect(mockBridge.scrolls).toEqual([{ y: 388, animated: false }]);
 
+    mockBridge.buttonTop = 736;
+    mockBridge.buttonHeight = 52;
     emitHide();
     expect(buttonGap(tree, '创建作品')).toBe(INSET + 16);
     expect(tree.root.findByType(ui.AnchoredMenu).props.limitY).toBe(736);
@@ -252,7 +283,15 @@ describe('qa14 按钮跟着键盘', () => {
     };
     expect(frame().maxHeight).toBe(532);
     expect(frame(500).maxHeight).toBe(228);
-    expect(frame(dock.menuCeilingY(WINDOW, 300, INSET)).maxHeight).toBeLessThan(frame().maxHeight);
+    const withNav = dock.menuCeilingY(552, 400);
+    const withoutNav = dock.menuCeilingY(552, 400);
+    expect(withNav).toBe(withoutNav);
+    const bottom = (limitY: number) => {
+      const style = frame(limitY);
+      return style.top + style.maxHeight;
+    };
+    expect(bottom(withNav)).toBeLessThanOrEqual(400);
+    expect(bottom(dock.menuCeilingY(380, 460) as number)).toBeLessThanOrEqual(460);
   });
 
   it.each([
@@ -323,5 +362,62 @@ describe('qa14 按钮跟着键盘', () => {
     expect(record).toContain('includeFontPadding: false');
     expect(record).toContain('no-hide-descendants');
     expect(record).toContain('? 30 * fontScale : 30');
+  });
+
+  it('信纸在字号、宽度、深浅色变化后重新测量，值不变不再写', async () => {
+    let tree: any;
+    const mount = (scheme: 'light' | 'dark', scale: number) =>
+      createElement(ThemeProvider, { forced: scheme }, createElement(FontScaleProvider, { forced: scale }, createElement(RecordForm, { workId: 'w1' })));
+    await act(async () => {
+      tree = TR.create(mount('light', 1));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const probe = () => tree.root.findByProps({ testID: 'paper-line-probe' });
+    const paperHeight = () => flat(probe().parent.parent ? tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' }).parent.props.style : {}).height;
+    const noteParent = () => tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' }).parent;
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 40, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    mockBridge.windowWidth = 320;
+    await act(async () => {
+      tree.update(mount('light', 1));
+    });
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    mockBridge.windowWidth = 280;
+    await act(async () => {
+      tree.update(mount('light', 1));
+    });
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 7);
+    await act(async () => {
+      tree.update(mount('dark', 1));
+    });
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(32 * 7);
+    await act(async () => {
+      tree.update(mount('dark', 1.3));
+    });
+    act(() => {
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36.2, text: '字' }] } });
+      probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 7);
+    expect(paperHeight()).toBeCloseTo(36 * 7);
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, type KeyboardEvent } from 'react-native';
 
-/** 页面主按钮的最小高度。滚动预留和下拉天花板都按这个算。 */
+/** 设计稿上的主按钮最小高度。下拉天花板不用这个数，2× 时按钮更高，上沿以实测为准。 */
 export const DOCK_BUTTON_HEIGHT = 52;
 /** 键盘弹起时，按钮底边停在键盘上沿再往上这么多。 */
 export const DOCK_ABOVE_KEYBOARD = 12;
@@ -28,12 +28,15 @@ export function formScrollPadding(): number {
 
 /**
  * 下拉不能越过的那条横线（y 越小越靠屏幕顶部）。
- * 键盘上沿和按钮上沿取更高的一条：按钮停在键盘上方时，更高的是按钮上沿。
+ * keyboardScreenY 是 Keyboard 事件的 endCoordinates.screenY，buttonTop 是按钮 measureInWindow 的 y。
+ * 两者和锚点用同一套窗口/屏幕坐标，取更靠上的一条。不要用窗口高度减键盘高度。
  */
-export function menuCeilingY(windowHeight: number, keyboardHeight: number, insetBottom: number, buttonHeight = DOCK_BUTTON_HEIGHT): number {
-  const keyboardTop = windowHeight - Math.max(0, keyboardHeight);
-  const buttonTop = windowHeight - dockedButtonOffset(keyboardHeight, insetBottom) - buttonHeight;
-  return Math.min(keyboardTop, buttonTop);
+export function menuCeilingY(keyboardScreenY: number | null, buttonTop: number | null): number | null {
+  const tops: number[] = [];
+  if (keyboardScreenY != null && keyboardScreenY > 0) tops.push(keyboardScreenY);
+  if (buttonTop != null && buttonTop > 0) tops.push(buttonTop);
+  if (tops.length === 0) return null;
+  return Math.min(...tops);
 }
 
 /**
@@ -51,18 +54,30 @@ export function scrollToClear(fieldY: number, fieldHeight: number, viewportHeigh
   return fieldY - currentScroll;
 }
 
-/** 记录页和作品页共用：键盘弹起时给出高度，收起时回到 0。 */
-export function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
+export type KeyboardFrame = { height: number; screenY: number | null };
+
+/** 记录页和作品页共用。screenY 是键盘上沿，和 measureInWindow 同一套坐标。 */
+export function useKeyboardFrame(): KeyboardFrame {
+  const [frame, setFrame] = useState<KeyboardFrame>({ height: 0, screenY: null });
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', (event: KeyboardEvent) => {
-      setHeight(event.endCoordinates?.height ?? 0);
+      const height = event.endCoordinates?.height ?? 0;
+      const screenY = event.endCoordinates?.screenY;
+      setFrame({
+        height,
+        screenY: typeof screenY === 'number' && screenY > 0 ? screenY : null,
+      });
     });
-    const hide = Keyboard.addListener('keyboardDidHide', () => setHeight(0));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setFrame({ height: 0, screenY: null }));
     return () => {
       show.remove();
       hide.remove();
     };
   }, []);
-  return height;
+  return frame;
+}
+
+/** 记录页和作品页共用：键盘弹起时给出高度，收起时回到 0。 */
+export function useKeyboardHeight(): number {
+  return useKeyboardFrame().height;
 }

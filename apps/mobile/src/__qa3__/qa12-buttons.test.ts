@@ -8,6 +8,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+const layoutEnv: { width: number; scheme: 'light' | 'dark'; fontScale: number } = { width: 393, scheme: 'light', fontScale: 1 };
 const mockRN: any = {};
 jest.mock('react-native', () => {
   const React = require('react');
@@ -29,13 +30,13 @@ jest.mock('react-native', () => {
     Modal: (p: any) => (p.visible ? h('Modal', p, p.children) : null), Pressable,
     Platform: { OS: 'android', Version: 35, select: (o: any) => (o.android ?? o.native ?? o.default) },
     StyleSheet: { create: (s: any) => s, flatten: (s: any) => (Array.isArray(s) ? Object.assign({}, ...s.flat(Infinity).filter(Boolean)) : s ?? {}), hairlineWidth: 1, absoluteFill: {} },
-    PixelRatio: { get: () => 3, getFontScale: () => 1, roundToNearestPixel: (n: number) => n },
+    PixelRatio: { get: () => 3, getFontScale: () => layoutEnv.fontScale, roundToNearestPixel: (n: number) => n },
     Dimensions: { get: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }), addEventListener: () => listeners },
     Appearance: { getColorScheme: () => 'light', addChangeListener: () => listeners },
     AppState: { currentState: 'active', addEventListener: () => listeners },
     BackHandler: { addEventListener: () => listeners },
-    useColorScheme: () => 'light',
-    useWindowDimensions: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }),
+    useColorScheme: () => layoutEnv.scheme,
+    useWindowDimensions: () => ({ width: layoutEnv.width, height: 852, scale: 3, fontScale: 1 }),
   });
   return mockRN;
 });
@@ -306,6 +307,8 @@ describe('qa12 按钮规格', () => {
     expect(nextMeasuredLineHeight(null, 40, 40.2)).toBeNull();
     expect(nextMeasuredLineHeight(null, 40, 34)).toBe(34);
     expect(nextMeasuredLineHeight(34, 40, 36)).toBe(34);
+    expect(nextMeasuredLineHeight(34, 40, 36, true)).toBe(36);
+    expect(nextMeasuredLineHeight(34, 40, 34.2, true)).toBe(34);
     const centerDelta = (textTop: number, lineHeight: number, iconTop: number, iconSize: number) =>
       Math.abs(textTop + lineHeight / 2 - (iconTop + iconSize / 2));
     // 2× 首帧：20sp 公式按 40、实测约 34，中心差 3；24sp 公式按 48、实测约 36，中心差 6。
@@ -350,5 +353,83 @@ describe('qa12 按钮规格', () => {
     const probe = tree.root.findAll((node: any) => node.type === 'Text' && textOf(node) === 'probe')[0];
     expect(probe.props.style.fontSize).toBe(16);
     expect(probe.props.style.lineHeight).toBe(26);
+  });
+
+  it('字号、宽度、深浅色变化后重新测量图标，值不变不循环', () => {
+    const { FontScaleProvider } = require('@/theme/scale');
+    const item = { label: '数据与备份', icon: 'db', onPress: noop };
+    layoutEnv.width = 393;
+    layoutEnv.scheme = 'light';
+    layoutEnv.fontScale = 1;
+    const el = () =>
+      createElement(
+        ThemeProvider,
+        { forced: layoutEnv.scheme },
+        createElement(
+          FontScaleProvider,
+          { forced: layoutEnv.fontScale },
+          createElement(ui.AnchoredMenu, {
+            visible: true,
+            anchor: { x: 16, y: 80, width: 200, height: 48 },
+            onClose: noop,
+            items: [item],
+          }),
+        ),
+      );
+    let tree: any;
+    act(() => {
+      tree = TR.create(el());
+    });
+    const label = () => texts(tree.root).find((node: any) => textOf(node) === '数据与备份');
+    const icon = () => tree.root.findAll((node: any) => node.type === 'Icon' && node.props.size === 18)[0];
+    const top = () => flat(icon().props.style).marginTop;
+    act(() => {
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34 }] } });
+    });
+    expect(top()).toBe(2 + 8);
+    act(() => {
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 40 }] } });
+    });
+    expect(top()).toBe(2 + 8);
+    layoutEnv.width = 320;
+    act(() => {
+      tree.update(el());
+    });
+    act(() => {
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34 }] } });
+    });
+    expect(top()).toBe(2 + 8);
+    layoutEnv.width = 280;
+    act(() => {
+      tree.update(el());
+    });
+    act(() => {
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 30 }] } });
+    });
+    expect(top()).toBe(2 + 6);
+    layoutEnv.scheme = 'dark';
+    act(() => {
+      tree.update(el());
+    });
+    act(() => {
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 36 }] } });
+    });
+    expect(top()).toBe(2 + 9);
+    layoutEnv.fontScale = 2;
+    act(() => {
+      tree.update(el());
+    });
+    act(() => {
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34 }] } });
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34.2 }] } });
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34 }] } });
+    });
+    expect(top()).toBe(2 + 8);
+    act(() => {
+      tree.unmount();
+    });
+    layoutEnv.width = 393;
+    layoutEnv.scheme = 'light';
+    layoutEnv.fontScale = 1;
   });
 });
