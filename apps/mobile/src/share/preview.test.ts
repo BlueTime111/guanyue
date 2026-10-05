@@ -18,6 +18,13 @@ describe('分享预览文案', () => {
     expect(source).toContain('accessibilityLabel="正在生成分享图"');
   });
 
+  it('短票根仍导出长图，不写还有 N 张', () => {
+    const ticket = readFileSync(join(process.cwd(), 'src/share/ShareTicket.tsx'), 'utf8');
+    expect(ticket).toContain('shareEmptyBodyLabel');
+    expect(ticket).not.toContain('还有');
+    expect(ticket).not.toContain('切换主题');
+  });
+
   it('长图跟随当前主题，预览页没有主题开关', () => {
     expect(source).toContain('useTheme()');
     expect(source).not.toContain('切换主题');
@@ -33,10 +40,19 @@ describe('记录表单添加图片', () => {
     const button = source.slice(start, source.indexOf('>添加图片</Text>', start));
     expect(source).toContain('addImageButtonState(images.length)');
     expect(button).toContain('accessibilityLabel={addButton.accessibilityLabel}');
-    expect(button).toContain('addButton.greyed ? palette.text4');
+    expect(button).toContain('addButton.greyed ? palette.text3');
     expect(button).not.toContain('disabled');
     expect(button).not.toContain('accessibilityState');
     expect(button).not.toContain('accessibilityHint');
+    expect(source).toContain('>上移</Text>');
+    expect(source).toContain('>下移</Text>');
+    expect(source).toContain('>×</Text>');
+    expect(source).toContain('accessibilityLabel="删除图片"');
+    expect(source).toContain('imagePickFailureMessage');
+    const failure = source.slice(source.indexOf('if (picked.failure)'), source.indexOf('leave(picking)'));
+    expect(failure).toContain('imagePickFailureMessage');
+    expect(failure).not.toContain('setNote');
+    expect(failure).not.toContain('clearMemoryDraft');
     expect(source).not.toContain('前移');
     expect(source).not.toContain('后移');
     expect(source).toContain("message: '每条记录最多 3 张'");

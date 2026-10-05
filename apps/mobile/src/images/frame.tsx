@@ -1,0 +1,55 @@
+import { useState } from 'react';
+import { Image, Text, View } from 'react-native';
+
+import { IMAGE_MISSING_LABEL } from '@/image';
+import { useTheme } from '@/theme/Theme';
+
+/** 16:9 槽。文件读不到时换成同尺寸灰底，点图片本身没有动作。 */
+export function ImageFrame({
+  uri,
+  width,
+  height,
+  radius,
+  onSettle,
+}: {
+  uri: string;
+  width: number;
+  height: number;
+  radius: number;
+  onSettle?: () => void;
+}) {
+  const { palette } = useTheme();
+  const [failed, setFailed] = useState(false);
+  const box = {
+    width,
+    height,
+    borderRadius: radius,
+    overflow: 'hidden' as const,
+    backgroundColor: palette.surface2,
+  };
+  if (failed) {
+    return (
+      <View accessibilityLabel={IMAGE_MISSING_LABEL} style={{ ...box, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
+        <Text allowFontScaling={false} style={{ color: palette.text3, fontSize: 13, lineHeight: 18, textAlign: 'center' }}>
+          {IMAGE_MISSING_LABEL}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <View style={box}>
+      <Image
+        accessible={false}
+        importantForAccessibility="no"
+        source={{ uri }}
+        resizeMode="cover"
+        onError={() => {
+          setFailed(true);
+          onSettle?.();
+        }}
+        onLoad={onSettle}
+        style={{ width, height }}
+      />
+    </View>
+  );
+}

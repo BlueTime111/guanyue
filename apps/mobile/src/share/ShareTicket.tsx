@@ -1,9 +1,10 @@
 import { WORK_TYPE_LABEL, type WorkType } from '@guanyue/shared';
-import { Image, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { SERIF } from '@/components/Ticket';
-import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_HEIGHT_PX, SHARE_IMAGE_WIDTH_PX } from '@/image';
+import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_HEIGHT_PX, SHARE_IMAGE_WIDTH_PX, shareEmptyBodyLabel } from '@/image';
 import { imageDisplayUri } from '@/images/files';
+import { ImageFrame } from '@/images/frame';
 import type { ShareBodyLayout } from '@/share/truncate';
 import type { Palette } from '@/theme/palette';
 
@@ -45,6 +46,7 @@ export function ShareTicket({
 }) {
   const accent = typeColor(palette, type);
   const showNote = Boolean(note.trim());
+  const emptyBody = shareEmptyBodyLabel(note, images.length);
   return (
     <View style={{ width: SHARE_CANVAS_WIDTH_PX, backgroundColor: palette.bg, paddingHorizontal: PAGE, paddingTop: 72, paddingBottom: 64 }}>
       <View style={{ borderRadius: 28, borderWidth: 2, borderColor: palette.cardLine, backgroundColor: palette.card, overflow: 'hidden' }}>
@@ -80,23 +82,19 @@ export function ShareTicket({
                   <Text {...locked} style={{ color: palette.accent, fontSize: 36, lineHeight: 52, fontWeight: '700' }}>全文见 App</Text>
                 ) : null}
               </View>
+            ) : emptyBody ? (
+              <Text {...locked} style={{ marginTop: 28, color: palette.text3, fontSize: 44, lineHeight: 72 }}>{emptyBody}</Text>
             ) : null}
             {images.map((path, index) => (
-              <Image
-                key={`${path}-${index}`}
-                accessible={false}
-                onLoad={onImageLoad}
-                onError={onImageLoad}
-                source={{ uri: imageDisplayUri(path) }}
-                resizeMode="cover"
-                style={{
-                  marginTop: 28,
-                  width: SHARE_IMAGE_WIDTH_PX,
-                  height: SHARE_IMAGE_HEIGHT_PX,
-                  borderRadius: 16,
-                  backgroundColor: palette.surface2,
-                }}
-              />
+              <View key={`${path}-${index}`} style={{ marginTop: 28 }}>
+                <ImageFrame
+                  uri={imageDisplayUri(path)}
+                  width={SHARE_IMAGE_WIDTH_PX}
+                  height={SHARE_IMAGE_HEIGHT_PX}
+                  radius={16}
+                  onSettle={onImageLoad}
+                />
+              </View>
             ))}
           </View>
         </View>

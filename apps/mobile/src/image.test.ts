@@ -1,4 +1,16 @@
-import { IMAGE_MASTER_MAX_EDGE, addImageButtonState, planCenterCrop, removedImagePaths, sameImageList, takeIncomingImages } from './image';
+import {
+  IMAGE_MASTER_MAX_EDGE,
+  addImageButtonState,
+  draftImageActions,
+  imagePickFailureMessage,
+  moveDraftImage,
+  planCenterCrop,
+  removeDraftImage,
+  removedImagePaths,
+  sameImageList,
+  shareEmptyBodyLabel,
+  takeIncomingImages,
+} from './image';
 
 describe('16:9 居中裁切', () => {
   it('3000×2000 裁掉上下多余，最长边收到 1920 且不放大', () => {
@@ -74,6 +86,41 @@ describe('添加图片按钮', () => {
     expect(state.accessibilityLabel).toBe('添加图片，暂不可用，每条记录最多 3 张');
     expect(state).not.toHaveProperty('disabled');
     expect(state).not.toHaveProperty('accessibilityState');
+  });
+});
+
+describe('草稿里的图片', () => {
+  it('上移和下移交换顺序，顶和底再移没有效果', () => {
+    expect(moveDraftImage(['a', 'b', 'c'], 1, -1)).toEqual(['b', 'a', 'c']);
+    expect(moveDraftImage(['a', 'b', 'c'], 1, 1)).toEqual(['a', 'c', 'b']);
+    expect(moveDraftImage(['a', 'b', 'c'], 0, -1)).toEqual(['a', 'b', 'c']);
+    expect(moveDraftImage(['a', 'b', 'c'], 2, 1)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('删除立刻拿掉这一张，不改其他顺序', () => {
+    expect(removeDraftImage(['a', 'b', 'c'], 1)).toEqual(['a', 'c']);
+    expect(removeDraftImage(['a'], 0)).toEqual([]);
+  });
+
+  it('只有一张时不给出上移下移，第一张没有上移，最后一张没有下移', () => {
+    expect(draftImageActions(0, 1)).toEqual({ up: false, down: false });
+    expect(draftImageActions(0, 3)).toEqual({ up: false, down: true });
+    expect(draftImageActions(1, 3)).toEqual({ up: true, down: true });
+    expect(draftImageActions(2, 3)).toEqual({ up: true, down: false });
+  });
+
+  it('读不到和写不进去用不同提示', () => {
+    expect(imagePickFailureMessage('read')).toBe('无法读取这个文件，请重新选择');
+    expect(imagePickFailureMessage('write')).toBe('图片没能保存，请再试一次');
+  });
+});
+
+describe('分享短票根', () => {
+  it('无文字无图才写记录了一次', () => {
+    expect(shareEmptyBodyLabel('', 0)).toBe('记录了一次');
+    expect(shareEmptyBodyLabel('   ', 0)).toBe('记录了一次');
+    expect(shareEmptyBodyLabel('', 1)).toBeNull();
+    expect(shareEmptyBodyLabel('有正文', 0)).toBeNull();
   });
 });
 

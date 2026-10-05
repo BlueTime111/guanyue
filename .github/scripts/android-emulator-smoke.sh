@@ -1783,6 +1783,17 @@ add_image_record() {
     fi
   done
   hide_keyboard
+  if [[ "$count" == 3 ]]; then
+    local try
+    for try in 1 2 3 4 5; do
+      if screen_ok -q "上移" "下移" "添加图片"; then
+        break
+      fi
+      adb shell input swipe 540 1700 540 900 280 || true
+      sleep 0.35
+    done
+    shot_if "record-form-3-images" "上移" "下移" "添加图片" "删除图片" || mark_fail "三张图的记录表单不对"
+  fi
   if ! tap "保存记录"; then
     mark_fail "没能保存 $note"
     return 1

@@ -68,6 +68,39 @@ export function addImageButtonState(count: number): {
   return { pressable: true, greyed: false, accessibilityLabel: '添加图片' };
 }
 
+export function draftImageActions(index: number, count: number): { up: boolean; down: boolean } {
+  if (count < 2) return { up: false, down: false };
+  return { up: index > 0, down: index < count - 1 };
+}
+
+export function moveDraftImage<T>(list: readonly T[], index: number, direction: -1 | 1): T[] {
+  const next = index + direction;
+  if (index < 0 || next < 0 || index >= list.length || next >= list.length) return list.slice();
+  const copy = list.slice();
+  const item = copy[index];
+  if (item === undefined) return list.slice();
+  copy.splice(index, 1);
+  copy.splice(next, 0, item);
+  return copy;
+}
+
+export function removeDraftImage<T>(list: readonly T[], index: number): T[] {
+  if (index < 0 || index >= list.length) return list.slice();
+  return list.filter((_, item) => item !== index);
+}
+
+export const IMAGE_MISSING_LABEL = '图片无法显示';
+
+export function imagePickFailureMessage(kind: 'read' | 'write'): string {
+  return kind === 'write' ? '图片没能保存，请再试一次' : '无法读取这个文件，请重新选择';
+}
+
+/** 无文字也无图的分享长图，正文区用弱化的「记录了一次」。有图或有正文则不显示这句。 */
+export function shareEmptyBodyLabel(note: string, imageCount: number): string | null {
+  if (note.trim() || imageCount > 0) return null;
+  return '记录了一次';
+}
+
 /** 选择器若多返回了，只留选择顺序里的前几张。 */
 export function takeIncomingImages<T>(current: number, incoming: readonly T[]): { kept: T[]; overflow: boolean } {
   const room = Math.max(0, IMAGE_MAX_PER_RECORD - current);

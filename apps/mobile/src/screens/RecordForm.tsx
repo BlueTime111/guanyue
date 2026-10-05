@@ -16,7 +16,7 @@ import {
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -26,8 +26,9 @@ import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getWork, insertEntry, saveEntryEdit } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
-import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, removedImagePaths, sameImageList, takeIncomingImages } from '@/image';
+import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, draftImageActions, imagePickFailureMessage, moveDraftImage, removeDraftImage, removedImagePaths, sameImageList, takeIncomingImages } from '@/image';
 import { imageDisplayUri, publishStaged, removeImages, savedImageRelative, stageCopies } from '@/images/files';
+import { ImageFrame } from '@/images/frame';
 import { pickRecordImages } from '@/images/pick';
 import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
@@ -234,9 +235,10 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         added = accepted.kept.length;
         return [...current, ...accepted.kept];
       });
-      if (picked.overflow) toast({ tone: 'err', message: `已添加 ${added} 张，每条记录最多 3 张` });
+      if (picked.failure) toast({ tone: 'err', message: imagePickFailureMessage(picked.failure) });
+      else if (picked.overflow) toast({ tone: 'err', message: `已添加 ${added} 张，每条记录最多 3 张` });
     } catch {
-      toast({ tone: 'err', message: '没有添加图片，请再试一次' });
+      toast({ tone: 'err', message: imagePickFailureMessage('read') });
     } finally {
       leave(picking);
     }
@@ -244,7 +246,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
 
   function dropImage(index: number) {
     const path = images[index];
-    setImages((current) => current.filter((_, item) => item !== index));
+    setImages((current) => removeDraftImage(current, index));
     if (path && path.startsWith('images/tmp/') && !initialImages.includes(path)) void removeImages([path]);
   }
 
@@ -383,16 +385,40 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           {images.map((path, index) => {
             const thumbWidth = imageWidth > 0 ? imageWidth : 0;
             const thumbHeight = thumbWidth / IMAGE_ASPECT;
+            const actions = draftImageActions(index, images.length);
+            const moveInk = palette.accent;
             return (
               <View key={`${path}-${index}`} style={{ marginTop: 8 }}>
-                <View style={{ width: '100%', height: thumbHeight, borderRadius: IMAGE_DISPLAY_RADIUS_DP, overflow: 'hidden', backgroundColor: palette.surface2 }}>
+                <View>
                   {thumbWidth > 0 ? (
-                    <Image accessible={false} source={{ uri: imageDisplayUri(path) }} resizeMode="cover" style={{ width: '100%', height: thumbHeight }} />
-                  ) : null}
+                    <ImageFrame uri={imageDisplayUri(path)} width={thumbWidth} height={thumbHeight} radius={IMAGE_DISPLAY_RADIUS_DP} />
+                  ) : (
+                    <View style={{ width: '100%', height: thumbHeight, borderRadius: IMAGE_DISPLAY_RADIUS_DP, backgroundColor: palette.surface2 }} />
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="删除图片"
+                    onPress={() => dropImage(index)}
+                    style={{ position: 'absolute', top: 0, right: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: palette.text, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ color: palette.card, fontSize: 16, lineHeight: 18, fontWeight: '700' }}>×</Text>
+                    </View>
+                  </Pressable>
                 </View>
-                <Pressable accessibilityRole="button" accessibilityLabel="删除图片" onPress={() => dropImage(index)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8, marginTop: 4 }}>
-                  <Text style={{ color: palette.danger, fontWeight: '600' }}>删除</Text>
-                </Pressable>
+                {actions.up || actions.down ? (
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {actions.up ? (
+                      <Pressable accessibilityRole="button" accessibilityLabel="上移" onPress={() => setImages((current) => moveDraftImage(current, index, -1))} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
+                        <Text style={{ color: moveInk, fontWeight: '600' }}>上移</Text>
+                      </Pressable>
+                    ) : null}
+                    {actions.down ? (
+                      <Pressable accessibilityRole="button" accessibilityLabel="下移" onPress={() => setImages((current) => moveDraftImage(current, index, 1))} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
+                        <Text style={{ color: moveInk, fontWeight: '600' }}>下移</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
             );
           })}
@@ -400,9 +426,9 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             accessibilityRole="button"
             accessibilityLabel={addButton.accessibilityLabel}
             onPress={() => void addImage()}
-            style={{ marginTop: 8, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.lineField, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
-            <Icon name="image" size={18} color={addButton.greyed ? palette.text4 : palette.accent} />
-            <Text style={{ color: addButton.greyed ? palette.text4 : palette.accent, fontWeight: '600' }}>添加图片</Text>
+            style={{ marginTop: 8, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: addButton.greyed ? palette.text3 : palette.lineField, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
+            <Icon name="image" size={18} color={addButton.greyed ? palette.text3 : palette.accent} />
+            <Text style={{ color: addButton.greyed ? palette.text3 : palette.accent, fontWeight: '600' }}>添加图片</Text>
           </Pressable>
         </View>
       </View>

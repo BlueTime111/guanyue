@@ -1,0 +1,51 @@
+import { createElement } from 'react';
+
+jest.mock('react-native', () => {
+  const { createElement: h } = require('react');
+  const host = (name: string) => (props: { children?: unknown }) => h(name, props, props.children);
+  return { Image: host('Image'), Text: host('Text'), View: host('View') };
+});
+
+jest.mock('@/theme/Theme', () => ({
+  useTheme: () => ({ palette: { surface2: '#E7E2D6', text3: '#66625A' } }),
+}));
+
+const renderer = require('react-test-renderer');
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const { ImageFrame } = require('./frame');
+
+function texts(tree: { root: { findAllByType: (type: string) => { props: { children?: unknown } }[] } }): string[] {
+  return tree.root.findAllByType('Text').map((node) => String(node.props.children ?? ''));
+}
+
+describe('缺图占位', () => {
+  it('文件读不到时换成同尺寸灰底，并写图片无法显示', () => {
+    let tree: { root: { findAllByType: (type: string) => { props: { children?: unknown; onError?: () => void; style?: { width?: number; height?: number; backgroundColor?: string } } }[] }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(createElement(ImageFrame, { uri: 'missing', width: 320, height: 180, radius: 12 }));
+    });
+    renderer.act(() => {
+      tree.root.findAllByType('Image')[0]?.props.onError?.();
+    });
+    expect(texts(tree!)).toContain('图片无法显示');
+    const box = tree!.root.findAllByType('View')[0]?.props.style;
+    expect(box?.width).toBe(320);
+    expect(box?.height).toBe(180);
+    expect(box?.backgroundColor).toBe('#E7E2D6');
+    renderer.act(() => {
+      tree.unmount();
+    });
+  });
+
+  it('图还在时不显示占位文案', () => {
+    let tree: { root: { findAllByType: (type: string) => { props: { children?: unknown } }[] }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(createElement(ImageFrame, { uri: 'file://ok.jpg', width: 160, height: 90, radius: 12 }));
+    });
+    expect(texts(tree!)).not.toContain('图片无法显示');
+    renderer.act(() => {
+      tree.unmount();
+    });
+  });
+});
