@@ -67,8 +67,9 @@ export function nextMeasuredLineHeight(prev: number | null, fallback: number, me
 
 /**
  * Android 首帧用 fallbackHeight，onTextLayout 的 lines[0].height 到来后改用实测，只跳一帧。
- * 系统字号、窗口宽度或深浅色变化时解锁，下一帧重新测量。图标偏移和信纸横线都走这里。
- * iOS 保持 fallbackHeight，不挂 onTextLayout。
+ * 系统字号、窗口宽度或深浅色变化时清空已测值，先退回公式，并换一代。
+ * 这一代之前发出的 onTextLayout（布局先于字号到达，或旧事件晚到）对不上代数，直接丢掉。
+ * 图标偏移和信纸横线都走这里。iOS 保持 fallbackHeight，不挂 onTextLayout。
  */
 export function useMeasuredFirstLine(fallbackHeight: number): {
   height: number;
@@ -82,18 +83,22 @@ export function useMeasuredFirstLine(fallbackHeight: number): {
   fallbackRef.current = fallbackHeight;
   const resetKey = `${fallbackHeight}|${fontScale}|${windowWidth}|${scheme}`;
   const keyRef = useRef(resetKey);
-  const acceptRef = useRef(false);
+  const generationRef = useRef(0);
   if (keyRef.current !== resetKey) {
     keyRef.current = resetKey;
-    acceptRef.current = true;
+    generationRef.current += 1;
+    if (measured !== null) setMeasured(null);
   }
+  const generation = generationRef.current;
   const onTextLayout = useCallback((event: FirstLineLayoutEvent) => {
     const height = event.nativeEvent.lines?.[0]?.height;
     if (height == null) return;
-    const accept = acceptRef.current;
-    setMeasured((prev) => nextMeasuredLineHeight(prev, fallbackRef.current, height, accept));
-    if (accept) acceptRef.current = false;
-  }, []);
+    setMeasured((prev) => {
+      if (generationRef.current !== generation) return prev;
+      // 清空后的第一帧 prev 是 null，会收下新值；同一代里再来的事件仍然锁住。
+      return nextMeasuredLineHeight(prev, fallbackRef.current, height, false);
+    });
+  }, [generation]);
   if (Platform.OS !== 'android') return { height: fallbackHeight };
   return { height: measured ?? fallbackHeight, onTextLayout };
 }

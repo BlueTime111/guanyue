@@ -395,6 +395,7 @@ describe('qa12 按钮规格', () => {
     act(() => {
       tree.update(el());
     });
+    expect(top()).toBe(2 + 1);
     act(() => {
       label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34 }] } });
     });
@@ -403,6 +404,7 @@ describe('qa12 按钮规格', () => {
     act(() => {
       tree.update(el());
     });
+    expect(top()).toBe(2 + 1);
     act(() => {
       label().props.onTextLayout({ nativeEvent: { lines: [{ height: 30 }] } });
     });
@@ -411,6 +413,7 @@ describe('qa12 按钮规格', () => {
     act(() => {
       tree.update(el());
     });
+    expect(top()).toBe(2 + 1);
     act(() => {
       label().props.onTextLayout({ nativeEvent: { lines: [{ height: 36 }] } });
     });
@@ -419,12 +422,70 @@ describe('qa12 按钮规格', () => {
     act(() => {
       tree.update(el());
     });
+    expect(top()).toBe(2 + 11);
     act(() => {
       label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34 }] } });
       label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34.2 }] } });
       label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34 }] } });
     });
     expect(top()).toBe(2 + 8);
+    act(() => {
+      tree.unmount();
+    });
+    layoutEnv.width = 393;
+    layoutEnv.scheme = 'light';
+    layoutEnv.fontScale = 1;
+  });
+
+  it('布局事件先于字号到达、旧事件晚到，都不留下旧的行高', () => {
+    const { FontScaleProvider } = require('@/theme/scale');
+    const item = { label: '数据与备份', icon: 'db', onPress: noop };
+    layoutEnv.width = 393;
+    layoutEnv.scheme = 'light';
+    layoutEnv.fontScale = 1;
+    const el = () =>
+      createElement(
+        ThemeProvider,
+        { forced: layoutEnv.scheme },
+        createElement(
+          FontScaleProvider,
+          { forced: layoutEnv.fontScale },
+          createElement(ui.AnchoredMenu, {
+            visible: true,
+            anchor: { x: 16, y: 80, width: 200, height: 48 },
+            onClose: noop,
+            items: [item],
+          }),
+        ),
+      );
+    let tree: any;
+    act(() => {
+      tree = TR.create(el());
+    });
+    const label = () => texts(tree.root).find((node: any) => textOf(node) === '数据与备份');
+    const icon = () => tree.root.findAll((node: any) => node.type === 'Icon' && node.props.size === 18)[0];
+    const top = () => flat(icon().props.style).marginTop;
+    const formula = (scale: number) => 2 + (20 * scale - 18) / 2;
+    act(() => {
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 34 }] } });
+    });
+    expect(top()).toBe(2 + 8);
+    const early = label().props.onTextLayout;
+    layoutEnv.fontScale = 2;
+    act(() => {
+      early({ nativeEvent: { lines: [{ height: 34 }] } });
+      tree.update(el());
+    });
+    expect(top()).toBe(formula(2));
+    const late = early;
+    act(() => {
+      late({ nativeEvent: { lines: [{ height: 34 }] } });
+    });
+    expect(top()).toBe(formula(2));
+    act(() => {
+      label().props.onTextLayout({ nativeEvent: { lines: [{ height: 36 }] } });
+    });
+    expect(top()).toBe(2 + 9);
     act(() => {
       tree.unmount();
     });

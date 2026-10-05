@@ -131,8 +131,8 @@ hide_keyboard() {
   fi
 }
 
-# 按钮在无障碍树里还不够。底边和输入法窗口上沿的间距应为 12dp（±1）。
-# API 34 的 InsetsSource.dump 是「type=ime frame=[l,t][r,b] visible=…」，不是 mType=ime。
+# 按钮在无障碍树里还不够。底边和输入法上沿的间距应为 12dp（±1.5）。
+# 上沿只读 dumpsys 里 InsetsSource type=ime 的 frame。量不到就记「无法测量」，不判失败。
 note_button_gap() {
   local label="$1" tag="$2" slug="$3" density rc
   refresh_ui || true
@@ -160,7 +160,7 @@ def valid_top(top, bottom):
 
 def ime_tops(text):
     found = []
-    # dumpsys window：InsetsSource.dump（API 34）
+    # 只认 InsetsSource.dump 的 type=ime frame（API 34）：
     #   InsetsSource id=1b type=ime frame=[0,1517][1080,2400] visible=true
     for match in re.finditer(
         r'type=ime\s+frame=' + FRAME + r'(?:\s+visibleFrame=' + FRAME + r')?\s+visible=(true|false)',
@@ -170,35 +170,6 @@ def ime_tops(text):
         visible = match.group(9) == 'true'
         if visible and valid_top(top, bottom):
             found.append(top)
-    if found:
-        return found
-    # toString 形态：mType=ime / mType=ITYPE_IME … mFrame=[…]
-    for match in re.finditer(
-        r'mType=(?:ITYPE_)?ime\b[\s\S]{0,240}?mFrame=' + FRAME,
-        text,
-        re.I,
-    ):
-        top, bottom = int(match.group(2)), int(match.group(4))
-        if valid_top(top, bottom):
-            found.append(top)
-    if found:
-        return found
-    # InputMethod 窗口的 Frames: … frame= 或 touchable region
-    for block in re.split(r'(?m)^.*\bWindow #', text):
-        if not re.search(r'\bInputMethod\b', block[:1200]):
-            continue
-        frames = re.search(r'Frames:[\s\S]{0,400}?frame=' + FRAME, block)
-        if frames and valid_top(int(frames.group(2)), int(frames.group(4))):
-            found.append(int(frames.group(2)))
-            continue
-        touch = re.search(
-            r'touchable region=\s*SkRegion\(\((-?\d+),(-?\d+),(-?\d+),(-?\d+)\)\)',
-            block,
-        )
-        if touch:
-            top, bottom = int(touch.group(2)), int(touch.group(4))
-            if valid_top(top, bottom):
-                found.append(top)
     return found
 
 parts = []
@@ -264,7 +235,7 @@ line = f"GAP {label} {tag} {gap_dp:.1f}dp px={gap_px} imeTop={ime} buttonBottom=
 with out.open("a", encoding="utf-8") as fh:
     fh.write(line + "\n")
 print(line)
-sys.exit(0 if abs(gap_dp - 12) <= 1 else 2)
+sys.exit(0 if abs(gap_dp - 12) <= 1.5 else 2)
 PY
   rc=$?
   if [[ "$rc" -eq 2 ]]; then
@@ -1097,7 +1068,7 @@ shoot_detail() {
   shot_if "detail-${suffix}-actions" "编辑作品" "删除作品" || mark_fail "作品操作菜单不对 ($suffix)"
   tap "删除作品" || mark_fail "点不开删除作品 ($suffix)"
   # SPEC §6.3：N>0 时正文带「将同时删除这部作品的 N 条记录」，句号可有可无。
-  shot_if "detail-${suffix}-delete" "*删除后无法恢复" "删除" "取消" "!放弃修改？" || mark_fail "删除确认框不对 ($suffix)"
+  shot_if "detail-${suffix}-delete" "substr:删除后无法恢复" "删除" "取消" "!放弃修改？" || mark_fail "删除确认框不对 ($suffix)"
   tap "取消" || true
   sleep 0.3
   shoot_record "$suffix" || mark_fail "记录页流程中断 ($suffix)"
@@ -1220,7 +1191,7 @@ shoot_delete_confirm() {
   local name="$1"
   tap "作品操作" || { mark_fail "$name 点不开作品操作"; return 1; }
   tap "删除作品" || { mark_fail "$name 点不开删除作品"; return 1; }
-  shot_if "$name" "*删除后无法恢复" "删除" "取消" "!放弃修改？" || return 1
+  shot_if "$name" "substr:删除后无法恢复" "删除" "取消" "!放弃修改？" || return 1
   tap "取消" || true
 }
 

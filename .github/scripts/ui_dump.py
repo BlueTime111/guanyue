@@ -8,8 +8,12 @@
 
   ui_dump.py contains <dump.xml> <needle>...
       Exit 0 when every needle is an exact text or content-desc.
+      Default is whole-string equality, so 保存 does not match 保存记录.
       A needle starting with ! must be absent as an exact value.
-      A needle starting with * must occur inside some text or content-desc.
+      Explicit substring mode: a needle starting with substr: must occur inside
+      some text or content-desc (删除确认的句号和「N 条记录」前缀都靠这个).
+      !substr: means that fragment must be absent.
+      A leading * / !* is the same substring mode, kept as a short alias.
 """
 
 import sys
@@ -95,7 +99,15 @@ def contains(tree, needles) -> list[str]:
     present = set(texts)
     missing = []
     for needle in needles:
-        if needle.startswith('!*'):
+        if needle.startswith('!substr:'):
+            fragment = needle[len('!substr:'):]
+            if fragment and any(fragment in item for item in texts):
+                missing.append(needle)
+        elif needle.startswith('substr:'):
+            fragment = needle[len('substr:'):]
+            if not fragment or not any(fragment in item for item in texts):
+                missing.append(needle)
+        elif needle.startswith('!*'):
             fragment = needle[2:]
             if any(fragment in item for item in texts):
                 missing.append(needle)

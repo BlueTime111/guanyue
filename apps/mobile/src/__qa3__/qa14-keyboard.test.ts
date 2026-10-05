@@ -283,14 +283,39 @@ describe('qa14 按钮跟着键盘', () => {
     };
     expect(frame().maxHeight).toBe(532);
     expect(frame(500).maxHeight).toBe(228);
-    const withNav = dock.menuCeilingY(552, 400);
-    const withoutNav = dock.menuCeilingY(552, 400);
-    expect(withNav).toBe(withoutNav);
+    // 窗口高 852 含导航栏 48，键盘高 300 时 screenY = 552、按钮 measureInWindow = 400。
+    // 窗口高 804 不含导航栏时，同一物理位置的 screenY / 按钮顶各减 48。两组参数不同。
+    const nav = 48;
+    const withNavKeyboardY = 552;
+    const withNavButtonTop = 400;
+    const withNavAnchorY = 100;
+    const withoutNavKeyboardY = withNavKeyboardY - nav;
+    const withoutNavButtonTop = withNavButtonTop - nav;
+    const withoutNavAnchorY = withNavAnchorY - nav;
+    const withNav = dock.menuCeilingY(withNavKeyboardY, withNavButtonTop);
+    const withoutNav = dock.menuCeilingY(withoutNavKeyboardY, withoutNavButtonTop);
+    expect(withNavKeyboardY).not.toBe(withoutNavKeyboardY);
+    expect(withNavButtonTop).not.toBe(withoutNavButtonTop);
+    expect(withNav).toBe(withNavButtonTop);
+    expect(withoutNav).toBe(withoutNavButtonTop);
+    const placed = (anchorY: number, limitY: number) => {
+      const anchor = { x: 32, y: anchorY, width: 300, height: 52 };
+      const menuItems = ['漫画', '电影', '剧集', '小说', '纪录', '其他'].map((label) => ({ label, icon: 'manga', onPress() {} }));
+      const tree = render(createElement(ui.AnchoredMenu, { visible: true, anchor, onClose() {}, items: menuItems, limitY }));
+      return tree.root
+        .findAll((n: any) => n.type === 'View')
+        .map((n: any) => flat(n.props.style))
+        .find((style: any) => style.position === 'absolute');
+    };
+    const withFrame = placed(withNavAnchorY, withNav as number);
+    const withoutFrame = placed(withoutNavAnchorY, withoutNav as number);
+    expect(withFrame.maxHeight).toBe(withoutFrame.maxHeight);
+    expect(withFrame.top + withFrame.maxHeight).toBeLessThanOrEqual(withNavButtonTop);
+    expect(withoutFrame.top + withoutFrame.maxHeight).toBeLessThanOrEqual(withoutNavButtonTop);
     const bottom = (limitY: number) => {
       const style = frame(limitY);
       return style.top + style.maxHeight;
     };
-    expect(bottom(withNav)).toBeLessThanOrEqual(400);
     expect(bottom(dock.menuCeilingY(380, 460) as number)).toBeLessThanOrEqual(460);
   });
 
@@ -390,14 +415,22 @@ describe('qa14 按钮跟着键盘', () => {
     await act(async () => {
       tree.update(mount('light', 1));
     });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
     expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    const stale = probe().props.onTextLayout;
     mockBridge.windowWidth = 280;
     await act(async () => {
+      stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
       tree.update(mount('light', 1));
     });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    act(() => {
+      stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
     });
@@ -405,13 +438,21 @@ describe('qa14 按钮跟着键盘', () => {
     await act(async () => {
       tree.update(mount('dark', 1));
     });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
     });
     expect(flat(noteParent().props.style).height).toBeCloseTo(32 * 7);
+    const beforeScale = probe().props.onTextLayout;
     await act(async () => {
+      beforeScale({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
       tree.update(mount('dark', 1.3));
     });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 7);
+    act(() => {
+      beforeScale({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
+    });
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 7);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36.2, text: '字' }] } });
