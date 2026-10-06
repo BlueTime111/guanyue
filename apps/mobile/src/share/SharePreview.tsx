@@ -257,6 +257,17 @@ function SharePreviewBody({
     }
   }
 
+  async function captureForUser(): Promise<string | null> {
+    const seen = generation.current;
+    let uri = await startCaptureRef.current();
+    const current = () => Boolean(uri && exported.current?.uri === uri);
+    if (current() || closed.current || generation.current === seen) return uri;
+    await whenReady();
+    if (closed.current || !readyRef.current) return null;
+    uri = await startCaptureRef.current();
+    return uri;
+  }
+
   async function saveAlbum() {
     // 保存不写数据库，也不改 updatedAt。在途锁挡住连点。
     if (saving.current) return;
@@ -266,7 +277,7 @@ function SharePreviewBody({
     try {
       await whenReady();
       if (closed.current || !readyRef.current) return;
-      const uri = await startCaptureRef.current();
+      const uri = await captureForUser();
       const file = exported.current;
       if (!uri || !file || file.uri !== uri) {
         if (!toasted.current) {
@@ -295,7 +306,7 @@ function SharePreviewBody({
     setBusy(true);
     toasted.current = false;
     try {
-      const uri = await startCaptureRef.current();
+      const uri = await captureForUser();
       if (!uri) {
         if (!toasted.current) {
           toasted.current = true;

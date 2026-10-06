@@ -473,6 +473,44 @@ describe('保存到相册', () => {
     expect(mockNativeSave).toHaveBeenCalledTimes(2);
   });
 
+  it('截图进行中切换主题，保存会改用新图，不提示生成失败', async () => {
+    const pending: Array<(uri: string) => void> = [];
+    mockCaptureRef.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    const tree = renderPreview();
+    const shot = shotOf(tree);
+    act(() => {
+      shot.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    replacePreview(tree, { forced: 'dark' });
+    await act(async () => {
+      pending[0]?.('file:///tmp/old.png');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      pending[1]?.('file:///tmp/new.png');
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    expect(texts(tree)).toContain('已保存到相册');
+    expect(texts(tree)).not.toContain('没有生成分享图，请再试一次');
+  });
+
   it('截图节点还没挂上时不缓存失败，挂上之后能截成功', async () => {
     const tree = renderPreview();
     const shot = shotOf(tree);
