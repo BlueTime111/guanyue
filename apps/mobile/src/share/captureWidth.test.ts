@@ -45,6 +45,7 @@ jest.mock('@/components/ui', () => {
   return {
     PrimaryButton: (props: any) => h('PrimaryButton', props),
     QuietButton: (props: any) => h('QuietButton', props),
+    ToastProvider: ({ children }: { children?: unknown }) => children,
     useToast: () => () => {},
   };
 });

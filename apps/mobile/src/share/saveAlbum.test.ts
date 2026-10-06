@@ -5,7 +5,6 @@ type CaptureOptions = { width: number; height: number };
 const mockCaptureRef = jest.fn(async (_node: unknown, _options: CaptureOptions) => 'file:///tmp/share.png');
 const mockNativeSave = jest.fn(async (_uri: string, _fileName: string) => {});
 const mockShareAsync = jest.fn(async (_uri: string) => {});
-const mockToastMessages: string[] = [];
 const mockPlatform = {
   OS: 'android',
   Version: 33 as string | number,
@@ -42,6 +41,7 @@ jest.mock('react-native', () => {
     Dimensions: { get: () => ({ width: 390, height: 844, scale: 2, fontScale: 1 }), addEventListener: () => listeners },
     Appearance: { getColorScheme: () => 'light', addChangeListener: () => listeners },
     AppState: { currentState: 'active', addEventListener: () => listeners },
+    BackHandler: { addEventListener: () => listeners },
     useColorScheme: () => 'light',
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 2, fontScale: 1 }),
   };
@@ -53,12 +53,11 @@ jest.mock('@/components/Icon', () => {
   return { Icon: (props: any) => h('Icon', props) };
 });
 jest.mock('@/components/ui', () => {
+  const actual = jest.requireActual('@/components/ui');
   const { createElement: h } = require('react');
   return {
+    ...actual,
     PrimaryButton: (props: any) => h('PrimaryButton', props),
-    useToast: () => (toast: { message: string }) => {
-      mockToastMessages.push(toast.message);
-    },
   };
 });
 jest.mock('@/components/Ticket', () => ({ SERIF: 'serif' }));
@@ -154,11 +153,19 @@ function saveButton(tree: any) {
 }
 
 function texts(tree: any): string[] {
-  const onScreen = tree.root.findAll((node: any) => node.type === 'Text').map((node: any) => {
+  return tree.root.findAll((node: any) => node.type === 'Text').map((node: any) => {
     const children = node.props.children;
     return Array.isArray(children) ? children.join('') : String(children ?? '');
   });
-  return [...onScreen, ...mockToastMessages];
+}
+
+function insideHost(node: any, type: string): boolean {
+  let current = node;
+  while (current) {
+    if (current.type === type) return true;
+    current = current.parent;
+  }
+  return false;
 }
 
 describe('保存到相册', () => {
@@ -171,7 +178,6 @@ describe('保存到相册', () => {
     mockNativeSave.mockReset();
     mockNativeSave.mockImplementation(async () => {});
     mockShareAsync.mockReset();
-    mockToastMessages.length = 0;
   });
 
   afterEach(() => {
@@ -245,13 +251,23 @@ describe('保存到相册', () => {
     act(() => {
       bar.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 120 } } });
     });
+    const copy = tree.root.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === '复制文字')[0];
+    await act(async () => {
+      copy.props.onPress();
+    });
+    await drain();
+    const copied = tree.root.findAll((node: any) => node.props.accessibilityLiveRegion === 'polite')[0];
+    expect(insideHost(copied, 'Modal')).toBe(true);
+    expect(flatten(copied.props.style).bottom).toBe(140);
+    expect(texts(tree)).toContain('已复制');
     await act(async () => {
       saveButton(tree).props.onPress();
     });
     await drain();
     expect(texts(tree)).toContain('已保存到相册');
-    const banner = tree.root.findAll((node: any) => node.props.accessibilityLiveRegion === 'polite')[0];
-    expect(flatten(banner.props.style).bottom).toBe(140);
+    const saved = tree.root.findAll((node: any) => node.props.accessibilityLiveRegion === 'polite')[0];
+    expect(insideHost(saved, 'Modal')).toBe(true);
+    expect(flatten(saved.props.style).bottom).toBe(140);
     await act(async () => {
       tree.root.findByProps({ label: '分享' }).props.onPress();
     });

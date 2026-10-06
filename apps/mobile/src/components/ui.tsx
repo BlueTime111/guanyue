@@ -17,7 +17,7 @@ export function useToast(): (toast: ToastInput) => void {
   return useContext(ToastContext);
 }
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({ children, bottom }: { children: ReactNode; bottom?: number }) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const [toast, setToast] = useState<ToastInput | null>(null);
@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             position: 'absolute',
             left: 24,
             right: 24,
-            bottom: Math.max(insets.bottom, 12) + 24,
+            bottom: bottom ?? Math.max(insets.bottom, 12) + 24,
             minHeight: 56,
             borderRadius: 14,
             backgroundColor: palette.surface3,

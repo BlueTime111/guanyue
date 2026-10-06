@@ -9,7 +9,7 @@ import { captureRef } from 'react-native-view-shot';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { SERIF } from '@/components/Ticket';
-import { PrimaryButton, useToast } from '@/components/ui';
+import { PrimaryButton, ToastProvider, useToast } from '@/components/ui';
 import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, shareEmptyBodyLabel } from '@/image';
 import { clearShareTemps } from '@/images/files';
 import { sharePngFileName } from '@/share/name';
@@ -26,7 +26,26 @@ function sameLines(current: readonly string[] | null, next: readonly string[]): 
 }
 
 /** 预览和导出用同一棵票根。打开预览就开始出图。分享不写数据库，也不改 updatedAt。 */
-export function SharePreview({
+export function SharePreview(props: {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  type: WorkType;
+  note: string;
+  recordedAt: number;
+  images: readonly string[];
+}) {
+  const [barHeight, setBarHeight] = useState(0);
+  return (
+    <Modal visible={props.visible} transparent animationType="fade" onRequestClose={props.onClose}>
+      <ToastProvider bottom={barHeight + 20}>
+        <SharePreviewBody {...props} onBarHeight={setBarHeight} />
+      </ToastProvider>
+    </Modal>
+  );
+}
+
+function SharePreviewBody({
   visible,
   onClose,
   title,
@@ -34,6 +53,7 @@ export function SharePreview({
   note,
   recordedAt,
   images,
+  onBarHeight,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -42,6 +62,7 @@ export function SharePreview({
   note: string;
   recordedAt: number;
   images: readonly string[];
+  onBarHeight: (height: number) => void;
 }) {
   const { palette, scheme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -70,8 +91,6 @@ export function SharePreview({
   const [fittedKey, setFittedKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
-  const [barHeight, setBarHeight] = useState(0);
-  const [banner, setBanner] = useState<{ tone: 'ok' | 'err'; message: string } | null>(null);
   const [slowPreview, setSlowPreview] = useState(false);
   const [slowCapture, setSlowCapture] = useState(false);
   const clock = formatClock(recordedAt, timeZone);
@@ -211,10 +230,6 @@ export function SharePreview({
     }
   }
 
-  function showBanner(next: { tone: 'ok' | 'err'; message: string }) {
-    setBanner(next);
-  }
-
   async function saveAlbum() {
     // 保存不写数据库，也不改 updatedAt。在途锁挡住连点。
     if (saving.current) return;
@@ -233,25 +248,19 @@ export function SharePreview({
         return;
       }
       if (savedUri.current === uri) {
-        showBanner({ tone: 'ok', message: '已保存到相册' });
+        toast({ tone: 'ok', message: '已保存到相册' });
         return;
       }
       await saveToGallery(uri, file.fileName);
       savedUri.current = uri;
-      showBanner({ tone: 'ok', message: '已保存到相册' });
+      toast({ tone: 'ok', message: '已保存到相册' });
     } catch {
-      showBanner({ tone: 'err', message: '没有保存成功，请再试一次' });
+      toast({ tone: 'err', message: '没有保存成功，请再试一次' });
     } finally {
       saving.current = false;
       setSaveBusy(false);
     }
   }
-
-  useEffect(() => {
-    if (!banner) return;
-    const timer = setTimeout(() => setBanner(null), 4000);
-    return () => clearTimeout(timer);
-  }, [banner]);
 
   async function sharePng() {
     if (!ready || busy) return;
@@ -311,7 +320,6 @@ export function SharePreview({
   });
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: palette.scrim }}>
         <View style={{ backgroundColor: palette.bg, paddingTop: insets.top, height: insets.top + 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 }}>
           <Pressable accessibilityRole="button" accessibilityLabel="关闭" onPress={onClose} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
@@ -360,16 +368,7 @@ export function SharePreview({
             <View style={{ minHeight: 240 }} />
           )}
         </ScrollView>
-        {banner ? (
-          <View
-            pointerEvents="none"
-            accessibilityLiveRegion="polite"
-            style={{ position: 'absolute', left: 24, right: 24, bottom: barHeight + 20, minHeight: 56, borderRadius: 14, backgroundColor: palette.surface3, paddingVertical: 10, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10, elevation: 12 }}>
-            <Icon name={banner.tone === 'ok' ? 'check' : 'alert'} size={20} color={banner.tone === 'ok' ? palette.toastOk : palette.toastErr} />
-            <Text style={{ flex: 1, color: palette.toastFg, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>{banner.message}</Text>
-          </View>
-        ) : null}
-        <View onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)} style={{ backgroundColor: palette.card, borderTopWidth: 1, borderTopColor: palette.cardLine, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
+        <View onLayout={(event) => onBarHeight(event.nativeEvent.layout.height)} style={{ backgroundColor: palette.card, borderTopWidth: 1, borderTopColor: palette.cardLine, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
           <PrimaryButton label="分享" icon="share" busy={busy} disabled={!ready} onPress={() => void sharePng()} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {showSave ? <OutlineButton label="保存到相册" icon="download" busy={saveBusy} onPress={() => void saveAlbum()} /> : null}
@@ -405,7 +404,6 @@ export function SharePreview({
           ) : null}
         </View>
       </View>
-    </Modal>
   );
 }
 
