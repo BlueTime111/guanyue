@@ -51,6 +51,7 @@ export function SharePreview({
   const shot = useRef<View>(null);
   const measuredBox = useRef({ width: 0, height: 0 });
   const exported = useRef<{ uri: string; fileName: string } | null>(null);
+  const savedUri = useRef<string | null>(null);
   const saving = useRef(false);
   const closed = useRef(false);
   const pendingReady = useRef<Array<() => void>>([]);
@@ -228,7 +229,12 @@ export function SharePreview({
         showBanner({ tone: 'err', message: '没有保存成功，请再试一次' });
         return;
       }
+      if (savedUri.current === uri) {
+        showBanner({ tone: 'ok', message: '已保存到相册' });
+        return;
+      }
       await saveToGallery(uri, file.fileName);
+      savedUri.current = uri;
       showBanner({ tone: 'ok', message: '已保存到相册' });
     } catch {
       showBanner({ tone: 'err', message: '没有保存成功，请再试一次' });

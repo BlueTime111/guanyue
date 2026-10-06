@@ -254,8 +254,12 @@ describe('保存到相册', () => {
     expect(mockShareAsync).toHaveBeenCalledWith(`file:///cache/${fileName}`);
     expect(mockNativeSave).toHaveBeenCalledWith(`file:///cache/${fileName}`, fileName);
     expect(mockNativeSave.mock.calls[0][0]).toBe(mockShareAsync.mock.calls[0][0]);
+  });
 
+  it('写入相册失败时提示没有保存成功', async () => {
     mockNativeSave.mockRejectedValueOnce(new Error('disk'));
+    const tree = renderPreview();
+    await layoutReady(tree);
     await act(async () => {
       saveButton(tree).props.onPress();
     });
@@ -320,6 +324,23 @@ describe('保存到相册', () => {
     await drain();
     expect(mockCaptureRef).toHaveBeenCalledTimes(1);
     expect(mockNativeSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('同一张图再点保存不重复写入，只提示已保存', async () => {
+    const tree = renderPreview();
+    await layoutReady(tree);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(texts(tree)).toContain('已保存到相册');
   });
 
   it('Android 9 不渲染保存到相册，复制文字仍在', async () => {
