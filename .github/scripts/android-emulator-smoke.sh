@@ -2257,11 +2257,19 @@ shoot_backup_roundtrip() {
   adb shell pm clear "$PKG" >/dev/null
   sleep 0.6
   start_activity "$ACT" || { mark_fail "清空后没有启动"; return 1; }
-  # 冷启动后标题先出现，「更多」晚一拍。只等标题就点，会直接失败。
-  if ! wait_screen 24 "我的作品" "更多"; then
+  # 空库首页不渲染「更多」。时间线标题栏始终有「更多」，从那里进备份页。
+  if ! wait_screen 24 "我的作品"; then
     mark_fail "清空后首页没出现"
     capture "FAIL-backup-home" || true
     return 1
+  fi
+  if ! screen_ok -q "更多"; then
+    tap "时间线" || { mark_fail "清空后进不了时间线"; capture "FAIL-backup-home" || true; return 1; }
+    if ! wait_screen 12 "时间线" "更多"; then
+      mark_fail "清空后时间线没有更多"
+      capture "FAIL-backup-home" || true
+      return 1
+    fi
   fi
   local nav
   for nav in 1 2 3 4 5; do
