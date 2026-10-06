@@ -43,7 +43,7 @@ export function SharePreview({
   recordedAt: number;
   images: readonly string[];
 }) {
-  const { palette } = useTheme();
+  const { palette, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { now, timeZone } = usePhoneTime();
@@ -301,10 +301,7 @@ export function SharePreview({
                 height: previewHeight,
                 borderRadius: 8,
                 backgroundColor: palette.bg,
-                shadowColor: '#000',
-                shadowOpacity: 0.12,
-                shadowRadius: 8,
-                shadowOffset: { width: 0, height: 2 },
+                boxShadow: scheme === 'dark' ? '0 2px 8px rgba(0, 0, 0, 0.45)' : '0 2px 8px rgba(0, 0, 0, 0.12)',
                 elevation: 3,
               }}>
               <View style={{ flex: 1, borderRadius: 8, borderWidth: 1, borderColor: palette.cardLine, overflow: 'hidden' }}>
