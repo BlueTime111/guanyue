@@ -25,15 +25,18 @@ function sameLines(current: readonly string[] | null, next: readonly string[]): 
   return current.every((line, index) => line === next[index]);
 }
 
-/** 路径和序号都没变的图不会重新挂载，也不会再回调 onLoad。已全部加载过时，这些图算已经就绪。 */
-function keptMountedImages(previousKey: string, next: readonly string[], loadedCount: number): number {
-  const previous = previousKey === '' ? [] : previousKey.split('\n');
-  if (loadedCount < previous.length) return 0;
-  let kept = 0;
-  for (let index = 0; index < next.length; index += 1) {
-    if (previous[index] === next[index]) kept += 1;
-  }
-  return kept;
+function imageSlotKey(path: string, index: number): string {
+  return `${path}-${index}`;
+}
+
+/** 只留下新列表里还在的槽。路径或序号变了的要重新加载。 */
+function retainLoadedSlots(loaded: ReadonlySet<string>, images: readonly string[]): ReadonlySet<string> {
+  const next = new Set<string>();
+  images.forEach((path, index) => {
+    const key = imageSlotKey(path, index);
+    if (loaded.has(key)) next.add(key);
+  });
+  return next;
 }
 
 /** 预览和导出用同一棵票根。打开预览就开始出图。分享不写数据库，也不改 updatedAt。 */
@@ -98,7 +101,7 @@ function SharePreviewBody({
   const [measured, setMeasured] = useState<readonly string[] | null>(null);
   const [ellipsisFits, setEllipsisFits] = useState(true);
   const [probeDone, setProbeDone] = useState(false);
-  const [loaded, setLoaded] = useState(0);
+  const [loadedSlots, setLoadedSlots] = useState<ReadonlySet<string>>(() => new Set());
   const [height, setHeight] = useState(0);
   const [fittedKey, setFittedKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -118,11 +121,9 @@ function SharePreviewBody({
       : null;
   const layoutKey = layout ? layout.lines.join('\n') : '';
   const sized = layout != null && fittedKey === layoutKey && height > 0;
-  const ready = sized && loaded >= images.length;
+  const ready = sized && images.every((path, index) => loadedSlots.has(imageSlotKey(path, index)));
   const readyRef = useRef(ready);
   readyRef.current = ready;
-  const loadedRef = useRef(0);
-  loadedRef.current = loaded;
   const imageKey = images.join('\n');
   const captureKey = `${scheme}\n${title}\n${type}\n${note}\n${recordedAt}\n${imageKey}`;
   const seenCapture = useRef(captureKey);
@@ -133,8 +134,6 @@ function SharePreviewBody({
     const noteChanged = seenNote.current !== note;
     const imagesChanged = seenImages.current !== imageKey;
     if (seenCapture.current === captureKey) return;
-    const previousImages = seenImages.current;
-    const loadedCount = loadedRef.current;
     seenCapture.current = captureKey;
     seenNote.current = note;
     seenImages.current = imageKey;
@@ -149,10 +148,8 @@ function SharePreviewBody({
       setMeasured(null);
       setEllipsisFits(true);
       setProbeDone(false);
-      setLoaded(0);
-    } else if (imagesChanged) {
-      setLoaded(keptMountedImages(previousImages, images, loadedCount));
     }
+    if (imagesChanged) setLoadedSlots((current) => retainLoadedSlots(current, images));
   }, [captureKey, imageKey, note]);
 
   useEffect(() => {
@@ -368,7 +365,18 @@ function SharePreviewBody({
       layout={layout}
       images={layout ? images : []}
       onMeasure={listen && layout == null && note.trim() ? measure : undefined}
-      onImageLoad={listen && layout ? () => setLoaded((count) => count + 1) : undefined}
+      onImageLoad={
+        listen && layout
+          ? (key: string) => {
+              setLoadedSlots((current) => {
+                if (current.has(key)) return current;
+                const next = new Set(current);
+                next.add(key);
+                return next;
+              });
+            }
+          : undefined
+      }
     />
   );
 

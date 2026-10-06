@@ -208,6 +208,11 @@ function saveButton(tree: any) {
   return tree.root.findAll((node: any) => node.type === 'Pressable' && (node.props.accessibilityLabel === '保存到相册' || node.props.accessibilityLabel === '正在保存'))[0];
 }
 
+function loadSlot(tree: any, key: string) {
+  const listening = tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onImageLoad === 'function')[0];
+  listening.props.onImageLoad(key);
+}
+
 function texts(tree: any): string[] {
   return tree.root.findAll((node: any) => node.type === 'Text').map((node: any) => {
     const children = node.props.children;
@@ -412,9 +417,8 @@ describe('保存到相册', () => {
     const label = waiting.findAll((node: any) => node.type === 'Text')[0];
     expect(label.props.children).toBe('保存到相册');
     expect(flatten(label.props.style).opacity).toBe(0);
-    const listening = tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onImageLoad === 'function')[0];
     await act(async () => {
-      listening.props.onImageLoad();
+      loadSlot(tree, 'a.jpg-0');
     });
     await act(async () => {
       jest.advanceTimersByTime(32);
@@ -562,15 +566,107 @@ describe('保存到相册', () => {
     }
   });
 
+  it('只加载了一张就缩成子集，剩下的槽加载完就可以保存', async () => {
+    const tree = renderPreview({ images: ['a.jpg', 'b.jpg', 'c.jpg'] });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+    });
+    replacePreview(tree, { images: ['a.jpg', 'b.jpg'] });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    expect(saveButton(tree).props.accessibilityLabel).toBe('正在保存');
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+    await act(async () => {
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(saveButton(tree).props.accessibilityLabel).toBe('保存到相册');
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('同一份图片列表再设一次，已经加载完的仍然可以保存', async () => {
+    const tree = renderPreview({ images: ['a.jpg', 'b.jpg'] });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { images: ['a.jpg', 'b.jpg'] });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(saveButton(tree).props.accessibilityLabel).toBe('保存到相册');
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+  });
+
+  it('某个序号上的图片路径变了，这一槽要重新加载才能保存', async () => {
+    const tree = renderPreview({ images: ['a.jpg', 'b.jpg'] });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { images: ['c.jpg', 'b.jpg'] });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    expect(saveButton(tree).props.accessibilityLabel).toBe('正在保存');
+    await act(async () => {
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(saveButton(tree).props.accessibilityLabel).toBe('正在保存');
+    expect(mockNativeSave).not.toHaveBeenCalled();
+    await act(async () => {
+      loadSlot(tree, 'c.jpg-0');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(saveButton(tree).props.accessibilityLabel).toBe('保存到相册');
+    expect(mockCaptureRef).toHaveBeenCalledTimes(2);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+  });
+
   it('图片减成原来的子集后仍然可以保存', async () => {
     const tree = renderPreview({ images: ['a.jpg', 'b.jpg'] });
     act(() => {
       shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
     });
-    const listening = () => tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onImageLoad === 'function')[0];
     await act(async () => {
-      listening().props.onImageLoad();
-      listening().props.onImageLoad();
+      loadSlot(tree, 'a.jpg-0');
+      loadSlot(tree, 'b.jpg-1');
     });
     await act(async () => {
       jest.advanceTimersByTime(32);
