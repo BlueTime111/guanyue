@@ -213,6 +213,10 @@ function loadSlot(tree: any, key: string) {
   listening.props.onImageLoad(key);
 }
 
+function dirOf(fileUri: string): string {
+  return fileUri.slice(0, fileUri.lastIndexOf('/'));
+}
+
 function texts(tree: any): string[] {
   return tree.root.findAll((node: any) => node.type === 'Text').map((node: any) => {
     const children = node.props.children;
@@ -684,6 +688,68 @@ describe('保存到相册', () => {
     expect(saveButton(tree).props.accessibilityLabel).toBe('保存到相册');
     expect(mockCaptureRef).toHaveBeenCalledTimes(2);
     expect(mockNativeSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('连续两代图写完后，上一代的缓存目录被删掉', async () => {
+    const tree = renderPreview();
+    await layoutReady(tree);
+    expect(mockCopiedUris).toHaveLength(1);
+    const firstDir = dirOf(mockCopiedUris[0]);
+    expect(mockLiveFiles.get(firstDir)).toBe(true);
+    replacePreview(tree, { forced: 'dark' });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCopiedUris).toHaveLength(2);
+    expect(mockLiveFiles.get(firstDir)).not.toBe(true);
+    expect(mockDeletedUris).toContain(firstDir);
+    expect(mockLiveFiles.get(mockCopiedUris[1])).toBe(true);
+  });
+
+  it('上一代正在写入相册时先留着目录，写完再删', async () => {
+    let release: () => void = () => {};
+    mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const firstDir = dirOf(mockCopiedUris[0]);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { forced: 'dark' });
+    await act(async () => {
+      tree.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCopiedUris).toHaveLength(2);
+    expect(mockLiveFiles.get(firstDir)).toBe(true);
+    expect(mockLiveFiles.get(mockCopiedUris[1])).toBe(true);
+    await act(async () => {
+      release();
+    });
+    await drain();
+    expect(mockLiveFiles.get(firstDir)).not.toBe(true);
+    expect(mockLiveFiles.get(mockCopiedUris[1])).toBe(true);
+  });
+
+  it('关掉预览时删掉这一代的缓存目录', async () => {
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const firstDir = dirOf(mockCopiedUris[0]);
+    expect(mockLiveFiles.get(firstDir)).toBe(true);
+    replacePreview(tree, { visible: false });
+    expect(mockLiveFiles.get(firstDir)).not.toBe(true);
+    expect(mockDeletedUris).toContain(firstDir);
   });
 
   it('同一秒里两代图各写各的缓存，旧清理不删新文件', async () => {

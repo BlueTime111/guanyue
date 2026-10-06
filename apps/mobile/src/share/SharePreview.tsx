@@ -29,6 +29,36 @@ function imageSlotKey(path: string, index: number): string {
   return `${path}-${index}`;
 }
 
+/** 删掉这一代分享图所在的缓存目录。只认 share- 开头的目录，避免误删整个缓存。 */
+function deleteShareDir(fileUri: string): void {
+  const cut = fileUri.lastIndexOf('/');
+  if (cut <= 0) return;
+  const dirUri = fileUri.slice(0, cut);
+  const name = dirUri.slice(dirUri.lastIndexOf('/') + 1);
+  if (!name.startsWith('share-')) return;
+  try {
+    const dir = new Directory(dirUri);
+    if (dir.exists) dir.delete();
+  } catch {
+    // 删不掉的目录下次冷启动再清。
+  }
+}
+
+function dropOwnedUri(fileUri: string | null, held: Set<string>, doomed: Set<string>): void {
+  if (!fileUri) return;
+  if (held.has(fileUri)) {
+    doomed.add(fileUri);
+    return;
+  }
+  deleteShareDir(fileUri);
+}
+
+function finishHeldUri(fileUri: string, held: Set<string>, doomed: Set<string>): void {
+  held.delete(fileUri);
+  if (!doomed.delete(fileUri)) return;
+  deleteShareDir(fileUri);
+}
+
 /** 只留下新列表里还在的槽。路径或序号变了的要重新加载。 */
 function retainLoadedSlots(loaded: ReadonlySet<string>, images: readonly string[]): ReadonlySet<string> {
   const next = new Set<string>();
@@ -129,6 +159,9 @@ function SharePreviewBody({
   const seenCapture = useRef(captureKey);
   const seenNote = useRef(note);
   const seenImages = useRef(imageKey);
+  const retireUri = useRef<string | null>(null);
+  const heldUris = useRef(new Set<string>());
+  const doomedUris = useRef(new Set<string>());
 
   useEffect(() => {
     const noteChanged = seenNote.current !== note;
@@ -140,6 +173,7 @@ function SharePreviewBody({
     // 正文、版面输入或配色变了，旧图不能再拿去保存或分享。
     generation.current += 1;
     inflight.current = null;
+    if (exported.current?.uri) retireUri.current = exported.current.uri;
     exported.current = null;
     savedUri.current = null;
     toasted.current = false;
@@ -171,6 +205,11 @@ function SharePreviewBody({
     closed.current = true;
     generation.current += 1;
     pendingReady.current.splice(0).forEach((resume) => resume());
+    const current = exported.current?.uri ?? null;
+    dropOwnedUri(current, heldUris.current, doomedUris.current);
+    if (retireUri.current && retireUri.current !== current) dropOwnedUri(retireUri.current, heldUris.current, doomedUris.current);
+    exported.current = null;
+    retireUri.current = null;
   }, []);
 
   function whenReady(): Promise<void> {
@@ -217,15 +256,13 @@ function SharePreviewBody({
         const ownedUri = dest.uri;
         await new File(uri).copy(dest);
         if (ticket !== generation.current) {
-          try {
-            const owned = new File(ownedUri);
-            if (owned.exists) owned.delete();
-          } catch {
-            // 只删这一代自己写出来的地址，不按文件名去碰另一代。
-          }
+          dropOwnedUri(ownedUri, heldUris.current, doomedUris.current);
           return null;
         }
+        const previous = retireUri.current;
+        retireUri.current = null;
         exported.current = { uri: ownedUri, fileName };
+        if (previous && previous !== ownedUri) dropOwnedUri(previous, heldUris.current, doomedUris.current);
         console.log(`GuanyueSmoke SHARE_PNG ${dest.uri}`);
         return dest.uri;
       } catch {
@@ -308,7 +345,12 @@ function SharePreviewBody({
         toast({ tone: 'ok', message: '已保存到相册' });
         return;
       }
-      await saveToGallery(uri, file.fileName);
+      heldUris.current.add(uri);
+      try {
+        await saveToGallery(uri, file.fileName);
+      } finally {
+        finishHeldUri(uri, heldUris.current, doomedUris.current);
+      }
       if (closed.current) return;
       savedUri.current = uri;
       toast({ tone: 'ok', message: '已保存到相册' });
@@ -338,10 +380,13 @@ function SharePreviewBody({
         if (!closed.current) toast({ tone: 'err', message: '这台设备不能分享' });
         return;
       }
+      heldUris.current.add(uri);
       try {
         await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: '分享', UTI: 'public.png' });
       } catch {
         // 关掉系统分享面板不算失败，数据也不改。
+      } finally {
+        finishHeldUri(uri, heldUris.current, doomedUris.current);
       }
     } finally {
       if (!closed.current) setBusy(false);

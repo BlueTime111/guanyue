@@ -157,12 +157,22 @@ function deleteEntry(entry: Directory | File): void {
   }
 }
 
-/** 生成新的分享图之前，清掉上一次留在缓存里的分享图。 */
+/** 生成新的分享图之前，清掉上一次留在缓存根目录的分享图。子目录由预览按自己的地址删。 */
 export function clearShareTemps(): void {
   const cache = new Directory(Paths.cache);
   for (const entry of listEntries(cache)) {
     if (entry instanceof Directory) continue;
     if (!isShareTempFileName(baseName(entry.uri))) continue;
+    deleteEntry(entry);
+  }
+}
+
+/** 冷启动清掉每一代分享图的临时目录。名字以 share- 开头。 */
+function clearShareCacheDirs(): void {
+  const cache = new Directory(Paths.cache);
+  for (const entry of listEntries(cache)) {
+    if (!(entry instanceof Directory)) continue;
+    if (!baseName(entry.uri).startsWith('share-')) continue;
     deleteEntry(entry);
   }
 }
@@ -197,6 +207,7 @@ export async function sweepStartupImages(referenced: readonly string[]): Promise
     if (file) deleteEntry(file);
   }
   clearShareTemps();
+  clearShareCacheDirs();
 }
 
 export async function removeImages(paths: readonly string[]): Promise<void> {
