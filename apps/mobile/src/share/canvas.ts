@@ -1,0 +1,55 @@
+import { SHARE_CANVAS_MIN_HEIGHT_PX, SHARE_IMAGE_HEIGHT_PX } from '@/image';
+
+/** 左右页边。内容宽 936，与插图槽同宽。 */
+export const SHARE_MARGIN_PX = 72;
+export const SHARE_TITLE_TOP_PX = 344;
+export const SHARE_TITLE_LINE_PX = 128;
+export const SHARE_TYPE_GAP_PX = 8;
+export const SHARE_TYPE_LINE_PX = 56;
+export const SHARE_BODY_GAP_PX = 36;
+export const SHARE_BODY_LINE_PX = 80;
+/** 「全文见 App」占位：上距 8 含在这 60 里。 */
+export const SHARE_FULL_BLOCK_PX = 60;
+export const SHARE_IMAGE_GAP_BEFORE_PX = 40;
+export const SHARE_IMAGE_GAP_PX = 28;
+export const SHARE_STUB_HEIGHT_PX = 220;
+export const SHARE_STUB_LINE_PX = 40;
+
+export interface ShareCanvasInput {
+  titleLines: number;
+  bodyLines: number;
+  fullInApp: boolean;
+  imageCount: number;
+  stubHeight?: number;
+}
+
+/** 画布高 = max(内容高, 1440)。存根贴底，内容少时空白留在图片和撕线之间。 */
+export function shareCanvasMetrics(input: ShareCanvasInput): { height: number; stubTop: number; contentBottom: number } {
+  const titleLines = Math.max(1, input.titleLines);
+  const stub = input.stubHeight ?? SHARE_STUB_HEIGHT_PX;
+  let y = SHARE_TITLE_TOP_PX + titleLines * SHARE_TITLE_LINE_PX;
+  y += SHARE_TYPE_GAP_PX + SHARE_TYPE_LINE_PX;
+  if (input.bodyLines > 0) {
+    y += SHARE_BODY_GAP_PX + input.bodyLines * SHARE_BODY_LINE_PX;
+    if (input.fullInApp) y += SHARE_FULL_BLOCK_PX;
+  }
+  if (input.imageCount > 0) {
+    y += SHARE_IMAGE_GAP_BEFORE_PX;
+    y += input.imageCount * SHARE_IMAGE_HEIGHT_PX + Math.max(0, input.imageCount - 1) * SHARE_IMAGE_GAP_PX;
+  }
+  const contentBottom = y;
+  const height = Math.max(contentBottom + stub, SHARE_CANVAS_MIN_HEIGHT_PX);
+  return { height, stubTop: height - stub, contentBottom };
+}
+
+/** accent 以 t 叠在 bg 上。波浪线用 0.45。 */
+export function mixHex(base: string, tint: string, amount: number): string {
+  const read = (hex: string) => {
+    const h = hex.replace('#', '');
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  };
+  const from = read(base);
+  const to = read(tint);
+  const mixed = from.map((channel, index) => Math.round(channel * (1 - amount) + (to[index] ?? channel) * amount));
+  return `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+}

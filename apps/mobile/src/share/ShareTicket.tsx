@@ -1,24 +1,121 @@
 import { WORK_TYPE_LABEL, type WorkType } from '@guanyue/shared';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { SERIF } from '@/components/Ticket';
-import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_HEIGHT_PX, SHARE_IMAGE_WIDTH_PX, shareEmptyBodyLabel } from '@/image';
+import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_HEIGHT_PX, SHARE_IMAGE_WIDTH_PX } from '@/image';
 import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
+import {
+  SHARE_BODY_GAP_PX,
+  SHARE_BODY_LINE_PX,
+  SHARE_FULL_BLOCK_PX,
+  SHARE_IMAGE_GAP_BEFORE_PX,
+  SHARE_IMAGE_GAP_PX,
+  SHARE_MARGIN_PX,
+  SHARE_STUB_HEIGHT_PX,
+  SHARE_STUB_LINE_PX,
+  SHARE_TITLE_LINE_PX,
+  SHARE_TITLE_TOP_PX,
+  SHARE_TYPE_GAP_PX,
+  SHARE_TYPE_LINE_PX,
+  mixHex,
+  shareCanvasMetrics,
+} from '@/share/canvas';
 import type { ShareBodyLayout } from '@/share/truncate';
 import type { Palette } from '@/theme/palette';
 
-const PAGE = 64;
-const STUB = 156;
-const PAD_L = 48;
-const PAD_R = 44;
-
 const locked = { allowFontScaling: false, maxFontSizeMultiplier: 1 } as const;
+const STAMP = 216;
+const STAMP_SCALE = STAMP / 58;
 
-function typeColor(palette: Palette, type: WorkType): string {
-  if (type === 'MOVIE') return palette.movie;
-  if (type === 'SERIES') return palette.series;
-  return palette.manga;
+function postmarkParts(date: string): { year?: string; day: string } {
+  const match = /^(\d{4}年)(.+)$/.exec(date);
+  if (!match) return { day: date };
+  return { year: match[1], day: match[2] ?? date };
+}
+
+function wavePath(centerY: number, width: number): string {
+  const amplitude = 8;
+  const period = 52;
+  let path = `M 0 ${centerY + amplitude * Math.sin(0)}`;
+  for (let x = 2; x <= width; x += 2) {
+    const y = centerY + amplitude * Math.sin((x / period) * Math.PI * 2);
+    path += ` L ${x} ${y}`;
+  }
+  return path;
+}
+
+function SharePostmark({ palette, date }: { palette: Palette; date: string }) {
+  const parts = postmarkParts(date);
+  const center = STAMP / 2;
+  const textWidth = STAMP - 8 * STAMP_SCALE;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ position: 'absolute', left: 60, top: 72, width: STAMP, height: STAMP, transform: [{ rotate: '-8deg' }], alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={STAMP} height={STAMP} style={{ position: 'absolute', left: 0, top: 0 }}>
+        <Circle cx={center} cy={center} r={center - STAMP_SCALE} stroke={palette.accent} strokeWidth={1.5 * STAMP_SCALE} fill="none" />
+        <Circle cx={center} cy={center} r={center - 4 * STAMP_SCALE} stroke={palette.accent} strokeWidth={STAMP_SCALE} strokeOpacity={0.75} fill="none" />
+      </Svg>
+      <View style={{ width: textWidth, alignItems: 'center' }}>
+        {parts.year ? (
+          <Text {...locked} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ width: textWidth, textAlign: 'center', color: palette.accent, fontWeight: '600', fontSize: 9 * STAMP_SCALE, lineHeight: 11 * STAMP_SCALE }}>
+            {parts.year}
+          </Text>
+        ) : null}
+        <Text {...locked} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ width: textWidth, textAlign: 'center', color: palette.accent, fontWeight: '700', fontSize: (parts.year ? 11 : 12) * STAMP_SCALE, lineHeight: (parts.year ? 13 : 14) * STAMP_SCALE }}>
+          {parts.day}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function ShareWaves({ palette }: { palette: Palette }) {
+  const width = 1008 - 296;
+  const color = mixHex(palette.bg, palette.accent, 0.45);
+  return (
+    <Svg accessibilityElementsHidden width={width} height={52} style={{ position: 'absolute', left: 296, top: 154 }}>
+      <Path d={wavePath(8, width)} stroke={color} strokeWidth={4} fill="none" />
+      <Path d={wavePath(26, width)} stroke={color} strokeWidth={4} fill="none" />
+      <Path d={wavePath(44, width)} stroke={color} strokeWidth={4} fill="none" />
+    </Svg>
+  );
+}
+
+function perforationDots(): number[] {
+  const dots: number[] = [];
+  for (let x = SHARE_MARGIN_PX; x <= 1008; x += 22) dots.push(x);
+  return dots;
+}
+
+function ShareTear({ palette }: { palette: Palette }) {
+  const dots = perforationDots();
+  return (
+    <Svg accessibilityElementsHidden width={SHARE_CANVAS_WIDTH_PX} height={60} style={{ position: 'absolute', left: 0, top: -30 }}>
+      {dots.map((x) => (
+        <Circle key={x} cx={x} cy={30} r={3.5} fill={palette.perf} />
+      ))}
+      <Circle cx={0} cy={30} r={30} fill={palette.cardLine} />
+      <Circle cx={SHARE_CANVAS_WIDTH_PX} cy={30} r={30} fill={palette.cardLine} />
+    </Svg>
+  );
+}
+
+function MiniPass({ palette }: { palette: Palette }) {
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 72, height: 48, borderRadius: 8, backgroundColor: palette.accent, overflow: 'visible' }}>
+      <View style={{ position: 'absolute', left: 14, top: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: palette.bg }} />
+      <View style={{ position: 'absolute', left: 14, bottom: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: palette.bg }} />
+      {[0, 1, 2, 3].map((index) => (
+        <View key={index} style={{ position: 'absolute', left: 18, top: 8 + index * 10, width: 4, height: 4, borderRadius: 2, backgroundColor: palette.bg }} />
+      ))}
+      <Text {...locked} style={{ position: 'absolute', left: 32, top: 4, color: palette.bg, fontFamily: SERIF, fontSize: 32, lineHeight: 40 }}>阅</Text>
+    </View>
+  );
 }
 
 export function ShareTicket({
@@ -44,62 +141,78 @@ export function ShareTicket({
   onMeasure?: (lines: readonly string[]) => void;
   onImageLoad?: () => void;
 }) {
-  const accent = typeColor(palette, type);
+  const [titleLines, setTitleLines] = useState(1);
+  const [stubHeight, setStubHeight] = useState(SHARE_STUB_HEIGHT_PX);
   const showNote = Boolean(note.trim());
-  const emptyBody = shareEmptyBodyLabel(note, images.length);
+  const bodyLines = showNote && layout ? layout.lines.length : 0;
+  const metrics = shareCanvasMetrics({
+    titleLines,
+    bodyLines,
+    fullInApp: Boolean(showNote && layout?.fullInApp),
+    imageCount: images.length,
+    stubHeight,
+  });
+  const typeLabel = WORK_TYPE_LABEL[type];
+
   return (
-    <View style={{ width: SHARE_CANVAS_WIDTH_PX, backgroundColor: palette.bg, paddingHorizontal: PAGE, paddingTop: 72, paddingBottom: 64 }}>
-      <View style={{ borderRadius: 28, borderWidth: 2, borderColor: palette.cardLine, backgroundColor: palette.card, overflow: 'hidden' }}>
-        <View style={{ flexDirection: 'row' }}>
-          <View style={{ width: STUB, alignItems: 'center', justifyContent: 'center', paddingVertical: 36, paddingHorizontal: 12 }}>
-            <Text {...locked} style={{ color: palette.text, fontSize: 40, lineHeight: 48, fontWeight: '700', textAlign: 'center' }}>{clock}</Text>
-            <Text {...locked} style={{ marginTop: 8, color: palette.text2, fontSize: 24, lineHeight: 32, textAlign: 'center' }}>{date}</Text>
-          </View>
-          <View style={{ width: 2, backgroundColor: palette.perf, opacity: 0.9 }} />
-          <View style={{ width: SHARE_IMAGE_WIDTH_PX + PAD_L + PAD_R, paddingLeft: PAD_L, paddingRight: PAD_R, paddingTop: 36, paddingBottom: 28 }}>
-            <Text {...locked} style={{ color: palette.text, fontFamily: SERIF, fontSize: 52, lineHeight: 70 }}>{title}</Text>
-            <Text {...locked} style={{ marginTop: 8, color: accent, fontSize: 28, lineHeight: 36, fontWeight: '700' }}>{WORK_TYPE_LABEL[type]}</Text>
-            {showNote ? (
-              <View style={{ marginTop: 28, width: SHARE_IMAGE_WIDTH_PX }}>
-                {layout ? (
-                  layout.lines.map((line, index) => (
-                    <Text
-                      key={`${index}-${line}`}
-                      {...locked}
-                      style={{ color: palette.text, fontFamily: SERIF, fontSize: 44, lineHeight: 72 }}>
-                      {line || ' '}
-                    </Text>
-                  ))
-                ) : (
-                  <Text
-                    {...locked}
-                    onTextLayout={(event) => onMeasure?.(event.nativeEvent.lines.map((line) => line.text))}
-                    style={{ color: palette.text, fontFamily: SERIF, fontSize: 44, lineHeight: 72 }}>
-                    {note}
-                  </Text>
-                )}
-                {layout?.fullInApp ? (
-                  <Text {...locked} style={{ color: palette.accent, fontSize: 36, lineHeight: 52, fontWeight: '700' }}>全文见 App</Text>
-                ) : null}
-              </View>
-            ) : emptyBody ? (
-              <Text {...locked} style={{ marginTop: 28, color: palette.text3, fontSize: 44, lineHeight: 72 }}>{emptyBody}</Text>
-            ) : null}
-            {images.map((path, index) => (
-              <View key={`${path}-${index}`} style={{ marginTop: 28 }}>
-                <ImageFrame
-                  uri={imageDisplayUri(path)}
-                  width={SHARE_IMAGE_WIDTH_PX}
-                  height={SHARE_IMAGE_HEIGHT_PX}
-                  radius={16}
-                  onSettle={onImageLoad}
-                />
-              </View>
-            ))}
-          </View>
+    <View testID="share-canvas" style={{ width: SHARE_CANVAS_WIDTH_PX, height: metrics.height, backgroundColor: palette.bg }}>
+      <View testID="share-header" style={{ height: SHARE_TITLE_TOP_PX }}>
+        <SharePostmark palette={palette} date={date} />
+        <ShareWaves palette={palette} />
+      </View>
+      <Text
+        {...locked}
+        onTextLayout={(event) => {
+          const next = Math.max(1, event.nativeEvent.lines.length);
+          setTitleLines((current) => (current === next ? current : next));
+        }}
+        style={{ marginHorizontal: SHARE_MARGIN_PX, color: palette.text, fontFamily: SERIF, fontSize: 96, lineHeight: SHARE_TITLE_LINE_PX }}>
+        {title}
+      </Text>
+      <Text {...locked} style={{ marginTop: SHARE_TYPE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX, height: SHARE_TYPE_LINE_PX, color: palette.accent, fontSize: 40, lineHeight: SHARE_TYPE_LINE_PX, fontWeight: '700', letterSpacing: 6 }}>
+        {typeLabel}
+      </Text>
+      {showNote ? (
+        <View style={{ marginTop: SHARE_BODY_GAP_PX, marginHorizontal: SHARE_MARGIN_PX, width: SHARE_IMAGE_WIDTH_PX }}>
+          {layout ? (
+            layout.lines.map((line, index) => (
+              <Text key={`${index}-${line}`} {...locked} style={{ color: palette.text, fontFamily: SERIF, fontSize: 46, lineHeight: SHARE_BODY_LINE_PX }}>
+                {line || ' '}
+              </Text>
+            ))
+          ) : (
+            <Text
+              {...locked}
+              onTextLayout={(event) => onMeasure?.(event.nativeEvent.lines.map((line) => line.text))}
+              style={{ color: palette.text, fontFamily: SERIF, fontSize: 46, lineHeight: SHARE_BODY_LINE_PX }}>
+              {note}
+            </Text>
+          )}
+          {layout?.fullInApp ? (
+            <Text {...locked} style={{ marginTop: 8, height: SHARE_FULL_BLOCK_PX - 8, color: palette.accent, fontSize: 36, lineHeight: 52, fontWeight: '700' }}>全文见 App</Text>
+          ) : null}
         </View>
-        <View style={{ borderTopWidth: 1, borderTopColor: palette.cardLine, paddingVertical: 28, alignItems: 'center' }}>
-          <Text {...locked} style={{ color: palette.text3, fontSize: 26, lineHeight: 36 }}>观阅 · 票根手账</Text>
+      ) : null}
+      {images.map((path, index) => (
+        <View key={`${path}-${index}`} style={{ marginTop: index === 0 ? SHARE_IMAGE_GAP_BEFORE_PX : SHARE_IMAGE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX }}>
+          <ImageFrame uri={imageDisplayUri(path)} width={SHARE_IMAGE_WIDTH_PX} height={SHARE_IMAGE_HEIGHT_PX} radius={32} onSettle={onImageLoad} />
+        </View>
+      ))}
+      <View testID="share-stub" style={{ position: 'absolute', left: 0, width: SHARE_CANVAS_WIDTH_PX, top: metrics.stubTop, height: stubHeight }}>
+        <ShareTear palette={palette} />
+        <Text {...locked} style={{ position: 'absolute', left: SHARE_MARGIN_PX, top: 54, color: palette.text, fontSize: 40, lineHeight: 48, fontWeight: '700' }}>{`${date}  ${clock}`}</Text>
+        <Text
+          {...locked}
+          onTextLayout={(event) => {
+            const next = SHARE_STUB_HEIGHT_PX + Math.max(0, event.nativeEvent.lines.length - 1) * SHARE_STUB_LINE_PX;
+            setStubHeight((current) => (current === next ? current : next));
+          }}
+          style={{ position: 'absolute', left: SHARE_MARGIN_PX, right: 200, top: 112, color: palette.text2, fontSize: 30, lineHeight: SHARE_STUB_LINE_PX }}>
+          {`${title} · ${typeLabel}`}
+        </Text>
+        <View style={{ position: 'absolute', right: SHARE_MARGIN_PX, top: 56, height: 48, flexDirection: 'row', alignItems: 'flex-start', gap: 24 }}>
+          <MiniPass palette={palette} />
+          <Text {...locked} style={{ marginTop: 4, color: palette.accent, fontFamily: SERIF, fontSize: 40, lineHeight: 48 }}>观阅 · 票根手账</Text>
         </View>
       </View>
     </View>

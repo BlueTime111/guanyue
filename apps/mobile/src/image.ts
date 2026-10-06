@@ -4,8 +4,10 @@ export const IMAGE_MASTER_MAX_EDGE = 1920;
 export const IMAGE_DISPLAY_RADIUS_DP = 12;
 export const IMAGE_MAX_PER_RECORD = 3;
 export const SHARE_CANVAS_WIDTH_PX = 1080;
-export const SHARE_IMAGE_WIDTH_PX = 704;
-export const SHARE_IMAGE_HEIGHT_PX = 396;
+export const SHARE_CANVAS_MIN_HEIGHT_PX = 1440;
+/** 竖版票根正文宽，也是插图槽宽。16:9 → 936×526。 */
+export const SHARE_IMAGE_WIDTH_PX = 936;
+export const SHARE_IMAGE_HEIGHT_PX = 526;
 export const IMAGE_JPEG_QUALITY = 0.85;
 
 export interface CropPlan {

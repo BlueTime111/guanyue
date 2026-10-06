@@ -20,7 +20,8 @@ describe('分享预览文案', () => {
 
   it('短票根仍导出长图，不写还有 N 张', () => {
     const ticket = readFileSync(join(process.cwd(), 'src/share/ShareTicket.tsx'), 'utf8');
-    expect(ticket).toContain('shareEmptyBodyLabel');
+    expect(ticket).not.toContain('记录了一次');
+    expect(ticket).not.toContain('shareEmptyBodyLabel');
     expect(ticket).not.toContain('已编辑');
     expect(ticket).toContain('onSettle={onImageLoad}');
     expect(ticket).not.toContain('还有');

@@ -303,7 +303,7 @@ export function SharePreview({
                 setEllipsisFits(event.nativeEvent.lines.length < 2);
                 setProbeDone(true);
               }}
-              style={{ position: 'absolute', left: 0, top: 0, width: SHARE_IMAGE_WIDTH_PX, opacity: 0, fontFamily: SERIF, fontSize: 44, lineHeight: 72 }}>
+              style={{ position: 'absolute', left: 0, top: 0, width: SHARE_IMAGE_WIDTH_PX, opacity: 0, fontFamily: SERIF, fontSize: 46, lineHeight: 80 }}>
               {`${eighth}…`}
             </Text>
           ) : null}
