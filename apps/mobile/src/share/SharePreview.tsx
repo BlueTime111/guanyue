@@ -124,6 +124,7 @@ function SharePreviewBody({
   const inflight = useRef<Promise<string | null> | null>(null);
   const toasted = useRef(false);
   const generation = useRef(0);
+  const slowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastRef = useRef(toast);
   const timeZoneRef = useRef(timeZone);
   toastRef.current = toast;
@@ -205,6 +206,10 @@ function SharePreviewBody({
     closed.current = true;
     generation.current += 1;
     pendingReady.current.splice(0).forEach((resume) => resume());
+    if (slowTimer.current) {
+      clearTimeout(slowTimer.current);
+      slowTimer.current = null;
+    }
     const current = exported.current?.uri ?? null;
     dropOwnedUri(current, heldUris.current, doomedUris.current);
     if (retireUri.current && retireUri.current !== current) dropOwnedUri(retireUri.current, heldUris.current, doomedUris.current);
@@ -225,7 +230,8 @@ function SharePreviewBody({
     if (inflight.current) return inflight.current;
     if (!shot.current) return Promise.resolve(null);
     const ticket = generation.current;
-    const slowTimer = setTimeout(() => setSlowCapture(true), 400);
+    const slowHandle = setTimeout(() => setSlowCapture(true), 400);
+    slowTimer.current = slowHandle;
     const promise = (async (): Promise<string | null> => {
       try {
         await new Promise((resolve) => setTimeout(resolve, 32));
@@ -272,7 +278,8 @@ function SharePreviewBody({
         }
         return null;
       } finally {
-        clearTimeout(slowTimer);
+        clearTimeout(slowHandle);
+        if (slowTimer.current === slowHandle) slowTimer.current = null;
         if (ticket === generation.current) setSlowCapture(false);
       }
     })();

@@ -594,6 +594,20 @@ describe('保存到相册', () => {
     }
   });
 
+  it('关掉预览后，慢生成计时不会再改界面', async () => {
+    mockCaptureRef.mockImplementation(() => new Promise(() => {}));
+    const tree = renderPreview();
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { visible: false });
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
   it('相册写入过程中关掉预览，写完也不提示，按钮也不恢复', async () => {
     let release: () => void = () => {};
     mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
