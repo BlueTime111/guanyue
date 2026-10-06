@@ -68,6 +68,19 @@ jest.mock('expo-file-system', () => ({
     delete() {}
     async copy() {}
   },
+  Directory: class Directory {
+    uri: string;
+    exists = false;
+    constructor(...args: unknown[]) {
+      this.uri = String(args[args.length - 1] ?? 'dir');
+    }
+    create() {
+      this.exists = true;
+    }
+    delete() {
+      this.exists = false;
+    }
+  },
   Paths: { cache: 'cache' },
 }));
 

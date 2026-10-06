@@ -1,10 +1,26 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 
 type CaptureOptions = { width: number; height: number };
 const mockCaptureRef = jest.fn(async (_node: unknown, _options: CaptureOptions) => 'file:///tmp/share.png');
 const mockNativeSave = jest.fn(async (_uri: string, _fileName: string) => {});
 const mockShareAsync = jest.fn(async (_uri: string) => {});
+const mockLiveFiles = new Map<string, boolean>();
+const mockDeletedUris: string[] = [];
+const mockCopiedUris: string[] = [];
+let mockCopyHold: ((uri: string) => Promise<void>) | null = null;
+
+function mockUri(args: unknown[]): string {
+  if (args.length === 1 && typeof args[0] === 'string' && args[0].includes('://')) return args[0];
+  const parts = args.map((arg) => {
+    if (typeof arg === 'string') return arg.replace(/^file:\/\/\//, '').replace(/^\/+/, '');
+    if (arg && typeof arg === 'object' && 'uri' in arg) return String((arg as { uri: string }).uri).replace(/^file:\/\/\//, '').replace(/^\/+/, '');
+    return '';
+  });
+  return `file:///${parts.filter((part) => part.length > 0).join('/')}`;
+}
 const mockPlatform = {
   OS: 'android',
   Version: 33 as string | number,
@@ -75,13 +91,41 @@ jest.mock('expo-sharing', () => ({
 jest.mock('expo-file-system', () => ({
   File: class File {
     uri: string;
-    exists = false;
     constructor(...args: unknown[]) {
-      const last = String(args[args.length - 1] ?? 'out.png');
-      this.uri = args.length >= 2 ? `file:///cache/${last}` : last;
+      this.uri = mockUri(args);
     }
-    delete() {}
-    async copy() {}
+    get exists() {
+      return mockLiveFiles.get(this.uri) === true;
+    }
+    delete() {
+      mockDeletedUris.push(this.uri);
+      mockLiveFiles.delete(this.uri);
+    }
+    async copy(dest?: { uri: string }) {
+      const target = dest?.uri ?? this.uri;
+      mockLiveFiles.set(target, true);
+      mockCopiedUris.push(target);
+      if (mockCopyHold) await mockCopyHold(target);
+    }
+  },
+  Directory: class Directory {
+    uri: string;
+    constructor(...args: unknown[]) {
+      this.uri = mockUri(args);
+    }
+    get exists() {
+      return mockLiveFiles.get(this.uri) === true;
+    }
+    create() {
+      mockLiveFiles.set(this.uri, true);
+    }
+    delete() {
+      mockDeletedUris.push(this.uri);
+      const prefix = `${this.uri}/`;
+      for (const key of [...mockLiveFiles.keys()]) {
+        if (key === this.uri || key.startsWith(prefix)) mockLiveFiles.delete(key);
+      }
+    }
   },
   Paths: { cache: 'cache' },
 }));
@@ -190,6 +234,10 @@ describe('保存到相册', () => {
     mockNativeSave.mockReset();
     mockNativeSave.mockImplementation(async () => {});
     mockShareAsync.mockReset();
+    mockLiveFiles.clear();
+    mockDeletedUris.length = 0;
+    mockCopiedUris.length = 0;
+    mockCopyHold = null;
   });
 
   afterEach(() => {
@@ -284,8 +332,8 @@ describe('保存到相册', () => {
       tree.root.findByProps({ label: '分享' }).props.onPress();
     });
     await drain();
-    expect(mockShareAsync).toHaveBeenCalledWith(`file:///cache/${fileName}`);
-    expect(mockNativeSave).toHaveBeenCalledWith(`file:///cache/${fileName}`, fileName);
+    expect(mockNativeSave).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/${fileName}$`)), fileName);
+    expect(mockShareAsync).toHaveBeenCalledWith(mockNativeSave.mock.calls[0][0]);
     expect(mockNativeSave.mock.calls[0][0]).toBe(mockShareAsync.mock.calls[0][0]);
   });
 
@@ -471,6 +519,68 @@ describe('保存到相册', () => {
     await drain();
     expect(mockCaptureRef).toHaveBeenCalledTimes(2);
     expect(mockNativeSave).toHaveBeenCalledTimes(2);
+  });
+
+  it('同一秒里两代图各写各的缓存，旧清理不删新文件', async () => {
+    const pending: Array<(uri: string) => void> = [];
+    mockCaptureRef.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    let releaseFirst: () => void = () => {};
+    let copies = 0;
+    mockCopyHold = async () => {
+      copies += 1;
+      if (copies === 1) {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+    };
+    const tree = renderPreview();
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    act(() => {
+      pending[0]?.('file:///tmp/old.png');
+    });
+    await drain();
+    expect(mockCopiedUris).toHaveLength(1);
+    replacePreview(tree, { forced: 'dark' });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await act(async () => {
+      pending[1]?.('file:///tmp/new.png');
+    });
+    await drain();
+    await act(async () => {
+      releaseFirst();
+    });
+    await drain();
+    const prdName = /^观阅-分享-\d{4}-\d{2}-\d{2}-\d{6}\.png$/;
+    expect(mockCopiedUris).toHaveLength(2);
+    const names = mockCopiedUris.map((uri) => uri.split('/').pop() ?? '');
+    expect(names[0]).toMatch(prdName);
+    expect(names[1]).toMatch(prdName);
+    expect(mockCopiedUris[0]).not.toBe(mockCopiedUris[1]);
+    expect(mockLiveFiles.get(mockCopiedUris[1])).toBe(true);
+    expect(mockDeletedUris).not.toContain(mockCopiedUris[1]);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave.mock.calls[0][1]).toBe(names[1]);
+    expect(String(mockNativeSave.mock.calls[0][1])).not.toContain('/');
+    expect(mockNativeSave.mock.calls[0][0]).toBe(mockCopiedUris[1]);
+    const kotlin = readFileSync(join(__dirname, '../../modules/guanyue-gallery/android/src/main/java/expo/modules/guanyuegallery/GuanyueGalleryModule.kt'), 'utf8');
+    expect(kotlin).toContain('put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/观阅")');
+    expect(kotlin).not.toContain('Pictures/观阅/');
   });
 
   it('截图进行中切换主题，保存会改用新图，不提示生成失败', async () => {

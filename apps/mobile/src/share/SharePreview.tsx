@@ -1,6 +1,6 @@
 import { WORK_TYPE_LABEL, formatClock, formatDate, formatDateTime, type WorkType } from '@guanyue/shared';
 import * as Clipboard from 'expo-clipboard';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
@@ -79,6 +79,7 @@ function SharePreviewBody({
   const inflight = useRef<Promise<string | null> | null>(null);
   const toasted = useRef(false);
   const generation = useRef(0);
+  const captureSerial = useRef(0);
   const toastRef = useRef(toast);
   const timeZoneRef = useRef(timeZone);
   toastRef.current = toast;
@@ -197,18 +198,22 @@ function SharePreviewBody({
         });
         if (ticket !== generation.current) return null;
         const fileName = sharePngFileName(Date.now(), timeZoneRef.current);
-        const dest = new File(Paths.cache, fileName);
-        if (dest.exists) dest.delete();
+        const folder = new Directory(Paths.cache, `share-${ticket}-${captureSerial.current}`);
+        captureSerial.current += 1;
+        folder.create({ intermediates: true, idempotent: true });
+        const dest = new File(folder, fileName);
+        const ownedUri = dest.uri;
         await new File(uri).copy(dest);
         if (ticket !== generation.current) {
           try {
-            if (dest.exists) dest.delete();
+            const owned = new File(ownedUri);
+            if (owned.exists) owned.delete();
           } catch {
-            // 预览已经关掉，这张临时图下一次冷启动再清。
+            // 只删这一代自己写出来的地址，不按文件名去碰另一代。
           }
           return null;
         }
-        exported.current = { uri: dest.uri, fileName };
+        exported.current = { uri: ownedUri, fileName };
         console.log(`GuanyueSmoke SHARE_PNG ${dest.uri}`);
         return dest.uri;
       } catch {
