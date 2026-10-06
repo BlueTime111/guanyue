@@ -2208,11 +2208,28 @@ shoot_backup_roundtrip() {
   adb shell pm clear "$PKG" >/dev/null
   sleep 0.6
   start_activity "$ACT" || { mark_fail "清空后没有启动"; return 1; }
-  wait_screen 20 "我的作品" || { mark_fail "清空后首页没出现"; return 1; }
-  tap "更多" || return 1
-  tap "数据与备份" || return 1
-  wait_screen 10 "从备份恢复" || return 1
-  tap "从备份恢复" || return 1
+  # 冷启动后标题先出现，「更多」晚一拍。只等标题就点，会直接失败。
+  if ! wait_screen 24 "我的作品" "更多"; then
+    mark_fail "清空后首页没出现"
+    capture "FAIL-backup-home" || true
+    return 1
+  fi
+  local nav
+  for nav in 1 2 3 4 5; do
+    tap "更多" || true
+    sleep 0.35
+    if tap "数据与备份"; then
+      break
+    fi
+    back_key
+    sleep 0.3
+  done
+  if ! wait_screen 10 "从备份恢复"; then
+    mark_fail "清空后进不了备份页"
+    capture "FAIL-backup-home" || true
+    return 1
+  fi
+  tap "从备份恢复" || { mark_fail "清空后点不了从备份恢复"; capture "FAIL-backup-restore" || true; return 1; }
   sleep 1.2
   local i
   for i in 1 2 3 4 5 6; do
