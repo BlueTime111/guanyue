@@ -14,6 +14,8 @@ export const SHARE_IMAGE_GAP_BEFORE_PX = 40;
 export const SHARE_IMAGE_GAP_PX = 28;
 export const SHARE_STUB_HEIGHT_PX = 220;
 export const SHARE_STUB_LINE_PX = 40;
+/** 最后一块内容（图片、正文、「全文见 App」或类型）到撕线至少留 64。同 draw_A 的 content_h = y + 64 + stub。 */
+export const SHARE_BEFORE_STUB_PX = 64;
 
 export interface ShareCanvasInput {
   titleLines: number;
@@ -23,7 +25,7 @@ export interface ShareCanvasInput {
   stubHeight?: number;
 }
 
-/** 画布高 = max(内容高, 1440)。存根贴底，内容少时空白留在图片和撕线之间。 */
+/** 画布高 = max(内容底 + 64 + 存根高, 1440)。存根贴底，内容少时多出来的空白留在最后一块内容和撕线之间。 */
 export function shareCanvasMetrics(input: ShareCanvasInput): { height: number; stubTop: number; contentBottom: number } {
   const titleLines = Math.max(1, input.titleLines);
   const stub = input.stubHeight ?? SHARE_STUB_HEIGHT_PX;
@@ -38,7 +40,7 @@ export function shareCanvasMetrics(input: ShareCanvasInput): { height: number; s
     y += input.imageCount * SHARE_IMAGE_HEIGHT_PX + Math.max(0, input.imageCount - 1) * SHARE_IMAGE_GAP_PX;
   }
   const contentBottom = y;
-  const height = Math.max(contentBottom + stub, SHARE_CANVAS_MIN_HEIGHT_PX);
+  const height = Math.max(contentBottom + SHARE_BEFORE_STUB_PX + stub, SHARE_CANVAS_MIN_HEIGHT_PX);
   return { height, stubTop: height - stub, contentBottom };
 }
 

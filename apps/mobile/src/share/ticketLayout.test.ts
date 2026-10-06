@@ -29,7 +29,15 @@ jest.mock('@/images/frame', () => {
   return { ImageFrame: (props: any) => h('ImageFrame', props) };
 });
 
-const { shareCanvasMetrics } = require('./canvas');
+const { SHARE_BEFORE_STUB_PX, shareCanvasMetrics } = require('./canvas');
+
+/** build_v2.py 的 LONG。标题「哆啦」一行；这段超过 8 行，截断后 fullInApp。 */
+const LONG_NOTE =
+  '小时候每天放学都守着电视等这部动画，最喜欢的道具一直是任意门。这次重新翻漫画，才发现大雄其实一直在学着长大，每一次哭着求助之后，最后总要自己去面对。哆啦A梦的口袋里什么都有，唯独没有让人不用长大的道具。读到他回未来那一话还是会鼻子发酸，想起那时候坐在小板凳上看电视，外婆在厨房做饭，窗外是夏天的蝉声。现在再看，好像又多懂了一点点。下次想把大长篇也补完，再去看看那几部剧场版。';
+
+function expectStubFlush(canvas: { props: { style: { height: number } } }, stub: { props: { style: { top: number; height: number } } }) {
+  expect(stub.props.style.top + stub.props.style.height).toBe(canvas.props.style.height);
+}
 const { ShareTicket } = require('./ShareTicket');
 const { lightPalette } = require('@/theme/palette');
 const TR = require('react-test-renderer');
@@ -48,7 +56,8 @@ function renderTicket(props: Record<string, unknown>) {
 }
 
 describe('分享图 A 竖版票根', () => {
-  it('短内容高度是 1440，头部没有时间，存根有日期和时间', () => {
+  it('短内容高度是 1502，头部没有时间，存根有日期和时间', () => {
+    const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 1, fullInApp: false, imageCount: 1 });
     const tree = renderTicket({
       title: '哆啦',
       note: '想起那时候',
@@ -56,43 +65,54 @@ describe('分享图 A 竖版票根', () => {
       images: ['file://one.jpg'],
     });
     const canvas = tree.root.findByProps({ testID: 'share-canvas' });
-    expect(canvas.props.style.height).toBe(1440);
-    expect(shareCanvasMetrics({ titleLines: 1, bodyLines: 1, fullInApp: false, imageCount: 1 }).height).toBe(1440);
+    const stub = tree.root.findByProps({ testID: 'share-stub' });
+    expect(metrics.height).toBe(1502);
+    expect(canvas.props.style.height).toBe(1502);
+    expect(metrics.stubTop - metrics.contentBottom).toBeGreaterThanOrEqual(SHARE_BEFORE_STUB_PX);
+    expectStubFlush(canvas, stub);
     const header = textsUnder(tree.root.findByProps({ testID: 'share-header' }));
     expect(header.join('')).not.toContain('21:24');
-    const stub = textsUnder(tree.root.findByProps({ testID: 'share-stub' }));
-    expect(stub).toContain('10月6日  21:24');
-    expect(stub).toContain('哆啦 · 漫画');
+    const stubText = textsUnder(stub);
+    expect(stubText).toContain('10月6日  21:24');
+    expect(stubText).toContain('哆啦 · 漫画');
   });
 
-  it('8 行截断加 3 张图高于 1440，存根贴底', () => {
+  it('8 行截断加 3 张图高度是 3230，存根贴底', () => {
     const lines = ['一', '二', '三', '四', '五', '六', '七', '八…'];
     const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 8, fullInApp: true, imageCount: 3 });
-    expect(metrics.height).toBeGreaterThan(1440);
+    expect(metrics.height).toBe(3230);
+    expect(metrics.stubTop - metrics.contentBottom).toBeGreaterThanOrEqual(SHARE_BEFORE_STUB_PX);
     expect(metrics.stubTop + 220).toBe(metrics.height);
     const tree = renderTicket({
       title: '哆啦',
-      note: '很长',
+      note: LONG_NOTE,
       layout: { lines, fullInApp: true },
       images: ['a', 'b', 'c'],
     });
     const canvas = tree.root.findByProps({ testID: 'share-canvas' });
     const stub = tree.root.findByProps({ testID: 'share-stub' });
-    expect(canvas.props.style.height).toBe(metrics.height);
-    expect(stub.props.style.top + stub.props.style.height).toBe(canvas.props.style.height);
+    expect(canvas.props.style.height).toBe(3230);
+    expectStubFlush(canvas, stub);
     expect(textsUnder(canvas)).toContain('全文见 App');
+    expect(LONG_NOTE.length).toBeGreaterThan(8);
   });
 
-  it('正文为空时不画正文', () => {
+  it('正文为空时不画正文，高度仍是 1440，撕线前至少留 64', () => {
+    const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 0, fullInApp: false, imageCount: 0 });
     const tree = renderTicket({
       title: '哆啦',
       note: '   ',
       layout: { lines: [], fullInApp: false },
       images: [],
     });
+    const canvas = tree.root.findByProps({ testID: 'share-canvas' });
+    const stub = tree.root.findByProps({ testID: 'share-stub' });
     const all = textsUnder(tree.root);
     expect(all).not.toContain('记录了一次');
     expect(all.join('')).not.toContain('想起那时候');
-    expect(tree.root.findByProps({ testID: 'share-canvas' }).props.style.height).toBe(1440);
+    expect(metrics.height).toBe(1440);
+    expect(canvas.props.style.height).toBe(1440);
+    expect(metrics.stubTop - metrics.contentBottom).toBeGreaterThanOrEqual(SHARE_BEFORE_STUB_PX);
+    expectStubFlush(canvas, stub);
   });
 });
