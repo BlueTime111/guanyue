@@ -2154,15 +2154,19 @@ saf_make_folder() {
   sleep 0.7
 }
 
-picker_open() {
+dump_has_picker() {
   python3 -c 'import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
-raise SystemExit(0 if any((node.attrib.get("package") or "") == "com.google.android.documentsui" for node in root.iter("node")) else 1)' "$DUMP"
+raise SystemExit(0 if any((node.attrib.get("package") or "") == "com.google.android.documentsui" for node in root.iter("node")) else 1)' "$1"
+}
+
+picker_open() {
+  dump_has_picker "$DUMP"
 }
 
 # 确认目录授权，并等到「备份已导出」。选中按钮后不要立刻返回，否则第二次乱点会把提示条拖没。
 saf_export() {
-  local label xy i tapped blocked_tries=0
+  local label xy i tapped blocked_tries=0 blind_dir=0 focus
   for i in $(seq 1 24); do
     refresh_ui || return 1
     dismiss_anr
@@ -2172,8 +2176,33 @@ saf_export() {
       return 0
     fi
     if ! picker_open; then
-      sleep 0.45
-      continue
+      # --windows 有时只写出状态栏，目录选择器的像素在、节点不在。
+      # 焦点已经在 DocumentsUI 时，再抓当前窗口；还是没有，就按这台 1080x2400
+      # 模拟器的格子点：先 Documents（根目录被系统拒绝），下一轮再点底部确认。
+      focus=$(focus_line)
+      if [[ "$focus" == *documentsui* ]]; then
+        if adb shell uiautomator dump /sdcard/uidump-focus.xml >/dev/null 2>&1 \
+          && adb pull /sdcard/uidump-focus.xml "$OUT/uidump-focus.xml" >/dev/null 2>&1 \
+          && dump_has_picker "$OUT/uidump-focus.xml"; then
+          cp "$OUT/uidump-focus.xml" "$DUMP"
+          log "saf: 当前窗口 dump 补上了目录选择器"
+        else
+          if [[ "$blind_dir" -eq 0 ]]; then
+            log "saf: dump 没有选择器，点 Documents"
+            adb shell input tap 296 1216 >/dev/null || true
+            blind_dir=1
+            sleep 1.0
+          else
+            log "saf: dump 没有选择器，点确认文件夹"
+            adb shell input tap 540 2274 >/dev/null || true
+            sleep 0.8
+          fi
+          continue
+        fi
+      else
+        sleep 0.45
+        continue
+      fi
     fi
     if saf_blocked; then
       # 选择器还没出现时的空等不计入这里，避免还没点进 Documents 就耗尽次数。
