@@ -7,6 +7,7 @@ type CaptureOptions = { width: number; height: number };
 const mockCaptureRef = jest.fn(async (_node: unknown, _options: CaptureOptions) => 'file:///tmp/share.png');
 const mockNativeSave = jest.fn(async (_uri: string, _fileName: string) => {});
 const mockShareAsync = jest.fn(async (_uri: string) => {});
+const mockIsAvailable = jest.fn(async () => true);
 const mockLiveFiles = new Map<string, boolean>();
 const mockDeletedUris: string[] = [];
 const mockCopiedUris: string[] = [];
@@ -105,7 +106,7 @@ jest.mock('@/lib/id', () => ({ createId: () => mockShareDirId() }));
 jest.mock('@/time/Timezone', () => ({ usePhoneTime: () => ({ timeZone: 'Asia/Shanghai', now: 1_700_000_000_000 }) }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: async () => {} }));
 jest.mock('expo-sharing', () => ({
-  isAvailableAsync: async () => true,
+  isAvailableAsync: () => mockIsAvailable(),
   shareAsync: (uri: string) => mockShareAsync(uri),
 }));
 jest.mock('expo-file-system', () => ({
@@ -264,6 +265,8 @@ describe('保存到相册', () => {
     mockNativeSave.mockReset();
     mockNativeSave.mockImplementation(async () => {});
     mockShareAsync.mockReset();
+    mockIsAvailable.mockReset();
+    mockIsAvailable.mockImplementation(async () => true);
     mockLiveFiles.clear();
     mockDeletedUris.length = 0;
     mockCopiedUris.length = 0;
@@ -633,6 +636,27 @@ describe('保存到相册', () => {
     expect(mockSaveLabels.slice(marked)).not.toContain('保存到相册');
   });
 
+  it('相册写入失败时已经关掉预览，不再提示没有保存成功', async () => {
+    let rejectSave: (error: Error) => void = () => {};
+    mockNativeSave.mockImplementation(() => new Promise<void>((_resolve, reject) => {
+      rejectSave = reject;
+    }));
+    const tree = renderPreview();
+    await layoutReady(tree);
+    mockToast.mockClear();
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { visible: false });
+    await act(async () => {
+      rejectSave(new Error('disk'));
+    });
+    await drain();
+    expect(mockToast).not.toHaveBeenCalled();
+  });
+
   it('只加载了一张就缩成子集，剩下的槽加载完就可以保存', async () => {
     const tree = renderPreview({ images: ['a.jpg', 'b.jpg', 'c.jpg'] });
     act(() => {
@@ -995,6 +1019,33 @@ describe('保存到相册', () => {
     await drain();
     expect(mockLiveFiles.get(sharedDir)).toBe(true);
     expect(mockDeletedUris).not.toContain(sharedDir);
+  });
+
+  it('还在问能不能分享时关掉预览，问完之前不删目录也不打开分享', async () => {
+    let releaseAvailable: (value: boolean) => void = () => {};
+    mockIsAvailable.mockImplementation(() => new Promise<boolean>((resolve) => {
+      releaseAvailable = resolve;
+    }));
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const dir = dirOf(mockCopiedUris[0]);
+    await act(async () => {
+      tree.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await drain();
+    expect(mockIsAvailable).toHaveBeenCalledTimes(1);
+    expect(mockShareAsync).not.toHaveBeenCalled();
+    replacePreview(tree, { visible: false });
+    expect(mockShareAsync).not.toHaveBeenCalled();
+    expect(mockLiveFiles.get(dir)).toBe(true);
+    expect(mockDeletedUris).not.toContain(dir);
+    await act(async () => {
+      releaseAvailable(true);
+    });
+    await drain();
+    expect(mockShareAsync).not.toHaveBeenCalled();
+    expect(mockLiveFiles.get(dir)).not.toBe(true);
+    expect(mockDeletedUris).toContain(dir);
   });
 
   it('保存还没写完就关掉预览，写完才删这一代', async () => {

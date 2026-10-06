@@ -46,11 +46,12 @@ function deleteShareDir(fileUri: string): void {
 }
 
 function dropOwnedUri(fileUri: string | null, held: Set<string>, doomed: Set<string>, shared: Set<string>): void {
-  if (!fileUri || shared.has(fileUri)) return;
+  if (!fileUri) return;
   if (held.has(fileUri)) {
     doomed.add(fileUri);
     return;
   }
+  if (shared.has(fileUri)) return;
   deleteShareDir(fileUri);
 }
 
@@ -388,17 +389,23 @@ function SharePreviewBody({
         }
         return;
       }
-      if (!(await Sharing.isAvailableAsync())) {
-        if (!closed.current) toast({ tone: 'err', message: '这台设备不能分享' });
-        return;
-      }
       sharedUris.current.add(uri);
       heldUris.current.add(uri);
+      let handed = false;
       try {
-        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: '分享', UTI: 'public.png' });
-      } catch {
-        // 关掉系统分享面板不算失败，数据也不改。交给对方的文件留给冷启动再清。
+        const available = await Sharing.isAvailableAsync();
+        if (closed.current || !available) {
+          if (!closed.current) toast({ tone: 'err', message: '这台设备不能分享' });
+          return;
+        }
+        handed = true;
+        try {
+          await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: '分享', UTI: 'public.png' });
+        } catch {
+          // 关掉系统分享面板不算失败，数据也不改。交给对方的文件留给冷启动再清。
+        }
       } finally {
+        if (!handed) sharedUris.current.delete(uri);
         finishHeldUri(uri, heldUris.current, doomedUris.current, sharedUris.current);
       }
     } finally {
