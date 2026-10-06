@@ -5,6 +5,7 @@ type CaptureOptions = { width: number; height: number };
 const mockCaptureRef = jest.fn(async (_node: unknown, _options: CaptureOptions) => 'file:///tmp/share.png');
 const mockNativeSave = jest.fn(async (_uri: string, _fileName: string) => {});
 const mockShareAsync = jest.fn(async (_uri: string) => {});
+const mockToastMessages: string[] = [];
 const mockPlatform = {
   OS: 'android',
   Version: 33 as string | number,
@@ -55,7 +56,9 @@ jest.mock('@/components/ui', () => {
   const { createElement: h } = require('react');
   return {
     PrimaryButton: (props: any) => h('PrimaryButton', props),
-    useToast: () => () => {},
+    useToast: () => (toast: { message: string }) => {
+      mockToastMessages.push(toast.message);
+    },
   };
 });
 jest.mock('@/components/Ticket', () => ({ SERIF: 'serif' }));
@@ -151,10 +154,11 @@ function saveButton(tree: any) {
 }
 
 function texts(tree: any): string[] {
-  return tree.root.findAll((node: any) => node.type === 'Text').map((node: any) => {
+  const onScreen = tree.root.findAll((node: any) => node.type === 'Text').map((node: any) => {
     const children = node.props.children;
     return Array.isArray(children) ? children.join('') : String(children ?? '');
   });
+  return [...onScreen, ...mockToastMessages];
 }
 
 describe('保存到相册', () => {
@@ -167,6 +171,7 @@ describe('保存到相册', () => {
     mockNativeSave.mockReset();
     mockNativeSave.mockImplementation(async () => {});
     mockShareAsync.mockReset();
+    mockToastMessages.length = 0;
   });
 
   afterEach(() => {
@@ -264,8 +269,27 @@ describe('保存到相册', () => {
       saveButton(tree).props.onPress();
     });
     await drain();
-    expect(texts(tree)).toContain('没有保存成功，请再试一次');
+    expect(texts(tree).filter((line) => line === '没有保存成功，请再试一次')).toHaveLength(1);
+    expect(texts(tree)).not.toContain('没有生成分享图，请再试一次');
     expect(texts(tree)).not.toContain('已保存到相册');
+  });
+
+  it('生成失败只提示没有生成分享图', async () => {
+    mockCaptureRef.mockImplementation(async () => {
+      throw new Error('render');
+    });
+    const tree = renderPreview();
+    await layoutReady(tree);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(texts(tree).filter((line) => line === '没有生成分享图，请再试一次')).toHaveLength(1);
+    expect(texts(tree)).not.toContain('没有保存成功，请再试一次');
+    expect(mockNativeSave).not.toHaveBeenCalled();
   });
 
   it('图片还没加载完就保存，ready 后只截一次，再分享同一张', async () => {

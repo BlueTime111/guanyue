@@ -226,7 +226,10 @@ export function SharePreview({
       const uri = await startCaptureRef.current();
       const file = exported.current;
       if (!uri || !file || file.uri !== uri) {
-        showBanner({ tone: 'err', message: '没有保存成功，请再试一次' });
+        if (!toasted.current) {
+          toasted.current = true;
+          toastRef.current({ tone: 'err', message: '没有生成分享图，请再试一次' });
+        }
         return;
       }
       if (savedUri.current === uri) {
