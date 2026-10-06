@@ -48,6 +48,7 @@ export function SharePreview({
   const { now, timeZone } = usePhoneTime();
   const screen = useWindowDimensions();
   const shot = useRef<View>(null);
+  const measuredBox = useRef({ width: 0, height: 0 });
   const inflight = useRef<Promise<string | null> | null>(null);
   const toasted = useRef(false);
   const generation = useRef(0);
@@ -106,7 +107,11 @@ export function SharePreview({
         await new Promise((resolve) => setTimeout(resolve, 32));
         if (ticket !== generation.current || !shot.current) return null;
         clearShareTemps();
-        const outputHeight = Math.max(1, Math.round(height));
+        const box = measuredBox.current;
+        const outputHeight =
+          box.width > 0
+            ? Math.max(1, Math.round((box.height * SHARE_CANVAS_WIDTH_PX) / box.width))
+            : Math.max(1, Math.round(height));
         const uri = await captureRef(shot, {
           format: 'png',
           quality: 1,
@@ -270,13 +275,15 @@ export function SharePreview({
           <PrimaryButton label="分享" icon="share" busy={busy} disabled={!ready} onPress={() => void sharePng()} />
           <QuietButton label="复制文字" disabled={busy} onPress={() => void copyText()} />
         </View>
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: -4000, top: 0 }}>
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: -4000, top: 0, width: SHARE_CANVAS_WIDTH_PX }}>
           <View
             key={layout ? layoutKey : 'measure'}
             ref={shot}
             collapsable={false}
+            style={{ width: SHARE_CANVAS_WIDTH_PX }}
             onLayout={(event) => {
               const next = event.nativeEvent.layout.height;
+              measuredBox.current = { width: event.nativeEvent.layout.width, height: next };
               if (next > 0) setHeight(next);
               if (layout) setFittedKey(layoutKey);
             }}>
