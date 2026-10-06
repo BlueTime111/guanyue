@@ -16,11 +16,7 @@ jest.mock('react-native', () => {
     if (Array.isArray(style)) return Object.assign({}, ...style.map(flatten));
     return style;
   };
-  const Pressable = React.forwardRef((props: any, ref: any) => {
-    const style = typeof props.style === 'function' ? props.style({ pressed: true }) : props.style;
-    const children = typeof props.children === 'function' ? props.children({ pressed: true }) : props.children;
-    return h('Pressable', { ...props, style, ref }, children);
-  });
+  const Pressable = React.forwardRef((props: any, ref: any) => h('Pressable', { ...props, ref }, props.children));
   const listeners = { remove() {} };
   return {
     View: host('View'),
@@ -88,9 +84,21 @@ describe('底部导航去掉选中胶囊', () => {
         const idle = tree.root.findAll((node: any) => node.type === 'Text' && node.props.children === idleLabel)[0];
         expect(flatten(idle.props.style)).toEqual(expect.objectContaining({ color: palette.tabIdle, fontWeight: '500' }));
 
-        const selectedTab = tree.root.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === selectedLabel)[0];
-        expect(selectedTab.props.android_ripple).toBeUndefined();
-        expect(flatten(selectedTab.props.style).backgroundColor).toBeUndefined();
+        const tabs = tree.root.findAll((node: any) => node.type === 'Pressable');
+        expect(tabs).toHaveLength(2);
+        for (const tab of tabs) {
+          expect(tab.props.accessibilityRole).toBe('tab');
+          expect(tab.props.android_ripple).toBeUndefined();
+          expect(typeof tab.props.style).toBe('function');
+          const resting = flatten(tab.props.style({ pressed: false }));
+          const pressed = flatten(tab.props.style({ pressed: true }));
+          expect(resting.opacity).toBe(1);
+          expect(pressed.opacity).toBe(0.6);
+          expect(resting.backgroundColor).toBeUndefined();
+          expect(pressed.backgroundColor).toBeUndefined();
+        }
+        const selectedTab = tabs.find((node: any) => node.props.accessibilityLabel === selectedLabel);
+        expect(selectedTab.props.accessibilityState).toEqual({ selected: true });
         const icon = selectedTab.findAll((node: any) => node.type === 'Icon')[0];
         expect(icon.props.color).toBe(palette.accent);
       });

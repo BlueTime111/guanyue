@@ -47,7 +47,13 @@ export function BottomNav() {
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={tab.label}
-            style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+            style={({ pressed }) => ({
+              flex: 1,
+              minHeight: 48,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: pressed ? 0.6 : 1,
+            })}>
             <View style={{ width: 56, height: 30, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={tab.icon} size={22} color={color} />
             </View>
