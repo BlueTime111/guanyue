@@ -63,10 +63,13 @@ function finishHeldUri(fileUri: string, held: Set<string>, doomed: Set<string>, 
 /** 只留下新列表里还在的槽。路径或序号变了的要重新加载。 */
 function retainLoadedSlots(loaded: ReadonlySet<string>, images: readonly string[]): ReadonlySet<string> {
   const next = new Set<string>();
-  images.forEach((path, index) => {
-    const key = imageSlotKey(path, index);
-    if (loaded.has(key)) next.add(key);
-  });
+  for (const key of loaded) {
+    const kept = images.some((path, index) => {
+      const slot = imageSlotKey(path, index);
+      return key === slot || key.endsWith(`|${slot}`);
+    });
+    if (kept) next.add(key);
+  }
   return next;
 }
 
@@ -151,8 +154,9 @@ function SharePreviewBody({
       ? layoutShareBody(measured, ellipsisFits)
       : null;
   const layoutKey = layout ? layout.lines.join('\n') : '';
+  const shotKey = layout ? layoutKey : 'measure';
   const sized = layout != null && fittedKey === layoutKey && height > 0;
-  const ready = sized && images.every((path, index) => loadedSlots.has(imageSlotKey(path, index)));
+  const ready = sized && images.every((path, index) => loadedSlots.has(`${shotKey}|${imageSlotKey(path, index)}`));
   const readyRef = useRef(ready);
   readyRef.current = ready;
   const imageKey = images.join('\n');
@@ -422,10 +426,11 @@ function SharePreviewBody({
       onImageLoad={
         listen && layout
           ? (key: string) => {
+              const slot = `${shotKey}|${key}`;
               setLoadedSlots((current) => {
-                if (current.has(key)) return current;
+                if (current.has(slot)) return current;
                 const next = new Set(current);
-                next.add(key);
+                next.add(slot);
                 return next;
               });
             }
@@ -503,7 +508,7 @@ function SharePreviewBody({
         </View>
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: -4000, top: 0, width: SHARE_CANVAS_WIDTH_PX }}>
           <View
-            key={layout ? layoutKey : 'measure'}
+            key={shotKey}
             ref={shot}
             collapsable={false}
             style={{ width: SHARE_CANVAS_WIDTH_PX }}

@@ -753,6 +753,84 @@ describe('保存到相册', () => {
     expect(mockNativeSave).toHaveBeenCalledTimes(1);
   });
 
+  it('正文变了以后，两张图都重新加载完才截图', async () => {
+    const tree = renderPreview({ images: ['a.jpg', 'b.jpg'] });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { note: '想起那时候' });
+    const listening = tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onMeasure === 'function')[0];
+    await act(async () => {
+      listening.props.onMeasure(['想起那时候']);
+    });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(2);
+  });
+
+  it('正文从空变成空白，图片不用重新加载，仍然可以保存', async () => {
+    const tree = renderPreview({ images: ['a.jpg', 'b.jpg'] });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { note: ' ' });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(tree.root.findByProps({ label: '分享' }).props.disabled).toBe(false);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(saveButton(tree).props.accessibilityLabel).toBe('保存到相册');
+    expect(mockCaptureRef).toHaveBeenCalledTimes(2);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+  });
+
   it('连续两代图写完后，上一代的缓存目录被删掉', async () => {
     const tree = renderPreview();
     await layoutReady(tree);
