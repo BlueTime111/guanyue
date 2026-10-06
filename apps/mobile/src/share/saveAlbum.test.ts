@@ -121,7 +121,19 @@ function renderPreview(overrides: { note?: string; images?: string[]; title?: st
     );
   });
   tree.previewProps = props;
+  tree.scheme = overrides.forced ?? 'light';
   return tree;
+}
+
+function replacePreview(tree: any, overrides: { note?: string; images?: string[]; title?: string; forced?: 'light' | 'dark' }) {
+  const props = { ...tree.previewProps, ...overrides };
+  delete props.forced;
+  const scheme = overrides.forced ?? tree.scheme ?? 'light';
+  act(() => {
+    tree.update(createElement(ThemeProvider, { forced: scheme }, createElement(SharePreview, props)));
+  });
+  tree.previewProps = props;
+  tree.scheme = scheme;
 }
 
 function shotOf(tree: any) {
@@ -381,6 +393,57 @@ describe('保存到相册', () => {
     expect(mockNativeSave).toHaveBeenCalledTimes(1);
     expect(mockCaptureRef).toHaveBeenCalledTimes(1);
     expect(texts(tree)).toContain('已保存到相册');
+  });
+
+  it('主题变了就清掉缓存，再保存会重新截图', async () => {
+    const tree = renderPreview();
+    await layoutReady(tree);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { forced: 'dark' });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(2);
+    expect(mockNativeSave).toHaveBeenCalledTimes(2);
+  });
+
+  it('正文变了就清掉缓存，再保存会重新截图', async () => {
+    const tree = renderPreview();
+    await layoutReady(tree);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { note: '想起那时候' });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    const listening = tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onMeasure === 'function')[0];
+    await act(async () => {
+      listening.props.onMeasure(['想起那时候']);
+    });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(2);
+    expect(mockNativeSave).toHaveBeenCalledTimes(2);
   });
 
   it('Android 9 不渲染保存到相册，复制文字仍在', async () => {

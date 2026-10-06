@@ -109,6 +109,35 @@ function SharePreviewBody({
   const ready = sized && loaded >= images.length;
   const readyRef = useRef(ready);
   readyRef.current = ready;
+  const imageKey = images.join('\n');
+  const captureKey = `${scheme}\n${title}\n${type}\n${note}\n${recordedAt}\n${imageKey}`;
+  const seenCapture = useRef(captureKey);
+  const seenNote = useRef(note);
+  const seenImages = useRef(imageKey);
+
+  useEffect(() => {
+    const noteChanged = seenNote.current !== note;
+    const imagesChanged = seenImages.current !== imageKey;
+    if (seenCapture.current === captureKey) return;
+    seenCapture.current = captureKey;
+    seenNote.current = note;
+    seenImages.current = imageKey;
+    // 正文、版面输入或配色变了，旧图不能再拿去保存或分享。
+    generation.current += 1;
+    inflight.current = null;
+    exported.current = null;
+    savedUri.current = null;
+    toasted.current = false;
+    setSlowCapture(false);
+    if (noteChanged) {
+      setMeasured(null);
+      setEllipsisFits(true);
+      setProbeDone(false);
+      setLoaded(0);
+    } else if (imagesChanged) {
+      setLoaded(0);
+    }
+  }, [captureKey, imageKey, note]);
 
   useEffect(() => {
     if (!visible || ready) {
@@ -144,10 +173,14 @@ function SharePreviewBody({
     if (inflight.current) return inflight.current;
     const ticket = generation.current;
     const slowTimer = setTimeout(() => setSlowCapture(true), 400);
-    const promise = (async () => {
+    let promise: Promise<string | null> = Promise.resolve(null);
+    const clearIfCurrent = () => {
+      if (inflight.current === promise) inflight.current = null;
+    };
+    promise = (async () => {
       try {
         if (!shot.current) {
-          inflight.current = null;
+          clearIfCurrent();
           return null;
         }
         await new Promise((resolve) => setTimeout(resolve, 32));
@@ -155,7 +188,7 @@ function SharePreviewBody({
         const box = measuredBox.current;
         const outputHeight = box.width > 0 && box.height > 0 ? Math.round((box.height * SHARE_CANVAS_WIDTH_PX) / box.width) : 0;
         if (!(outputHeight > 0)) {
-          inflight.current = null;
+          clearIfCurrent();
           if (ticket === generation.current && !toasted.current) {
             toasted.current = true;
             toastRef.current({ tone: 'err', message: '没有生成分享图，请再试一次' });
@@ -187,7 +220,7 @@ function SharePreviewBody({
         console.log(`GuanyueSmoke SHARE_PNG ${dest.uri}`);
         return dest.uri;
       } catch {
-        inflight.current = null;
+        clearIfCurrent();
         if (ticket === generation.current && !toasted.current) {
           toasted.current = true;
           toastRef.current({ tone: 'err', message: '没有生成分享图，请再试一次' });
