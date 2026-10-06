@@ -45,9 +45,17 @@ function deleteShareDir(fileUri: string): void {
   }
 }
 
-function dropOwnedUri(fileUri: string | null, held: Set<string>, doomed: Set<string>, shared: Set<string>): void {
+function holdCount(held: Map<string, number>, fileUri: string): number {
+  return held.get(fileUri) ?? 0;
+}
+
+function acquireHold(held: Map<string, number>, fileUri: string): void {
+  held.set(fileUri, holdCount(held, fileUri) + 1);
+}
+
+function dropOwnedUri(fileUri: string | null, held: Map<string, number>, doomed: Set<string>, shared: Set<string>): void {
   if (!fileUri) return;
-  if (held.has(fileUri)) {
+  if (holdCount(held, fileUri) > 0) {
     doomed.add(fileUri);
     return;
   }
@@ -55,7 +63,12 @@ function dropOwnedUri(fileUri: string | null, held: Set<string>, doomed: Set<str
   deleteShareDir(fileUri);
 }
 
-function finishHeldUri(fileUri: string, held: Set<string>, doomed: Set<string>, shared: Set<string>): void {
+function finishHeldUri(fileUri: string, held: Map<string, number>, doomed: Set<string>, shared: Set<string>): void {
+  const next = holdCount(held, fileUri) - 1;
+  if (next > 0) {
+    held.set(fileUri, next);
+    return;
+  }
   held.delete(fileUri);
   if (!doomed.delete(fileUri) || shared.has(fileUri)) return;
   deleteShareDir(fileUri);
@@ -166,7 +179,7 @@ function SharePreviewBody({
   const seenNote = useRef(note);
   const seenImages = useRef(imageKey);
   const retireUri = useRef<string | null>(null);
-  const heldUris = useRef(new Set<string>());
+  const heldUris = useRef(new Map<string, number>());
   const doomedUris = useRef(new Set<string>());
   const sharedUris = useRef(new Set<string>());
 
@@ -358,7 +371,7 @@ function SharePreviewBody({
         toast({ tone: 'ok', message: '已保存到相册' });
         return;
       }
-      heldUris.current.add(uri);
+      acquireHold(heldUris.current, uri);
       try {
         await saveToGallery(uri, file.fileName);
       } finally {
@@ -390,7 +403,7 @@ function SharePreviewBody({
         return;
       }
       sharedUris.current.add(uri);
-      heldUris.current.add(uri);
+      acquireHold(heldUris.current, uri);
       let handed = false;
       try {
         const available = await Sharing.isAvailableAsync();

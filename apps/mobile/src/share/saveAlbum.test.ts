@@ -1048,6 +1048,143 @@ describe('保存到相册', () => {
     expect(mockDeletedUris).toContain(dir);
   });
 
+  it('分享询问和保存都没结束时关掉，先结束询问不删目录，保存写完才删', async () => {
+    let releaseAvailable: (value: boolean) => void = () => {};
+    let releaseSave: () => void = () => {};
+    mockIsAvailable.mockImplementation(() => new Promise<boolean>((resolve) => {
+      releaseAvailable = resolve;
+    }));
+    mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    }));
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const dir = dirOf(mockCopiedUris[0]);
+    await act(async () => {
+      tree.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await drain();
+    expect(mockIsAvailable).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { visible: false });
+    await act(async () => {
+      releaseAvailable(true);
+    });
+    await drain();
+    expect(mockShareAsync).not.toHaveBeenCalled();
+    expect(mockLiveFiles.get(dir)).toBe(true);
+    expect(mockDeletedUris).not.toContain(dir);
+    await act(async () => {
+      releaseSave();
+    });
+    await drain();
+    expect(mockLiveFiles.get(dir)).not.toBe(true);
+    expect(mockDeletedUris).toContain(dir);
+  });
+
+  it('设备不能分享时留在预览，提示后仍可保存到相册', async () => {
+    mockIsAvailable.mockImplementation(async () => false);
+    const fileName = sharePngFileName(FROZEN, 'Asia/Shanghai');
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const dir = dirOf(mockCopiedUris[0]);
+    const uri = mockCopiedUris[0];
+    await act(async () => {
+      tree.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await drain();
+    expect(mockShareAsync).not.toHaveBeenCalled();
+    expect(texts(tree).filter((line) => line === '这台设备不能分享')).toHaveLength(1);
+    expect(texts(tree)).toContain('分享预览');
+    const save = saveButton(tree);
+    expect(save.props.accessibilityLabel).toBe('保存到相册');
+    expect(save.props.disabled).toBe(false);
+    expect(save.props.accessibilityState).toEqual({ busy: false, disabled: false });
+    expect(mockLiveFiles.get(dir)).toBe(true);
+    expect(mockDeletedUris).not.toContain(dir);
+    await act(async () => {
+      save.props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).toHaveBeenCalledWith(uri, fileName);
+    expect(mockLiveFiles.get(dir)).toBe(true);
+    expect(texts(tree)).toContain('已保存到相册');
+  });
+
+  it('保存先写完再关掉：没分享过的删掉，已经分享过的留给冷启动', async () => {
+    let releaseSave: () => void = () => {};
+    let releaseAvailable: (value: boolean) => void = () => {};
+    mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    }));
+    mockIsAvailable.mockImplementation(() => new Promise<boolean>((resolve) => {
+      releaseAvailable = resolve;
+    }));
+    const unshared = renderPreview();
+    await layoutReady(unshared);
+    const unsharedDir = dirOf(mockCopiedUris[0]);
+    await act(async () => {
+      unshared.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await drain();
+    await act(async () => {
+      saveButton(unshared).props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      releaseSave();
+    });
+    await drain();
+    replacePreview(unshared, { visible: false });
+    await act(async () => {
+      releaseAvailable(true);
+    });
+    await drain();
+    expect(mockShareAsync).not.toHaveBeenCalled();
+    expect(mockLiveFiles.get(unsharedDir)).not.toBe(true);
+    expect(mockDeletedUris).toContain(unsharedDir);
+
+    let releaseSharedSave: () => void = () => {};
+    let releaseShare: () => void = () => {};
+    mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
+      releaseSharedSave = resolve;
+    }));
+    mockShareAsync.mockImplementation(() => new Promise<void>((resolve) => {
+      releaseShare = resolve;
+    }));
+    mockIsAvailable.mockImplementation(async () => true);
+    const shared = renderPreview();
+    await layoutReady(shared);
+    const sharedDir = dirOf(mockCopiedUris[mockCopiedUris.length - 1]);
+    await act(async () => {
+      shared.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await drain();
+    expect(mockShareAsync).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      saveButton(shared).props.onPress();
+    });
+    await drain();
+    await act(async () => {
+      releaseSharedSave();
+    });
+    await drain();
+    replacePreview(shared, { visible: false });
+    expect(mockLiveFiles.get(sharedDir)).toBe(true);
+    await act(async () => {
+      releaseShare();
+    });
+    await drain();
+    expect(mockLiveFiles.get(sharedDir)).toBe(true);
+    expect(mockDeletedUris).not.toContain(sharedDir);
+  });
+
   it('保存还没写完就关掉预览，写完才删这一代', async () => {
     let release: () => void = () => {};
     mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
