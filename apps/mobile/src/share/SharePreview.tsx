@@ -52,6 +52,8 @@ export function SharePreview({
   const measuredBox = useRef({ width: 0, height: 0 });
   const exported = useRef<{ uri: string; fileName: string } | null>(null);
   const saving = useRef(false);
+  const closed = useRef(false);
+  const pendingReady = useRef<Array<() => void>>([]);
   const inflight = useRef<Promise<string | null> | null>(null);
   const toasted = useRef(false);
   const generation = useRef(0);
@@ -85,6 +87,8 @@ export function SharePreview({
   const layoutKey = layout ? layout.lines.join('\n') : '';
   const sized = layout != null && fittedKey === layoutKey && height > 0;
   const ready = sized && loaded >= images.length;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
 
   useEffect(() => {
     if (!visible || ready) {
@@ -95,12 +99,28 @@ export function SharePreview({
     return () => clearTimeout(timer);
   }, [visible, ready]);
 
+  useEffect(() => {
+    if (!ready) return;
+    const waiters = pendingReady.current.splice(0);
+    waiters.forEach((resume) => resume());
+  }, [ready]);
+
   useEffect(() => () => {
+    closed.current = true;
     generation.current += 1;
+    pendingReady.current.splice(0).forEach((resume) => resume());
   }, []);
+
+  function whenReady(): Promise<void> {
+    if (readyRef.current) return Promise.resolve();
+    return new Promise((resolve) => {
+      pendingReady.current.push(resolve);
+    });
+  }
 
   const startCaptureRef = useRef<() => Promise<string | null>>(async () => null);
   startCaptureRef.current = () => {
+    if (!readyRef.current) return Promise.resolve(null);
     if (inflight.current) return inflight.current;
     const ticket = generation.current;
     const slowTimer = setTimeout(() => setSlowCapture(true), 400);
@@ -200,6 +220,8 @@ export function SharePreview({
     saving.current = true;
     setSaveBusy(true);
     try {
+      await whenReady();
+      if (closed.current || !readyRef.current) return;
       const uri = await startCaptureRef.current();
       const file = exported.current;
       if (!uri || !file || file.uri !== uri) {

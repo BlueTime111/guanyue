@@ -61,7 +61,7 @@ jest.mock('@/components/ui', () => {
 jest.mock('@/components/Ticket', () => ({ SERIF: 'serif' }));
 jest.mock('@/share/ShareTicket', () => {
   const { createElement: h } = require('react');
-  return { ShareTicket: () => h('ShareTicket') };
+  return { ShareTicket: (props: any) => h('ShareTicket', props) };
 });
 jest.mock('@/images/files', () => ({ clearShareTemps() {} }));
 jest.mock('@/time/Timezone', () => ({ usePhoneTime: () => ({ timeZone: 'Asia/Shanghai', now: 1_700_000_000_000 }) }));
@@ -101,26 +101,24 @@ function flatten(style: any): Record<string, unknown> {
   return style;
 }
 
-function renderPreview() {
+function renderPreview(overrides: { note?: string; images?: string[]; title?: string; forced?: 'light' | 'dark' } = {}) {
   let tree: any;
+  const props = {
+    visible: true,
+    onClose() {},
+    title: overrides.title ?? '哆啦',
+    type: 'MANGA' as const,
+    note: overrides.note ?? '',
+    recordedAt: 1_700_000_000_000,
+    images: overrides.images ?? [],
+  };
   act(() => {
     tree = TR.create(
-      createElement(
-        ThemeProvider,
-        { forced: 'light' },
-        createElement(SharePreview, {
-          visible: true,
-          onClose() {},
-          title: '哆啦',
-          type: 'MANGA',
-          note: '',
-          recordedAt: 1_700_000_000_000,
-          images: [],
-        }),
-      ),
+      createElement(ThemeProvider, { forced: overrides.forced ?? 'light' }, createElement(SharePreview, props)),
       { createNodeMock: () => ({}) },
     );
   });
+  tree.previewProps = props;
   return tree;
 }
 
@@ -264,6 +262,64 @@ describe('保存到相册', () => {
     await drain();
     expect(texts(tree)).toContain('没有保存成功，请再试一次');
     expect(texts(tree)).not.toContain('已保存到相册');
+  });
+
+  it('图片还没加载完就保存，ready 后只截一次，再分享同一张', async () => {
+    const tree = renderPreview({ images: ['a.jpg'] });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await drain();
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+    const waiting = saveButton(tree);
+    expect(waiting.props.accessibilityLabel).toBe('正在保存');
+    expect(waiting.props.disabled).toBe(true);
+    const label = waiting.findAll((node: any) => node.type === 'Text')[0];
+    expect(label.props.children).toBe('保存到相册');
+    expect(flatten(label.props.style).opacity).toBe(0);
+    const listening = tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onImageLoad === 'function')[0];
+    await act(async () => {
+      listening.props.onImageLoad();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      tree.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockShareAsync).toHaveBeenCalledTimes(1);
+    expect(mockShareAsync.mock.calls[0][0]).toBe(mockNativeSave.mock.calls[0][0]);
+  });
+
+  it('正文还在测量时点保存，量完后才截图', async () => {
+    const tree = renderPreview({ note: '想起那时候' });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+    expect(saveButton(tree).props.accessibilityLabel).toBe('正在保存');
+    const listening = tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onMeasure === 'function')[0];
+    await act(async () => {
+      listening.props.onMeasure(['想起那时候']);
+    });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
   });
 
   it('Android 9 不渲染保存到相册，复制文字仍在', async () => {
