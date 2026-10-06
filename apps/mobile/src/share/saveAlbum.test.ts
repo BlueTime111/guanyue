@@ -865,6 +865,83 @@ describe('保存到相册', () => {
     expect(mockLiveFiles.get(mockCopiedUris[1])).toBe(true);
   });
 
+  it('分享过的那一代，换代和关掉预览都不删', async () => {
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const sharedDir = dirOf(mockCopiedUris[0]);
+    await act(async () => {
+      tree.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await drain();
+    expect(mockShareAsync).toHaveBeenCalledTimes(1);
+    expect(mockShareAsync.mock.calls[0][0]).toBe(mockCopiedUris[0]);
+    expect(mockLiveFiles.get(sharedDir)).toBe(true);
+    replacePreview(tree, { forced: 'dark' });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCopiedUris).toHaveLength(2);
+    const nextDir = dirOf(mockCopiedUris[1]);
+    expect(nextDir).not.toBe(sharedDir);
+    expect(mockLiveFiles.get(sharedDir)).toBe(true);
+    expect(mockDeletedUris).not.toContain(sharedDir);
+    expect(mockLiveFiles.get(nextDir)).toBe(true);
+    replacePreview(tree, { visible: false });
+    expect(mockLiveFiles.get(sharedDir)).toBe(true);
+    expect(mockDeletedUris).not.toContain(sharedDir);
+    expect(mockLiveFiles.get(nextDir)).not.toBe(true);
+  });
+
+  it('分享还没结束就关掉预览，结束后也不删这一代', async () => {
+    let releaseShare: () => void = () => {};
+    mockShareAsync.mockImplementation(() => new Promise<void>((resolve) => {
+      releaseShare = resolve;
+    }));
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const sharedDir = dirOf(mockCopiedUris[0]);
+    await act(async () => {
+      tree.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await drain();
+    expect(mockShareAsync).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { visible: false });
+    expect(mockLiveFiles.get(sharedDir)).toBe(true);
+    await act(async () => {
+      releaseShare();
+    });
+    await drain();
+    expect(mockLiveFiles.get(sharedDir)).toBe(true);
+    expect(mockDeletedUris).not.toContain(sharedDir);
+  });
+
+  it('保存还没写完就关掉预览，写完才删这一代', async () => {
+    let release: () => void = () => {};
+    mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const dir = dirOf(mockCopiedUris[0]);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { visible: false });
+    expect(mockLiveFiles.get(dir)).toBe(true);
+    await act(async () => {
+      release();
+    });
+    await drain();
+    expect(mockLiveFiles.get(dir)).not.toBe(true);
+    expect(mockDeletedUris).toContain(dir);
+  });
+
   it('关掉预览时删掉这一代的缓存目录', async () => {
     const tree = renderPreview();
     await layoutReady(tree);
