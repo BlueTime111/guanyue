@@ -112,13 +112,7 @@ function shotNodes(tree: any) {
   return { offscreen, shot };
 }
 
-async function captureAt(layoutW: number, layoutH: number) {
-  mockCaptureRef.mockClear();
-  const tree = renderPreview();
-  const { offscreen, shot } = shotNodes(tree);
-  act(() => {
-    shot.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: layoutW, height: layoutH } } });
-  });
+async function flushCapture() {
   act(() => {
     jest.advanceTimersByTime(32);
   });
@@ -128,6 +122,20 @@ async function captureAt(layoutW: number, layoutH: number) {
   await act(async () => {
     await Promise.resolve();
   });
+}
+
+function layout(shot: { props: { onLayout: (event: unknown) => void } }, width: number, height: number) {
+  shot.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height } } });
+}
+
+async function captureAt(layoutW: number, layoutH: number) {
+  mockCaptureRef.mockClear();
+  const tree = renderPreview();
+  const { offscreen, shot } = shotNodes(tree);
+  act(() => {
+    layout(shot, layoutW, layoutH);
+  });
+  await flushCapture();
   return { offscreen, shot, tree };
 }
 
@@ -152,5 +160,29 @@ describe('分享导出宽度', () => {
     const options = mockCaptureRef.mock.calls[0][1];
     expect(options.width).toBe(1080);
     expect(options.width / options.height).toBeCloseTo(layoutW / layoutH, 2);
+  });
+
+  it('先量到 1080×935 再量到 1080×0 时，导出高度仍是 935', async () => {
+    mockCaptureRef.mockClear();
+    const tree = renderPreview();
+    const { shot } = shotNodes(tree);
+    act(() => {
+      layout(shot, 1080, 935);
+      layout(shot, 1080, 0);
+    });
+    await flushCapture();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockCaptureRef.mock.calls[0][1]).toEqual(expect.objectContaining({ width: 1080, height: 935 }));
+  });
+
+  it('只量到 1080×0 时不调用 captureRef', async () => {
+    mockCaptureRef.mockClear();
+    const tree = renderPreview();
+    const { shot } = shotNodes(tree);
+    act(() => {
+      layout(shot, 1080, 0);
+    });
+    await flushCapture();
+    expect(mockCaptureRef).not.toHaveBeenCalled();
   });
 });

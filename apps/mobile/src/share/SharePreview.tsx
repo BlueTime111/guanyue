@@ -106,12 +106,17 @@ export function SharePreview({
         }
         await new Promise((resolve) => setTimeout(resolve, 32));
         if (ticket !== generation.current || !shot.current) return null;
-        clearShareTemps();
         const box = measuredBox.current;
-        const outputHeight =
-          box.width > 0
-            ? Math.max(1, Math.round((box.height * SHARE_CANVAS_WIDTH_PX) / box.width))
-            : Math.max(1, Math.round(height));
+        const outputHeight = box.width > 0 && box.height > 0 ? Math.round((box.height * SHARE_CANVAS_WIDTH_PX) / box.width) : 0;
+        if (!(outputHeight > 0)) {
+          inflight.current = null;
+          if (ticket === generation.current && !toasted.current) {
+            toasted.current = true;
+            toastRef.current({ tone: 'err', message: '没有生成分享图，请再试一次' });
+          }
+          return null;
+        }
+        clearShareTemps();
         const uri = await captureRef(shot, {
           format: 'png',
           quality: 1,
@@ -282,8 +287,9 @@ export function SharePreview({
             collapsable={false}
             style={{ width: SHARE_CANVAS_WIDTH_PX }}
             onLayout={(event) => {
+              const nextWidth = event.nativeEvent.layout.width;
               const next = event.nativeEvent.layout.height;
-              measuredBox.current = { width: event.nativeEvent.layout.width, height: next };
+              if (next > 0 && nextWidth > 0) measuredBox.current = { width: nextWidth, height: next };
               if (next > 0) setHeight(next);
               if (layout) setFittedKey(layoutKey);
             }}>
