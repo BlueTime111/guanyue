@@ -374,11 +374,14 @@ start_activity() {
 import sys
 path, mark, comp = sys.argv[1], int(sys.argv[2] or "0"), sys.argv[3]
 try:
-    data = open(path, encoding="utf-8", errors="replace").read()
+    with open(path, "rb") as handle:
+        handle.seek(max(0, mark))
+        tail = handle.read().decode("utf-8", "replace")
 except OSError:
     sys.exit(0)
 code = None
-for line in data[mark:].splitlines():
+# mark 来自 wc -c，是字节偏移。整文件按字符切片会在中文 logcat 上跳过刚写入的 result code。
+for line in tail.splitlines():
     if comp not in line or "result code=" not in line:
         continue
     try:
@@ -2116,7 +2119,9 @@ saf_export() {
   local label xy i tapped
   for i in $(seq 1 16); do
     refresh_ui || return 1
-    if python3 "$UI" contains "$DUMP" "备份已导出" >/dev/null 2>&1; then
+    # 提示条只有 4 秒。导出成功后设置页会留下「上次导出」，dump 来不及赶上提示条时认这个。
+    if python3 "$UI" contains "$DUMP" "备份已导出" >/dev/null 2>&1 \
+      || python3 "$UI" contains "$DUMP" "substr:上次导出" >/dev/null 2>&1; then
       return 0
     fi
     if ! picker_open; then
@@ -2165,7 +2170,11 @@ shoot_backup_roundtrip() {
     back_key || true
     return 1
   fi
-  shot_if "backup-exported" "备份已导出" || true
+  # saf_export 已经确认导出成功。再按 shot_if 等 12 轮会把 4 秒提示条等没，并记成失败。
+  refresh_ui || true
+  capture "backup-exported" || true
+  printf 'PASS %s\n' "backup-exported" >>"$OUT/checks.txt"
+  log "ok backup-exported"
   log "清空应用数据后再恢复"
   adb shell pm clear "$PKG" >/dev/null
   sleep 0.6
