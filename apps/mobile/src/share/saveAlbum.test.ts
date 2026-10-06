@@ -1,0 +1,278 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+import { createElement } from 'react';
+
+type CaptureOptions = { width: number; height: number };
+const mockCaptureRef = jest.fn(async (_node: unknown, _options: CaptureOptions) => 'file:///tmp/share.png');
+const mockNativeSave = jest.fn(async (_uri: string, _fileName: string) => {});
+const mockShareAsync = jest.fn(async (_uri: string) => {});
+const mockPlatform = {
+  OS: 'android',
+  Version: 33 as string | number,
+  select: (options: { android?: unknown; default?: unknown }) => options.android ?? options.default,
+};
+
+jest.mock('react-native-view-shot', () => ({
+  captureRef: (node: unknown, options: CaptureOptions) => mockCaptureRef(node, options),
+}));
+
+jest.mock('expo-modules-core', () => ({
+  requireNativeModule: () => ({ saveToGallery: (uri: string, fileName: string) => mockNativeSave(uri, fileName) }),
+}));
+
+jest.mock('react-native', () => {
+  const React = require('react');
+  const h = React.createElement;
+  const host = (name: string) => {
+    const C = React.forwardRef((props: any, ref: any) => h(name, { ...props, ref: props.ref ?? ref }, props.children));
+    C.displayName = name;
+    return C;
+  };
+  const listeners = { remove() {} };
+  return {
+    View: host('View'),
+    Text: host('Text'),
+    ScrollView: host('ScrollView'),
+    Modal: host('Modal'),
+    ActivityIndicator: host('ActivityIndicator'),
+    Pressable: host('Pressable'),
+    Platform: mockPlatform,
+    StyleSheet: { create: (styles: any) => styles, flatten: (style: any) => style ?? {}, hairlineWidth: 1 },
+    PixelRatio: { get: () => 2, getFontScale: () => 1, roundToNearestPixel: (n: number) => n },
+    Dimensions: { get: () => ({ width: 390, height: 844, scale: 2, fontScale: 1 }), addEventListener: () => listeners },
+    Appearance: { getColorScheme: () => 'light', addChangeListener: () => listeners },
+    AppState: { currentState: 'active', addEventListener: () => listeners },
+    useColorScheme: () => 'light',
+    useWindowDimensions: () => ({ width: 390, height: 844, scale: 2, fontScale: 1 }),
+  };
+});
+
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 20, left: 0, right: 0 }) }));
+jest.mock('@/components/Icon', () => {
+  const { createElement: h } = require('react');
+  return { Icon: (props: any) => h('Icon', props) };
+});
+jest.mock('@/components/ui', () => {
+  const { createElement: h } = require('react');
+  return {
+    PrimaryButton: (props: any) => h('PrimaryButton', props),
+    useToast: () => () => {},
+  };
+});
+jest.mock('@/components/Ticket', () => ({ SERIF: 'serif' }));
+jest.mock('@/share/ShareTicket', () => {
+  const { createElement: h } = require('react');
+  return { ShareTicket: () => h('ShareTicket') };
+});
+jest.mock('@/images/files', () => ({ clearShareTemps() {} }));
+jest.mock('@/time/Timezone', () => ({ usePhoneTime: () => ({ timeZone: 'Asia/Shanghai', now: 1_700_000_000_000 }) }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: async () => {} }));
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: async () => true,
+  shareAsync: (uri: string) => mockShareAsync(uri),
+}));
+jest.mock('expo-file-system', () => ({
+  File: class File {
+    uri: string;
+    exists = false;
+    constructor(...args: unknown[]) {
+      const last = String(args[args.length - 1] ?? 'out.png');
+      this.uri = args.length >= 2 ? `file:///cache/${last}` : last;
+    }
+    delete() {}
+    async copy() {}
+  },
+  Paths: { cache: 'cache' },
+}));
+
+const TR = require('react-test-renderer');
+const { act } = TR;
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+const { ThemeProvider } = require('@/theme/Theme');
+const { SharePreview } = require('./SharePreview');
+const { sharePngFileName } = require('./name');
+
+const FROZEN = Date.parse('2026-10-06T13:24:05+08:00');
+
+function flatten(style: any): Record<string, unknown> {
+  if (!style) return {};
+  if (Array.isArray(style)) return Object.assign({}, ...style.map(flatten));
+  if (typeof style === 'function') return {};
+  return style;
+}
+
+function renderPreview() {
+  let tree: any;
+  act(() => {
+    tree = TR.create(
+      createElement(
+        ThemeProvider,
+        { forced: 'light' },
+        createElement(SharePreview, {
+          visible: true,
+          onClose() {},
+          title: '哆啦',
+          type: 'MANGA',
+          note: '',
+          recordedAt: 1_700_000_000_000,
+          images: [],
+        }),
+      ),
+      { createNodeMock: () => ({}) },
+    );
+  });
+  return tree;
+}
+
+function shotOf(tree: any) {
+  const offscreen = tree.root.findAll((node: any) => node.type === 'View' && flatten(node.props.style).left === -4000)[0];
+  return offscreen.findAll((node: any) => node.props.collapsable === false)[0];
+}
+
+async function drain() {
+  for (let i = 0; i < 8; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
+async function layoutReady(tree: any) {
+  const shot = shotOf(tree);
+  act(() => {
+    shot.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(32);
+  });
+  await drain();
+}
+
+function saveButton(tree: any) {
+  return tree.root.findAll((node: any) => node.type === 'Pressable' && (node.props.accessibilityLabel === '保存到相册' || node.props.accessibilityLabel === '正在保存'))[0];
+}
+
+function texts(tree: any): string[] {
+  return tree.root.findAll((node: any) => node.type === 'Text').map((node: any) => {
+    const children = node.props.children;
+    return Array.isArray(children) ? children.join('') : String(children ?? '');
+  });
+}
+
+describe('保存到相册', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+    jest.spyOn(Date, 'now').mockReturnValue(FROZEN);
+    mockPlatform.Version = 33;
+    mockCaptureRef.mockReset();
+    mockCaptureRef.mockImplementation(async () => 'file:///tmp/share.png');
+    mockNativeSave.mockReset();
+    mockNativeSave.mockImplementation(async () => {});
+    mockShareAsync.mockReset();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('连点只调用一次原生保存', async () => {
+    let release: () => void = () => {};
+    mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const button = saveButton(tree);
+    await act(async () => {
+      button.props.onPress();
+      button.props.onPress();
+    });
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      release();
+    });
+    await drain();
+  });
+
+  it('生成中点击会等生成完成，并且不重复生成', async () => {
+    let finish = (_uri: string) => {};
+    mockCaptureRef.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const tree = renderPreview();
+    const shot = shotOf(tree);
+    act(() => {
+      shot.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).not.toHaveBeenCalled();
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    const button = saveButton(tree);
+    expect(button.props.accessibilityLabel).toBe('正在保存');
+    expect(button.props.disabled).toBe(true);
+    expect(button.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+    const label = button.findAll((node: any) => node.type === 'Text')[0];
+    expect(label.props.children).toBe('保存到相册');
+    expect(flatten(label.props.style).opacity).toBe(0);
+    expect(button.findAll((node: any) => node.type === 'ActivityIndicator').length).toBeGreaterThan(0);
+    expect(mockNativeSave).not.toHaveBeenCalled();
+    await act(async () => {
+      finish('file:///tmp/share.png');
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    expect(texts(tree)).toContain('已保存到相册');
+  });
+
+  it('成功和失败使用指定提示，uri 与文件名和分享一致', async () => {
+    const fileName = sharePngFileName(FROZEN, 'Asia/Shanghai');
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const bar = tree.root.findAll((node: any) => node.type === 'View' && flatten(node.props.style).borderTopWidth === 1)[0];
+    act(() => {
+      bar.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 120 } } });
+    });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(texts(tree)).toContain('已保存到相册');
+    const banner = tree.root.findAll((node: any) => node.props.accessibilityLiveRegion === 'polite')[0];
+    expect(flatten(banner.props.style).bottom).toBe(140);
+    await act(async () => {
+      tree.root.findByProps({ label: '分享' }).props.onPress();
+    });
+    await drain();
+    expect(mockShareAsync).toHaveBeenCalledWith(`file:///cache/${fileName}`);
+    expect(mockNativeSave).toHaveBeenCalledWith(`file:///cache/${fileName}`, fileName);
+    expect(mockNativeSave.mock.calls[0][0]).toBe(mockShareAsync.mock.calls[0][0]);
+
+    mockNativeSave.mockRejectedValueOnce(new Error('disk'));
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(texts(tree)).toContain('没有保存成功，请再试一次');
+    expect(texts(tree)).not.toContain('已保存到相册');
+  });
+
+  it('Android 9 不渲染保存到相册，复制文字仍在', async () => {
+    mockPlatform.Version = 28;
+    const tree = renderPreview();
+    expect(saveButton(tree)).toBeUndefined();
+    const copy = tree.root.findAll((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === '复制文字')[0];
+    expect(copy).toBeTruthy();
+    expect(flatten(copy.props.style({ pressed: false })).flex).toBe(1);
+    expect(mockNativeSave).not.toHaveBeenCalled();
+  });
+});

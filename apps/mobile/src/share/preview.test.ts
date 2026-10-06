@@ -35,7 +35,11 @@ describe('分享预览文案', () => {
     expect(source).toContain('formatDateTime');
     expect(source).toContain('sharePreviewAccessibilityLabel');
     expect(source).not.toContain('正文…');
-    expect(source).toContain('label="复制文字" disabled={busy}');
+    expect(source).toContain('label="复制文字"');
+    expect(source).not.toContain('label="复制文字" disabled={busy}');
+    expect(source).toContain('label="保存到相册"');
+    expect(source).toContain("message: '已保存到相册'");
+    expect(source).toContain("message: '没有保存成功，请再试一次'");
     expect(source).toContain('startCaptureRef.current()');
     expect(source).toContain('sharePngFileName');
     expect(source).toContain('width: SHARE_CANVAS_WIDTH_PX');

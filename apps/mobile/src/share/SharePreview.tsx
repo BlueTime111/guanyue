@@ -3,16 +3,17 @@ import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { SERIF } from '@/components/Ticket';
-import { PrimaryButton, QuietButton, useToast } from '@/components/ui';
+import { PrimaryButton, useToast } from '@/components/ui';
 import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, shareEmptyBodyLabel } from '@/image';
 import { clearShareTemps } from '@/images/files';
 import { sharePngFileName } from '@/share/name';
+import { saveToGallery } from '@/share/gallery';
 import { ShareTicket } from '@/share/ShareTicket';
 import { shareClipboardText, sharePreviewAccessibilityLabel } from '@/share/text';
 import { layoutShareBody, type ShareBodyLayout } from '@/share/truncate';
@@ -49,6 +50,8 @@ export function SharePreview({
   const screen = useWindowDimensions();
   const shot = useRef<View>(null);
   const measuredBox = useRef({ width: 0, height: 0 });
+  const exported = useRef<{ uri: string; fileName: string } | null>(null);
+  const saving = useRef(false);
   const inflight = useRef<Promise<string | null> | null>(null);
   const toasted = useRef(false);
   const generation = useRef(0);
@@ -63,6 +66,9 @@ export function SharePreview({
   const [height, setHeight] = useState(0);
   const [fittedKey, setFittedKey] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [barHeight, setBarHeight] = useState(0);
+  const [banner, setBanner] = useState<{ tone: 'ok' | 'err'; message: string } | null>(null);
   const [slowPreview, setSlowPreview] = useState(false);
   const [slowCapture, setSlowCapture] = useState(false);
   const clock = formatClock(recordedAt, timeZone);
@@ -125,7 +131,8 @@ export function SharePreview({
           height: outputHeight,
         });
         if (ticket !== generation.current) return null;
-        const dest = new File(Paths.cache, sharePngFileName(Date.now(), timeZoneRef.current));
+        const fileName = sharePngFileName(Date.now(), timeZoneRef.current);
+        const dest = new File(Paths.cache, fileName);
         if (dest.exists) dest.delete();
         await new File(uri).copy(dest);
         if (ticket !== generation.current) {
@@ -136,6 +143,7 @@ export function SharePreview({
           }
           return null;
         }
+        exported.current = { uri: dest.uri, fileName };
         console.log(`GuanyueSmoke SHARE_PNG ${dest.uri}`);
         return dest.uri;
       } catch {
@@ -159,9 +167,10 @@ export function SharePreview({
     void startCaptureRef.current();
   }, [visible, ready]);
 
-  const scale = (Math.min(screen.width, 480) - 48) / SHARE_CANVAS_WIDTH_PX;
+  const scale = (screen.width - 48) / SHARE_CANVAS_WIDTH_PX;
   const previewWidth = SHARE_CANVAS_WIDTH_PX * scale;
   const previewHeight = height * scale;
+  const showSave = Platform.OS === 'android' && Number(Platform.Version) >= 29;
 
   function measure(lines: readonly string[]) {
     const cleaned = lines.map((line) => line.replace(/\n$/, ''));
@@ -180,6 +189,38 @@ export function SharePreview({
       toast({ tone: 'err', message: '没有复制，请再试一次' });
     }
   }
+
+  function showBanner(next: { tone: 'ok' | 'err'; message: string }) {
+    setBanner(next);
+  }
+
+  async function saveAlbum() {
+    // 保存不写数据库，也不改 updatedAt。在途锁挡住连点。
+    if (saving.current) return;
+    saving.current = true;
+    setSaveBusy(true);
+    try {
+      const uri = await startCaptureRef.current();
+      const file = exported.current;
+      if (!uri || !file || file.uri !== uri) {
+        showBanner({ tone: 'err', message: '没有保存成功，请再试一次' });
+        return;
+      }
+      await saveToGallery(uri, file.fileName);
+      showBanner({ tone: 'ok', message: '已保存到相册' });
+    } catch {
+      showBanner({ tone: 'err', message: '没有保存成功，请再试一次' });
+    } finally {
+      saving.current = false;
+      setSaveBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!banner) return;
+    const timer = setTimeout(() => setBanner(null), 4000);
+    return () => clearTimeout(timer);
+  }, [banner]);
 
   async function sharePng() {
     if (!ready || busy) return;
@@ -252,7 +293,21 @@ export function SharePreview({
         </View>
         <ScrollView contentContainerStyle={{ alignItems: 'center', paddingBottom: 12, flexGrow: 1, justifyContent: 'center' }}>
           {sized ? (
-            <View accessible accessibilityLabel={previewLabel} style={{ width: previewWidth, height: previewHeight, overflow: 'hidden' }}>
+            <View
+              accessible
+              accessibilityLabel={previewLabel}
+              style={{
+                width: previewWidth,
+                height: previewHeight,
+                borderRadius: 8,
+                backgroundColor: palette.bg,
+                shadowColor: '#000',
+                shadowOpacity: 0.12,
+                shadowRadius: 8,
+                shadowOffset: { width: 0, height: 2 },
+                elevation: 3,
+              }}>
+              <View style={{ flex: 1, borderRadius: 8, borderWidth: 1, borderColor: palette.cardLine, overflow: 'hidden' }}>
               <View
                 style={{
                   width: SHARE_CANVAS_WIDTH_PX,
@@ -270,15 +325,28 @@ export function SharePreview({
                 </View>
               ) : null}
             </View>
+            </View>
           ) : slowPreview ? (
             spinner
           ) : (
             <View style={{ minHeight: 240 }} />
           )}
         </ScrollView>
-        <View style={{ backgroundColor: palette.bg, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
+        {banner ? (
+          <View
+            pointerEvents="none"
+            accessibilityLiveRegion="polite"
+            style={{ position: 'absolute', left: 24, right: 24, bottom: barHeight + 20, minHeight: 56, borderRadius: 14, backgroundColor: palette.surface3, paddingVertical: 10, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10, elevation: 12 }}>
+            <Icon name={banner.tone === 'ok' ? 'check' : 'alert'} size={20} color={banner.tone === 'ok' ? palette.toastOk : palette.toastErr} />
+            <Text style={{ flex: 1, color: palette.toastFg, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>{banner.message}</Text>
+          </View>
+        ) : null}
+        <View onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)} style={{ backgroundColor: palette.card, borderTopWidth: 1, borderTopColor: palette.cardLine, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
           <PrimaryButton label="分享" icon="share" busy={busy} disabled={!ready} onPress={() => void sharePng()} />
-          <QuietButton label="复制文字" disabled={busy} onPress={() => void copyText()} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {showSave ? <OutlineButton label="保存到相册" icon="download" busy={saveBusy} onPress={() => void saveAlbum()} /> : null}
+            <OutlineButton label="复制文字" icon="copy" onPress={() => void copyText()} />
+          </View>
         </View>
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: -4000, top: 0, width: SHARE_CANVAS_WIDTH_PX }}>
           <View
@@ -310,5 +378,38 @@ export function SharePreview({
         </View>
       </View>
     </Modal>
+  );
+}
+
+function OutlineButton({ label, icon, onPress, busy }: { label: string; icon: IconName; onPress: () => void; busy?: boolean }) {
+  const { palette } = useTheme();
+  const locked = Boolean(busy);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ busy: Boolean(busy), disabled: locked }}
+      accessibilityLabel={busy ? '正在保存' : label}
+      disabled={locked}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        height: 52,
+        borderRadius: 14,
+        borderWidth: 1.5,
+        borderColor: palette.cardLine,
+        backgroundColor: pressed ? palette.accentSoft : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexDirection: 'row',
+        gap: 6,
+      })}>
+      {busy ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator color={palette.accent} />
+        </View>
+      ) : null}
+      <Icon name={icon} size={18} color={palette.accent} style={busy ? { opacity: 0 } : undefined} />
+      <Text style={{ opacity: busy ? 0 : 1, color: palette.accent, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
   );
 }

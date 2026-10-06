@@ -29,6 +29,7 @@ const NAMES = {
   down: 'chevron-down',
   file: 'document-outline',
   share: 'share-outline',
+  copy: 'copy-outline',
   image: 'image-outline',
 } as const;
 

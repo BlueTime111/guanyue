@@ -46,6 +46,26 @@ describe('相册权限', () => {
     }
   });
 
+  it('保存到相册不申请权限，也不依赖 expo-media-library', () => {
+    const pkg = JSON.parse(readFileSync(join(__dirname, '../../package.json'), 'utf8')) as {
+      dependencies: Record<string, string>;
+    };
+    expect(pkg.dependencies['expo-media-library']).toBeUndefined();
+    const root = join(__dirname, '../../modules/guanyue-gallery');
+    const kotlin = readFileSync(join(root, 'android/src/main/java/expo/modules/guanyuegallery/GuanyueGalleryModule.kt'), 'utf8');
+    const manifest = readFileSync(join(root, 'android/src/main/AndroidManifest.xml'), 'utf8');
+    expect(kotlin).toContain('MediaStore.Images.Media.EXTERNAL_CONTENT_URI');
+    expect(kotlin).toContain('DISPLAY_NAME');
+    expect(kotlin).toContain('image/png');
+    expect(kotlin).toContain('Pictures/观阅');
+    expect(kotlin).toContain('IS_PENDING');
+    expect(kotlin).toContain('resolver.delete');
+    expect(manifest).not.toContain('uses-permission');
+    expect(kotlin).not.toContain('uses-permission');
+    expect(readFileSync(join(__dirname, 'gallery.ts'), 'utf8')).not.toContain('expo-media-library');
+    expect(readFileSync(join(__dirname, 'SharePreview.tsx'), 'utf8')).not.toContain('expo-media-library');
+  });
+
   it('正式包没有调试用的相册旁路', () => {
     const picker = readFileSync(join(__dirname, '../images/pick.ts'), 'utf8');
     const form = readFileSync(join(__dirname, '../screens/RecordForm.tsx'), 'utf8');
