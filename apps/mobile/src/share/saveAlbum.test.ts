@@ -931,6 +931,45 @@ describe('保存到相册', () => {
     expect(saveButton(tree).props.accessibilityLabel).toBe('保存到相册');
   });
 
+  it('旧正文的图片迟到回调不能清掉新正文已经加载完的图', async () => {
+    const tree = renderPreview({ images: ['a.jpg', 'b.jpg'], note: '甲' });
+    await measureBody(tree, '甲');
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    const staleLoad = tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onImageLoad === 'function')[0].props.onImageLoad;
+    replacePreview(tree, { note: '乙' });
+    await measureBody(tree, '乙');
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    const afterBody = mockCaptureRef.mock.calls.length;
+    expect(afterBody).toBe(1);
+    await act(async () => {
+      staleLoad('a.jpg-0');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(afterBody);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(saveButton(tree).props.accessibilityLabel).toBe('保存到相册');
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    expect(mockCaptureRef).toHaveBeenCalledTimes(afterBody);
+  });
+
   it('连续两代图写完后，上一代的缓存目录被删掉', async () => {
     const tree = renderPreview();
     await layoutReady(tree);

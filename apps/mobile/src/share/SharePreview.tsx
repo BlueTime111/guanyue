@@ -87,6 +87,8 @@ function retainLoadedSlots(loaded: ReadonlySet<string>, images: readonly string[
 }
 
 function recordLoadedSlot(current: LoadedSlots, shotKey: string, slot: string): LoadedSlots {
+  // 已迁到别的节点时，丢掉旧回调；初始 '' 仍允许采纳。
+  if (current.shotKey !== '' && current.shotKey !== shotKey) return current;
   const slots = current.shotKey === shotKey ? new Set(current.slots) : new Set<string>();
   if (current.shotKey === shotKey && slots.has(slot)) return current;
   slots.add(slot);
