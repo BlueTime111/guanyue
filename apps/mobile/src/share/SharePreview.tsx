@@ -268,6 +268,7 @@ function SharePreviewBody({
     if (saving.current) return;
     saving.current = true;
     setSaveBusy(true);
+    toasted.current = false;
     try {
       await whenReady();
       if (closed.current || !readyRef.current) return;
@@ -298,6 +299,7 @@ function SharePreviewBody({
   async function sharePng() {
     if (!ready || busy) return;
     setBusy(true);
+    toasted.current = false;
     try {
       const uri = await startCaptureRef.current();
       if (!uri) {

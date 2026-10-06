@@ -302,6 +302,33 @@ describe('保存到相册', () => {
     expect(texts(tree)).not.toContain('已保存到相册');
   });
 
+  it('自动生成失败之后，连续两次保存失败都会再提示', async () => {
+    mockCaptureRef.mockImplementation(async () => {
+      throw new Error('render');
+    });
+    const tree = renderPreview();
+    await layoutReady(tree);
+    expect(texts(tree).filter((line) => line === '没有生成分享图，请再试一次')).toHaveLength(1);
+    await act(async () => {
+      jest.advanceTimersByTime(4000);
+    });
+    expect(texts(tree)).not.toContain('没有生成分享图，请再试一次');
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await act(async () => {
+        saveButton(tree).props.onPress();
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(32);
+      });
+      await drain();
+      expect(texts(tree).filter((line) => line === '没有生成分享图，请再试一次')).toHaveLength(1);
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+      expect(texts(tree)).not.toContain('没有生成分享图，请再试一次');
+    }
+  });
+
   it('生成失败只提示没有生成分享图', async () => {
     mockCaptureRef.mockImplementation(async () => {
       throw new Error('render');
