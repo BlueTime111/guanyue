@@ -171,24 +171,16 @@ function SharePreviewBody({
   startCaptureRef.current = () => {
     if (!readyRef.current) return Promise.resolve(null);
     if (inflight.current) return inflight.current;
+    if (!shot.current) return Promise.resolve(null);
     const ticket = generation.current;
     const slowTimer = setTimeout(() => setSlowCapture(true), 400);
-    let promise: Promise<string | null> = Promise.resolve(null);
-    const clearIfCurrent = () => {
-      if (inflight.current === promise) inflight.current = null;
-    };
-    promise = (async () => {
+    const promise = (async (): Promise<string | null> => {
       try {
-        if (!shot.current) {
-          clearIfCurrent();
-          return null;
-        }
         await new Promise((resolve) => setTimeout(resolve, 32));
         if (ticket !== generation.current || !shot.current) return null;
         const box = measuredBox.current;
         const outputHeight = box.width > 0 && box.height > 0 ? Math.round((box.height * SHARE_CANVAS_WIDTH_PX) / box.width) : 0;
         if (!(outputHeight > 0)) {
-          clearIfCurrent();
           if (ticket === generation.current && !toasted.current) {
             toasted.current = true;
             toastRef.current({ tone: 'err', message: '没有生成分享图，请再试一次' });
@@ -220,7 +212,6 @@ function SharePreviewBody({
         console.log(`GuanyueSmoke SHARE_PNG ${dest.uri}`);
         return dest.uri;
       } catch {
-        clearIfCurrent();
         if (ticket === generation.current && !toasted.current) {
           toasted.current = true;
           toastRef.current({ tone: 'err', message: '没有生成分享图，请再试一次' });
@@ -232,6 +223,9 @@ function SharePreviewBody({
       }
     })();
     inflight.current = promise;
+    void promise.then((uri) => {
+      if (uri == null && inflight.current === promise) inflight.current = null;
+    });
     return promise;
   };
 

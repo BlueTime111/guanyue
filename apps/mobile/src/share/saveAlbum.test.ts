@@ -473,6 +473,30 @@ describe('保存到相册', () => {
     expect(mockNativeSave).toHaveBeenCalledTimes(2);
   });
 
+  it('截图节点还没挂上时不缓存失败，挂上之后能截成功', async () => {
+    const tree = renderPreview();
+    const shot = shotOf(tree);
+    shot.props.ref.current = null;
+    act(() => {
+      shot.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+    shot.props.ref.current = {};
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+  });
+
   it('预览边框画在内容外面，阴影只留 boxShadow', async () => {
     const tree = renderPreview();
     await layoutReady(tree);
