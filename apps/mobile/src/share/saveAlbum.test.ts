@@ -824,6 +824,8 @@ describe('保存到相册', () => {
   });
 
   it('同一秒里两代图各写各的缓存，旧清理不删新文件', async () => {
+    jest.spyOn(Date, 'now').mockRestore();
+    jest.setSystemTime(FROZEN);
     const pending: Array<(uri: string) => void> = [];
     mockCaptureRef.mockImplementation(
       () =>
@@ -872,7 +874,7 @@ describe('保存到相册', () => {
     expect(mockCopiedUris).toHaveLength(2);
     const names = mockCopiedUris.map((uri) => uri.split('/').pop() ?? '');
     expect(names[0]).toMatch(prdName);
-    expect(names[1]).toMatch(prdName);
+    expect(names[0]).toBe(names[1]);
     expect(mockCopiedUris[0]).not.toBe(mockCopiedUris[1]);
     expect(mockLiveFiles.get(mockCopiedUris[1])).toBe(true);
     expect(mockDeletedUris).not.toContain(mockCopiedUris[1]);
