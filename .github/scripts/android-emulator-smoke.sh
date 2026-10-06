@@ -363,9 +363,15 @@ start_activity() {
     wait_boot || return 1
   fi
   if [[ ! -f "$OUT/logcat.pid" ]] || ! kill -0 "$(cat "$OUT/logcat.pid")" 2>/dev/null; then
+    if [[ "$comp" == "$CONTROL_PKG/"* ]]; then
+      reinstall_if_missing "$CONTROL_PKG" "$OUT/force-dark-control.apk" || true
+    else
+      reinstall_if_missing "$PKG" "$APP_APK" || true
+    fi
     adb shell am start -n "$comp" >/dev/null
     return
   fi
+  local repaired=0
   for i in $(seq 1 30); do
     mark=$(wc -c <"$OUT/logcat-full.txt" 2>/dev/null || echo 0)
     adb shell am start -n "$comp" >/dev/null 2>&1 || true
@@ -394,6 +400,14 @@ PY
 )
     if [[ -n "${code:-}" && "$code" -ge 0 ]]; then
       return 0
+    fi
+    if [[ "${code:-}" == "-92" && "$repaired" == 0 ]]; then
+      repaired=1
+      if [[ "$comp" == "$CONTROL_PKG/"* ]]; then
+        reinstall_if_missing "$CONTROL_PKG" "$OUT/force-dark-control.apk" || true
+      else
+        reinstall_if_missing "$PKG" "$APP_APK" || true
+      fi
     fi
     if (( i % 4 == 0 )); then
       refresh_ui || true
@@ -548,6 +562,21 @@ theme_suffix() {
 FORCE_DARK_STATE=0
 ADB_ROOTED=0
 CONTROL_PKG=com.leonxgp.forcedarkcontrol
+APP_APK=""
+
+# adb root 之后偶发「Invalid packageName」，am start 一直返回 -92。包不在就再装一次。
+reinstall_if_missing() {
+  local pkg="$1" apk="$2"
+  if adb shell pm path "$pkg" >/dev/null 2>&1; then
+    return 0
+  fi
+  if [[ -z "$apk" || ! -f "$apk" ]]; then
+    return 1
+  fi
+  log "重新安装 $pkg"
+  adb install -r -d "$apk" >>"$OUT/steps.log" 2>&1 || return 1
+  adb shell pm path "$pkg" >/dev/null 2>&1
+}
 
 wait_boot() {
   adb wait-for-device
@@ -2267,6 +2296,9 @@ main() {
     exit 1
   fi
   ensure_root || exit 1
+  APP_APK="$apk"
+  reinstall_if_missing "$PKG" "$APP_APK" || mark_fail "root 之后观阅包不在"
+  reinstall_if_missing "$CONTROL_PKG" "$OUT/force-dark-control.apk" || mark_fail "root 之后对照包不在"
   adb shell settings put global hide_error_dialogs 1 || true
   adb shell wm size 1080x2400
   adb shell wm density 420
