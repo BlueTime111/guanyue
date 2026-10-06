@@ -521,6 +521,34 @@ describe('保存到相册', () => {
     expect(mockNativeSave).toHaveBeenCalledTimes(2);
   });
 
+  it('图片减成原来的子集后仍然可以保存', async () => {
+    const tree = renderPreview({ images: ['a.jpg', 'b.jpg'] });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    const listening = () => tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onImageLoad === 'function')[0];
+    await act(async () => {
+      listening().props.onImageLoad();
+      listening().props.onImageLoad();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { images: ['a.jpg'] });
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(saveButton(tree).props.accessibilityLabel).toBe('保存到相册');
+    expect(mockCaptureRef).toHaveBeenCalledTimes(2);
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+  });
+
   it('同一秒里两代图各写各的缓存，旧清理不删新文件', async () => {
     const pending: Array<(uri: string) => void> = [];
     mockCaptureRef.mockImplementation(

@@ -25,6 +25,17 @@ function sameLines(current: readonly string[] | null, next: readonly string[]): 
   return current.every((line, index) => line === next[index]);
 }
 
+/** 路径和序号都没变的图不会重新挂载，也不会再回调 onLoad。已全部加载过时，这些图算已经就绪。 */
+function keptMountedImages(previousKey: string, next: readonly string[], loadedCount: number): number {
+  const previous = previousKey === '' ? [] : previousKey.split('\n');
+  if (loadedCount < previous.length) return 0;
+  let kept = 0;
+  for (let index = 0; index < next.length; index += 1) {
+    if (previous[index] === next[index]) kept += 1;
+  }
+  return kept;
+}
+
 /** 预览和导出用同一棵票根。打开预览就开始出图。分享不写数据库，也不改 updatedAt。 */
 export function SharePreview(props: {
   visible: boolean;
@@ -110,6 +121,8 @@ function SharePreviewBody({
   const ready = sized && loaded >= images.length;
   const readyRef = useRef(ready);
   readyRef.current = ready;
+  const loadedRef = useRef(0);
+  loadedRef.current = loaded;
   const imageKey = images.join('\n');
   const captureKey = `${scheme}\n${title}\n${type}\n${note}\n${recordedAt}\n${imageKey}`;
   const seenCapture = useRef(captureKey);
@@ -120,6 +133,8 @@ function SharePreviewBody({
     const noteChanged = seenNote.current !== note;
     const imagesChanged = seenImages.current !== imageKey;
     if (seenCapture.current === captureKey) return;
+    const previousImages = seenImages.current;
+    const loadedCount = loadedRef.current;
     seenCapture.current = captureKey;
     seenNote.current = note;
     seenImages.current = imageKey;
@@ -136,7 +151,7 @@ function SharePreviewBody({
       setProbeDone(false);
       setLoaded(0);
     } else if (imagesChanged) {
-      setLoaded(0);
+      setLoaded(keptMountedImages(previousImages, images, loadedCount));
     }
   }, [captureKey, imageKey, note]);
 
