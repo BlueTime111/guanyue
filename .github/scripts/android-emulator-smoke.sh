@@ -638,6 +638,9 @@ shot_control() {
     return 1
   fi
   for i in $(seq 1 20); do
+    refresh_ui || true
+    # 开机后 System UI 的 ANR 会盖住对照页。先关掉再认 CONTROL。
+    dismiss_anr
     if splash_only; then
       sleep 0.4
       continue
@@ -1877,6 +1880,20 @@ pick_gallery_once() {
     if gallery_returned "$want"; then
       return 0
     fi
+    # 第三张缩略图在保存按钮下面，dump 里没有「删除第 N 张」，但选择器已经关了。
+    # 这时再点会点到表单，不要当成还在相册里。
+    if python3 "$UI" contains "$DUMP" "保存记录" "substr:删除第" >/dev/null 2>&1 \
+      && ! python3 -c 'import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+open_picker = any("photopicker" in (node.attrib.get("package") or "") or (node.attrib.get("package") or "") == "com.google.android.providers.media.module" for node in root.iter("node"))
+raise SystemExit(0 if open_picker else 1)' "$DUMP"; then
+      adb shell input swipe 540 1600 540 1000 360 || true
+      sleep 0.4
+      if gallery_returned "$want"; then
+        return 0
+      fi
+      continue
+    fi
     xy=$(python3 "$ROOT/.github/scripts/picker_tap.py" "$DUMP" "$i" 2>/dev/null || true)
     if [[ -n "$xy" ]]; then
       tap_xy "$xy"
@@ -2145,9 +2162,10 @@ raise SystemExit(0 if any((node.attrib.get("package") or "") == "com.google.andr
 
 # 确认目录授权，并等到「备份已导出」。选中按钮后不要立刻返回，否则第二次乱点会把提示条拖没。
 saf_export() {
-  local label xy i tapped
-  for i in $(seq 1 16); do
+  local label xy i tapped blocked_tries=0
+  for i in $(seq 1 24); do
     refresh_ui || return 1
+    dismiss_anr
     # 提示条只有 4 秒。导出成功后设置页会留下「上次导出」，dump 来不及赶上提示条时认这个。
     if python3 "$UI" contains "$DUMP" "备份已导出" >/dev/null 2>&1 \
       || python3 "$UI" contains "$DUMP" "substr:上次导出" >/dev/null 2>&1; then
@@ -2158,9 +2176,11 @@ saf_export() {
       continue
     fi
     if saf_blocked; then
-      if [[ "$i" -le 3 ]]; then
+      # 选择器还没出现时的空等不计入这里，避免还没点进 Documents 就耗尽次数。
+      blocked_tries=$((blocked_tries + 1))
+      if [[ "$blocked_tries" -le 3 ]]; then
         saf_open_allowed_dir || true
-      elif [[ "$i" -eq 4 ]]; then
+      elif [[ "$blocked_tries" -eq 4 ]]; then
         saf_make_folder || saf_open_allowed_dir || true
       else
         tap_row "GuanyueSmoke" || saf_open_allowed_dir || true
