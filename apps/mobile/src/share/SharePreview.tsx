@@ -74,17 +74,23 @@ function finishHeldUri(fileUri: string, held: Map<string, number>, doomed: Set<s
   deleteShareDir(fileUri);
 }
 
+type LoadedSlots = { shotKey: string; slots: ReadonlySet<string> };
+
 /** 只留下新列表里还在的槽。路径或序号变了的要重新加载。 */
 function retainLoadedSlots(loaded: ReadonlySet<string>, images: readonly string[]): ReadonlySet<string> {
   const next = new Set<string>();
-  for (const key of loaded) {
-    const kept = images.some((path, index) => {
-      const slot = imageSlotKey(path, index);
-      return key === slot || key.endsWith(`|${slot}`);
-    });
-    if (kept) next.add(key);
-  }
+  images.forEach((path, index) => {
+    const slot = imageSlotKey(path, index);
+    if (loaded.has(slot)) next.add(slot);
+  });
   return next;
+}
+
+function recordLoadedSlot(current: LoadedSlots, shotKey: string, slot: string): LoadedSlots {
+  const slots = current.shotKey === shotKey ? new Set(current.slots) : new Set<string>();
+  if (current.shotKey === shotKey && slots.has(slot)) return current;
+  slots.add(slot);
+  return { shotKey, slots };
 }
 
 /** 预览和导出用同一棵票根。打开预览就开始出图。分享不写数据库，也不改 updatedAt。 */
@@ -149,7 +155,7 @@ function SharePreviewBody({
   const [measured, setMeasured] = useState<readonly string[] | null>(null);
   const [ellipsisFits, setEllipsisFits] = useState(true);
   const [probeDone, setProbeDone] = useState(false);
-  const [loadedSlots, setLoadedSlots] = useState<ReadonlySet<string>>(() => new Set());
+  const [loadedSlots, setLoadedSlots] = useState<LoadedSlots>({ shotKey: '', slots: new Set() });
   const [height, setHeight] = useState(0);
   const [fittedKey, setFittedKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -168,9 +174,13 @@ function SharePreviewBody({
       ? layoutShareBody(measured, ellipsisFits)
       : null;
   const layoutKey = layout ? layout.lines.join('\n') : '';
-  const shotKey = layout ? layoutKey : 'measure';
+  const shotKey = layout ? `layout:${layoutKey}` : 'measure';
+  if (loadedSlots.shotKey !== shotKey) {
+    setLoadedSlots({ shotKey, slots: new Set() });
+  }
   const sized = layout != null && fittedKey === layoutKey && height > 0;
-  const ready = sized && images.every((path, index) => loadedSlots.has(`${shotKey}|${imageSlotKey(path, index)}`));
+  const slotsMatch = loadedSlots.shotKey === shotKey;
+  const ready = sized && slotsMatch && images.every((path, index) => loadedSlots.slots.has(imageSlotKey(path, index)));
   const readyRef = useRef(ready);
   readyRef.current = ready;
   const imageKey = images.join('\n');
@@ -203,7 +213,9 @@ function SharePreviewBody({
       setEllipsisFits(true);
       setProbeDone(false);
     }
-    if (imagesChanged) setLoadedSlots((current) => retainLoadedSlots(current, images));
+    if (imagesChanged) {
+      setLoadedSlots((current) => ({ shotKey: current.shotKey, slots: retainLoadedSlots(current.slots, images) }));
+    }
   }, [captureKey, imageKey, note]);
 
   useEffect(() => {
@@ -446,13 +458,7 @@ function SharePreviewBody({
       onImageLoad={
         listen && layout
           ? (key: string) => {
-              const slot = `${shotKey}|${key}`;
-              setLoadedSlots((current) => {
-                if (current.has(slot)) return current;
-                const next = new Set(current);
-                next.add(slot);
-                return next;
-              });
+              setLoadedSlots((current) => recordLoadedSlot(current, shotKey, key));
             }
           : undefined
       }

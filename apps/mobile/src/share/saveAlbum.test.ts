@@ -855,6 +855,82 @@ describe('保存到相册', () => {
     expect(mockNativeSave).toHaveBeenCalledTimes(1);
   });
 
+  async function measureBody(tree: any, line: string) {
+    const listening = tree.root.findAll((node: any) => node.type === 'ShareTicket' && typeof node.props.onMeasure === 'function')[0];
+    await act(async () => {
+      listening.props.onMeasure([line]);
+    });
+  }
+
+  it('正文从甲改到乙再改回甲，图片重新回调之前不截图', async () => {
+    const tree = renderPreview({ images: ['a.jpg', 'b.jpg'], note: '甲' });
+    await measureBody(tree, '甲');
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { note: '乙' });
+    await measureBody(tree, '乙');
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { note: '甲' });
+    await measureBody(tree, '甲');
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+      loadSlot(tree, 'b.jpg-1');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(2);
+  });
+
+  it('单行正文和测量占位同名时，量完后换了节点仍能截图', async () => {
+    const tree = renderPreview({ images: ['a.jpg'], note: 'measure' });
+    const measuring = shotOf(tree);
+    act(() => {
+      measuring.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await measureBody(tree, 'measure');
+    const laidOut = shotOf(tree);
+    expect(laidOut).not.toBe(measuring);
+    act(() => {
+      laidOut.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1502 } } });
+    });
+    await act(async () => {
+      loadSlot(tree, 'a.jpg-0');
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(saveButton(tree).props.accessibilityLabel).toBe('保存到相册');
+  });
+
   it('连续两代图写完后，上一代的缓存目录被删掉', async () => {
     const tree = renderPreview();
     await layoutReady(tree);
