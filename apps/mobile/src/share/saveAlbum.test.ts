@@ -18,6 +18,8 @@ function defaultShareDirId(): string {
   return `id-${Math.random().toString(16).slice(2)}`;
 }
 let mockShareDirId: () => string = defaultShareDirId;
+const mockToast = jest.fn();
+const mockSaveLabels: string[] = [];
 
 function mockUri(args: unknown[]): string {
   if (args.length === 1 && typeof args[0] === 'string' && args[0].includes('://')) return args[0];
@@ -57,7 +59,10 @@ jest.mock('react-native', () => {
     ScrollView: host('ScrollView'),
     Modal: React.forwardRef((props: any, ref: any) => (props.visible === false ? null : h('Modal', { ...props, ref: props.ref ?? ref }, props.children))),
     ActivityIndicator: host('ActivityIndicator'),
-    Pressable: host('Pressable'),
+    Pressable: React.forwardRef((props: any, ref: any) => {
+      if (props.accessibilityLabel === '保存到相册' || props.accessibilityLabel === '正在保存') mockSaveLabels.push(props.accessibilityLabel);
+      return h('Pressable', { ...props, ref: props.ref ?? ref }, props.children);
+    }),
     Platform: mockPlatform,
     StyleSheet: { create: (styles: any) => styles, flatten: (style: any) => style ?? {}, hairlineWidth: 1 },
     PixelRatio: { get: () => 2, getFontScale: () => 1, roundToNearestPixel: (n: number) => n },
@@ -80,6 +85,13 @@ jest.mock('@/components/ui', () => {
   const { createElement: h } = require('react');
   return {
     ...actual,
+    useToast: () => {
+      const real = actual.useToast();
+      return (input: { message: string; tone: string }) => {
+        mockToast(input);
+        real(input);
+      };
+    },
     PrimaryButton: (props: any) => h('PrimaryButton', props),
   };
 });
@@ -258,6 +270,8 @@ describe('保存到相册', () => {
     mockCopyHold = null;
     mockCopyRejectExisting = false;
     mockShareDirId = defaultShareDirId;
+    mockToast.mockClear();
+    mockSaveLabels.length = 0;
   });
 
   afterEach(() => {
@@ -572,13 +586,37 @@ describe('保存到相册', () => {
         jest.advanceTimersByTime(4000);
       });
       expect(mockNativeSave).not.toHaveBeenCalled();
+      expect(mockToast).not.toHaveBeenCalled();
+      expect(mockSaveLabels.slice(mockSaveLabels.lastIndexOf('正在保存') + 1)).not.toContain('保存到相册');
       expect(errors.join('\n')).not.toMatch(/unmounted component|Can't perform a React state update/);
-      replacePreview(tree, { visible: true });
-      expect(texts(tree)).not.toContain('没有生成分享图，请再试一次');
-      expect(texts(tree)).not.toContain('已保存到相册');
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('相册写入过程中关掉预览，写完也不提示，按钮也不恢复', async () => {
+    let release: () => void = () => {};
+    mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    const tree = renderPreview();
+    await layoutReady(tree);
+    mockToast.mockClear();
+    mockSaveLabels.length = 0;
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    expect(saveButton(tree).props.accessibilityLabel).toBe('正在保存');
+    const marked = mockSaveLabels.length;
+    replacePreview(tree, { visible: false });
+    await act(async () => {
+      release();
+    });
+    await drain();
+    expect(mockToast).not.toHaveBeenCalled();
+    expect(mockSaveLabels.slice(marked)).not.toContain('保存到相册');
   });
 
   it('只加载了一张就缩成子集，剩下的槽加载完就可以保存', async () => {
