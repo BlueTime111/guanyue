@@ -100,8 +100,8 @@ export default function WorksScreen() {
           <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>我的作品</Text>
           <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>每一个故事，都留一点痕迹。</Text>
         </View>
-        {emptyLibrary ? null : (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {emptyLibrary ? null : (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`调整：排序，当前${SORT_LABEL[sort]}`}
@@ -111,11 +111,11 @@ export default function WorksScreen() {
                 <Icon name="sort" size={18} color={palette.accent} />
               </View>
             </Pressable>
-            <Pressable ref={more.ref} accessibilityRole="button" accessibilityLabel="更多" onPress={more.measure} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="more" size={22} color={palette.text2} />
-            </Pressable>
-          </View>
-        )}
+          )}
+          <Pressable ref={more.ref} accessibilityRole="button" accessibilityLabel="更多" onPress={more.measure} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="more" size={22} color={palette.text2} />
+          </Pressable>
+        </View>
       </View>
 
       {emptyLibrary ? (
