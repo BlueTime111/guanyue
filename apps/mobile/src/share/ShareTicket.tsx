@@ -74,14 +74,22 @@ function SharePostmark({ palette, date }: { palette: Palette; date: string }) {
   );
 }
 
+const WAVE_AMPLITUDE = 8;
+const WAVE_STROKE = 4;
+const WAVE_CENTERS = [162, 180, 198] as const;
+
 function ShareWaves({ palette }: { palette: Palette }) {
   const width = 1008 - 296;
   const color = mixHex(palette.bg, palette.accent, 0.45);
+  // 盒子盖住整组波：中心跨度 + 振幅×2 + 线宽。上下各留半个线宽。
+  const inset = WAVE_AMPLITUDE + WAVE_STROKE / 2;
+  const top = WAVE_CENTERS[0] - inset;
+  const height = WAVE_CENTERS[WAVE_CENTERS.length - 1] + inset - top;
   return (
-    <Svg accessibilityElementsHidden width={width} height={52} style={{ position: 'absolute', left: 296, top: 154 }}>
-      <Path d={wavePath(8, width)} stroke={color} strokeWidth={4} fill="none" />
-      <Path d={wavePath(26, width)} stroke={color} strokeWidth={4} fill="none" />
-      <Path d={wavePath(44, width)} stroke={color} strokeWidth={4} fill="none" />
+    <Svg accessibilityElementsHidden width={width} height={height} style={{ position: 'absolute', left: 296, top }}>
+      {WAVE_CENTERS.map((canvasY) => (
+        <Path key={canvasY} d={wavePath(canvasY - top, width)} stroke={color} strokeWidth={WAVE_STROKE} fill="none" />
+      ))}
     </Svg>
   );
 }

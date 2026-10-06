@@ -115,4 +115,34 @@ describe('分享图 A 竖版票根', () => {
     expect(metrics.stubTop - metrics.contentBottom).toBeGreaterThanOrEqual(SHARE_BEFORE_STUB_PX);
     expectStubFlush(canvas, stub);
   });
+
+  it('波浪盒子包住波峰波谷和线宽，中心仍在 162/180/198', () => {
+    const amplitude = 8;
+    const strokeWidth = 4;
+    const canvasCenters = [162, 180, 198];
+    const tree = renderTicket({
+      title: '哆啦',
+      note: '',
+      layout: { lines: [], fullInApp: false },
+      images: [],
+    });
+    const wave = tree.root.findAll((node: any) => node.type === 'Svg' && node.props.width === 712)[0];
+    const top = wave.props.style.top;
+    const height = wave.props.height;
+    const paths = wave.findAll((node: any) => node.type === 'Path');
+    expect(paths).toHaveLength(3);
+    const locals = paths.map((path: any) => {
+      const match = /^M 0 (-?\d+(?:\.\d+)?)/.exec(String(path.props.d));
+      expect(path.props.strokeWidth).toBe(strokeWidth);
+      return Number(match?.[1]);
+    });
+    expect(height).toBe(canvasCenters[2] - canvasCenters[0] + amplitude * 2 + strokeWidth);
+    locals.forEach((local: number, index: number) => {
+      expect(top + local).toBe(canvasCenters[index]);
+      expect(local - amplitude - strokeWidth / 2).toBeGreaterThanOrEqual(0);
+      expect(local + amplitude + strokeWidth / 2).toBeLessThanOrEqual(height);
+    });
+    expect(locals[0] - amplitude - strokeWidth / 2).toBe(0);
+    expect(locals[2] + amplitude + strokeWidth / 2).toBe(height);
+  });
 });

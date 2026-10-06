@@ -446,6 +446,20 @@ describe('保存到相册', () => {
     expect(mockNativeSave).toHaveBeenCalledTimes(2);
   });
 
+  it('预览边框画在内容外面，阴影只留 boxShadow', async () => {
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const card = tree.root.findAll((node: any) => typeof flatten(node.props.style).boxShadow === 'string')[0];
+    const style = flatten(card.props.style);
+    const scale = (390 - 48) / 1080;
+    expect(style.elevation).toBeUndefined();
+    expect(style.borderWidth).toBe(1);
+    expect(style.width).toBe(1080 * scale + 2);
+    expect(style.height).toBe(1440 * scale + 2);
+    const clip = card.findAll((node: any) => node.type === 'View' && flatten(node.props.style).overflow === 'hidden')[0];
+    expect(flatten(clip.props.style).borderWidth).toBeUndefined();
+  });
+
   it('Android 9 不渲染保存到相册，复制文字仍在', async () => {
     mockPlatform.Version = 28;
     const tree = renderPreview();

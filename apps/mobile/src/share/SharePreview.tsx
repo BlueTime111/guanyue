@@ -369,14 +369,15 @@ function SharePreviewBody({
               accessible
               accessibilityLabel={previewLabel}
               style={{
-                width: previewWidth,
-                height: previewHeight,
+                width: previewWidth + 2,
+                height: previewHeight + 2,
                 borderRadius: 8,
+                borderWidth: 1,
+                borderColor: palette.cardLine,
                 backgroundColor: palette.bg,
                 boxShadow: scheme === 'dark' ? '0 2px 8px rgba(0, 0, 0, 0.45)' : '0 2px 8px rgba(0, 0, 0, 0.12)',
-                elevation: 3,
               }}>
-              <View style={{ flex: 1, borderRadius: 8, borderWidth: 1, borderColor: palette.cardLine, overflow: 'hidden' }}>
+              <View style={{ flex: 1, borderRadius: 7, overflow: 'hidden' }}>
               <View
                 style={{
                   width: SHARE_CANVAS_WIDTH_PX,
