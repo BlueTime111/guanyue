@@ -11,6 +11,13 @@ const mockLiveFiles = new Map<string, boolean>();
 const mockDeletedUris: string[] = [];
 const mockCopiedUris: string[] = [];
 let mockCopyHold: ((uri: string) => Promise<void>) | null = null;
+let mockCopyRejectExisting = false;
+function defaultShareDirId(): string {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID();
+  return `id-${Math.random().toString(16).slice(2)}`;
+}
+let mockShareDirId: () => string = defaultShareDirId;
 
 function mockUri(args: unknown[]): string {
   if (args.length === 1 && typeof args[0] === 'string' && args[0].includes('://')) return args[0];
@@ -82,6 +89,7 @@ jest.mock('@/share/ShareTicket', () => {
   return { ShareTicket: (props: any) => h('ShareTicket', props) };
 });
 jest.mock('@/images/files', () => ({ clearShareTemps() {} }));
+jest.mock('@/lib/id', () => ({ createId: () => mockShareDirId() }));
 jest.mock('@/time/Timezone', () => ({ usePhoneTime: () => ({ timeZone: 'Asia/Shanghai', now: 1_700_000_000_000 }) }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: async () => {} }));
 jest.mock('expo-sharing', () => ({
@@ -103,6 +111,7 @@ jest.mock('expo-file-system', () => ({
     }
     async copy(dest?: { uri: string }) {
       const target = dest?.uri ?? this.uri;
+      if (mockCopyRejectExisting && mockLiveFiles.get(target) === true) throw new Error('exists');
       mockLiveFiles.set(target, true);
       mockCopiedUris.push(target);
       if (mockCopyHold) await mockCopyHold(target);
@@ -247,6 +256,8 @@ describe('保存到相册', () => {
     mockDeletedUris.length = 0;
     mockCopiedUris.length = 0;
     mockCopyHold = null;
+    mockCopyRejectExisting = false;
+    mockShareDirId = defaultShareDirId;
   });
 
   afterEach(() => {
@@ -739,6 +750,66 @@ describe('保存到相册', () => {
     });
     await drain();
     expect(mockLiveFiles.get(firstDir)).not.toBe(true);
+    expect(mockLiveFiles.get(mockCopiedUris[1])).toBe(true);
+  });
+
+  it('同一秒里关掉再打开，分享图仍能生成', async () => {
+    mockCopyRejectExisting = true;
+    let release: () => void = () => {};
+    mockNativeSave.mockImplementation(() => new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const first = mockCopiedUris[0];
+    const firstDir = dirOf(first);
+    await act(async () => {
+      saveButton(tree).props.onPress();
+    });
+    await drain();
+    expect(mockNativeSave).toHaveBeenCalledTimes(1);
+    replacePreview(tree, { visible: false });
+    expect(mockLiveFiles.get(first)).toBe(true);
+    replacePreview(tree, { visible: true });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    const second = mockCopiedUris[mockCopiedUris.length - 1];
+    expect(texts(tree)).not.toContain('没有生成分享图，请再试一次');
+    expect(mockCopiedUris).toHaveLength(2);
+    expect(dirOf(second)).not.toBe(firstDir);
+    expect(mockLiveFiles.get(first)).toBe(true);
+    expect(mockLiveFiles.get(second)).toBe(true);
+    await act(async () => {
+      release();
+    });
+    await drain();
+  });
+
+  it('同一目录里已经有文件时，复制前先删掉再写入', async () => {
+    mockCopyRejectExisting = true;
+    mockShareDirId = () => 'same';
+    const tree = renderPreview();
+    await layoutReady(tree);
+    const first = mockCopiedUris[0];
+    replacePreview(tree, { visible: false });
+    expect(mockLiveFiles.get(first)).not.toBe(true);
+    mockLiveFiles.set(dirOf(first), true);
+    mockLiveFiles.set(first, true);
+    replacePreview(tree, { visible: true });
+    act(() => {
+      shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(32);
+    });
+    await drain();
+    expect(texts(tree)).not.toContain('没有生成分享图，请再试一次');
+    expect(mockCopiedUris).toHaveLength(2);
     expect(mockLiveFiles.get(mockCopiedUris[1])).toBe(true);
   });
 

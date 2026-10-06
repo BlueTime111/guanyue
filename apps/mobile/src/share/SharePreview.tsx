@@ -12,6 +12,7 @@ import { SERIF } from '@/components/Ticket';
 import { PrimaryButton, ToastProvider, useToast } from '@/components/ui';
 import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, shareEmptyBodyLabel } from '@/image';
 import { clearShareTemps } from '@/images/files';
+import { createId } from '@/lib/id';
 import { sharePngFileName } from '@/share/name';
 import { saveToGallery } from '@/share/gallery';
 import { ShareTicket } from '@/share/ShareTicket';
@@ -123,7 +124,6 @@ function SharePreviewBody({
   const inflight = useRef<Promise<string | null> | null>(null);
   const toasted = useRef(false);
   const generation = useRef(0);
-  const captureSerial = useRef(0);
   const toastRef = useRef(toast);
   const timeZoneRef = useRef(timeZone);
   toastRef.current = toast;
@@ -249,10 +249,10 @@ function SharePreviewBody({
         });
         if (ticket !== generation.current) return null;
         const fileName = sharePngFileName(Date.now(), timeZoneRef.current);
-        const folder = new Directory(Paths.cache, `share-${ticket}-${captureSerial.current}`);
-        captureSerial.current += 1;
+        const folder = new Directory(Paths.cache, `share-${createId()}`);
         folder.create({ intermediates: true, idempotent: true });
         const dest = new File(folder, fileName);
+        if (dest.exists) dest.delete();
         const ownedUri = dest.uri;
         await new File(uri).copy(dest);
         if (ticket !== generation.current) {
