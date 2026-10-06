@@ -298,6 +298,7 @@ function SharePreviewBody({
       await whenReady();
       if (closed.current || !readyRef.current) return;
       const uri = await captureForUser();
+      if (closed.current) return;
       const file = exported.current;
       if (!uri || !file || file.uri !== uri) {
         if (!toasted.current) {
@@ -311,13 +312,14 @@ function SharePreviewBody({
         return;
       }
       await saveToGallery(uri, file.fileName);
+      if (closed.current) return;
       savedUri.current = uri;
       toast({ tone: 'ok', message: '已保存到相册' });
     } catch {
-      toast({ tone: 'err', message: '没有保存成功，请再试一次' });
+      if (!closed.current) toast({ tone: 'err', message: '没有保存成功，请再试一次' });
     } finally {
       saving.current = false;
-      setSaveBusy(false);
+      if (!closed.current) setSaveBusy(false);
     }
   }
 
@@ -327,6 +329,7 @@ function SharePreviewBody({
     toasted.current = false;
     try {
       const uri = await captureForUser();
+      if (closed.current) return;
       if (!uri) {
         if (!toasted.current) {
           toasted.current = true;
@@ -335,7 +338,7 @@ function SharePreviewBody({
         return;
       }
       if (!(await Sharing.isAvailableAsync())) {
-        toast({ tone: 'err', message: '这台设备不能分享' });
+        if (!closed.current) toast({ tone: 'err', message: '这台设备不能分享' });
         return;
       }
       try {
@@ -344,7 +347,7 @@ function SharePreviewBody({
         // 关掉系统分享面板不算失败，数据也不改。
       }
     } finally {
-      setBusy(false);
+      if (!closed.current) setBusy(false);
     }
   }
 

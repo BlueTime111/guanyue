@@ -48,7 +48,7 @@ jest.mock('react-native', () => {
     View: host('View'),
     Text: host('Text'),
     ScrollView: host('ScrollView'),
-    Modal: host('Modal'),
+    Modal: React.forwardRef((props: any, ref: any) => (props.visible === false ? null : h('Modal', { ...props, ref: props.ref ?? ref }, props.children))),
     ActivityIndicator: host('ActivityIndicator'),
     Pressable: host('Pressable'),
     Platform: mockPlatform,
@@ -169,7 +169,7 @@ function renderPreview(overrides: { note?: string; images?: string[]; title?: st
   return tree;
 }
 
-function replacePreview(tree: any, overrides: { note?: string; images?: string[]; title?: string; forced?: 'light' | 'dark' }) {
+function replacePreview(tree: any, overrides: { note?: string; images?: string[]; title?: string; forced?: 'light' | 'dark'; visible?: boolean }) {
   const props = { ...tree.previewProps, ...overrides };
   delete props.forced;
   const scheme = overrides.forced ?? tree.scheme ?? 'light';
@@ -519,6 +519,47 @@ describe('保存到相册', () => {
     await drain();
     expect(mockCaptureRef).toHaveBeenCalledTimes(2);
     expect(mockNativeSave).toHaveBeenCalledTimes(2);
+  });
+
+  it('保存还没完成就关掉预览，不再提示也不写入相册', async () => {
+    const pending: Array<(uri: string) => void> = [];
+    mockCaptureRef.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    const errors: string[] = [];
+    const spy = jest.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      errors.push(args.map((item) => String(item)).join(' '));
+    });
+    try {
+      const tree = renderPreview();
+      act(() => {
+        shotOf(tree).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(32);
+      });
+      await act(async () => {
+        saveButton(tree).props.onPress();
+      });
+      replacePreview(tree, { visible: false });
+      await act(async () => {
+        pending[0]?.('file:///tmp/share.png');
+      });
+      await drain();
+      await act(async () => {
+        jest.advanceTimersByTime(4000);
+      });
+      expect(mockNativeSave).not.toHaveBeenCalled();
+      expect(errors.join('\n')).not.toMatch(/unmounted component|Can't perform a React state update/);
+      replacePreview(tree, { visible: true });
+      expect(texts(tree)).not.toContain('没有生成分享图，请再试一次');
+      expect(texts(tree)).not.toContain('已保存到相册');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('图片减成原来的子集后仍然可以保存', async () => {
