@@ -15,6 +15,11 @@ export function timelineRefreshLimit(loadedCount: number, fetchSize = TIMELINE_F
   return { limit, pageSize: limit - 1 };
 }
 
+/** 刷新进行中不再翻更早的一页，避免页和页之间出现空档。 */
+export function canLoadEarlier(input: { refreshing: boolean; hasMore: boolean; loadingMore: boolean; hasCursor: boolean }): boolean {
+  return !input.refreshing && input.hasMore && !input.loadingMore && input.hasCursor;
+}
+
 /** 筛选变了才回到顶部并收起展开。同一筛选下的静默刷新保持滚动位置。 */
 export function timelineShouldResetScroll(previousFilter: string, nextFilter: string): boolean {
   return previousFilter !== nextFilter;

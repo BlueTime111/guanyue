@@ -14,7 +14,7 @@ import { removeImages } from '@/images/files';
 import { SharePreview } from '@/share/SharePreview';
 import { useDataSignal } from '@/db/signal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { beginTimelineRefresh, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from '@/list/timelineRefresh';
+import { beginTimelineRefresh, canLoadEarlier, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from '@/list/timelineRefresh';
 import { mergeIfCurrent } from '@/list/timelineMerge';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -49,6 +49,7 @@ export default function TimelineScreen() {
   const [cursor, setCursor] = useState<{ recordedAt: number; id: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [sheet, setSheet] = useState(false);
   const [menuItem, setMenuItem] = useState<TimelineItem | null>(null);
@@ -81,18 +82,23 @@ export default function TimelineScreen() {
     const resetScroll = timelineShouldResetScroll(appliedFilter.current, filter);
     appliedFilter.current = filter;
     if (beginTimelineRefresh(itemsRef.current.length).showSpinner) setLoading(true);
+    setRefreshing(true);
     setLoadingMore(false);
-    const query = timelineRefreshLimit(itemsRef.current.length);
-    const fetched = await queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit: query.limit });
-    if (request.current !== token) return;
-    const page = pageFromFetch(fetched, query.pageSize);
-    setItems(page.items);
-    setHasMore(page.hasMore);
-    setCursor(page.nextCursor);
-    setLoading(false);
-    if (resetScroll) {
-      setExpanded(new Set());
-      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    try {
+      const query = timelineRefreshLimit(itemsRef.current.length);
+      const fetched = await queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit: query.limit });
+      if (request.current !== token) return;
+      const page = pageFromFetch(fetched, query.pageSize);
+      setItems(page.items);
+      setHasMore(page.hasMore);
+      setCursor(page.nextCursor);
+      setLoading(false);
+      if (resetScroll) {
+        setExpanded(new Set());
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }
+    } finally {
+      if (request.current === token) setRefreshing(false);
     }
   }, [db, filter]);
 
@@ -103,7 +109,7 @@ export default function TimelineScreen() {
   useFocusEffect(useCallback(() => () => setExpanded(new Set()), []));
 
   async function loadMore() {
-    if (!hasMore || !cursor || loadingMore) return;
+    if (!canLoadEarlier({ refreshing, hasMore, loadingMore, hasCursor: cursor != null })) return;
     const token = request.current;
     const pageCursor = cursor;
     const pageType = filter === 'ALL' ? null : filter;
@@ -259,8 +265,8 @@ export default function TimelineScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="加载更早的记录"
-                accessibilityState={{ busy: loadingMore, disabled: loadingMore }}
-                disabled={loadingMore}
+                accessibilityState={{ busy: loadingMore, disabled: loadingMore || refreshing }}
+                disabled={loadingMore || refreshing}
                 onPress={() => void loadMore()}
                 style={{ marginHorizontal: 16, marginTop: 8, height: 48, borderRadius: 14, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
                 {loadingMore ? <ActivityIndicator color={palette.accent} /> : (

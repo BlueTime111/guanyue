@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { TIMELINE_FETCH_SIZE, pageFromFetch } from '@guanyue/shared';
 
-import { beginTimelineRefresh, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from './timelineRefresh';
+import { beginTimelineRefresh, canLoadEarlier, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from './timelineRefresh';
 
 describe('时间线刷新', () => {
   it('IMG-F01 已有记录时不转圈、不卸列表；只有首屏才转圈', () => {
@@ -42,5 +42,14 @@ describe('时间线刷新', () => {
     expect(load).toContain('setExpanded(new Set())');
     expect(load).toContain('scrollToOffset({ offset: 0, animated: false })');
     expect(load.indexOf('setItems(page.items)')).toBeLessThan(load.indexOf('scrollToOffset({ offset: 0, animated: false })'));
+  });
+
+  it('刷新还没结束时不能加载更早的记录', () => {
+    expect(canLoadEarlier({ refreshing: true, hasMore: true, loadingMore: false, hasCursor: true })).toBe(false);
+    expect(canLoadEarlier({ refreshing: false, hasMore: true, loadingMore: false, hasCursor: true })).toBe(true);
+    expect(canLoadEarlier({ refreshing: false, hasMore: true, loadingMore: true, hasCursor: true })).toBe(false);
+    const source = readFileSync(join(process.cwd(), 'src/app/timeline.tsx'), 'utf8');
+    expect(source).toContain('canLoadEarlier({ refreshing, hasMore, loadingMore, hasCursor: cursor != null })');
+    expect(source).toContain('disabled={loadingMore || refreshing}');
   });
 });
