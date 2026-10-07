@@ -36,7 +36,7 @@ describe('显示比例', () => {
 });
 
 describe('编辑页高度', () => {
-  it('IMG-A08 三张图时表单不超过一屏半', () => {
+  it('IMG-A08 字号 1.0 时三张图的表单不超过一屏半', () => {
     for (const screen of [
       { width: 360, height: 640 },
       { width: 360, height: 800 },
@@ -83,7 +83,7 @@ describe('添加图片按钮', () => {
 });
 
 describe('草稿里的图片', () => {
-  it('IMG-24 前移和后移交换顺序，顶和底再移没有效果', () => {
+  it('前移和后移交换顺序，顶和底再移没有效果', () => {
     expect(moveDraftImage(['a', 'b', 'c'], 1, -1)).toEqual(['b', 'a', 'c']);
     expect(moveDraftImage(['a', 'b', 'c'], 1, 1)).toEqual(['a', 'c', 'b']);
     expect(moveDraftImage(['a', 'b', 'c'], 0, -1)).toEqual(['a', 'b', 'c']);

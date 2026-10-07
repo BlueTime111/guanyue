@@ -95,13 +95,54 @@ export function addImageButtonState(count: number): {
 export const EDIT_IMAGE_COLUMNS = 3;
 export const EDIT_IMAGE_GAP = 8;
 export const EDIT_MOVE_HIT = 48;
+/** 大于这个字号倍数才改成上下排。1.3 仍并排。 */
+export const EDIT_MOVE_STACK_AFTER = 1.3;
 
 export function draftImageActions(index: number, count: number): { earlier: boolean; later: boolean } {
   if (count < 2) return { earlier: false, later: false };
   return { earlier: index > 0, later: index < count - 1 };
 }
 
-/** 编辑页图片区：一行最多三格，格子 1:1，有两张及以上时下面留 48 的前移/后移。 */
+/** 字号倍数 ≤1.3 时前移/后移并排；大于 1.3 时上下排。 */
+export function editMoveAxis(fontScale: number): 'row' | 'column' {
+  return fontScale > EDIT_MOVE_STACK_AFTER ? 'column' : 'row';
+}
+
+/** 按钮行比格子宽一个间距，左右各外扩半个间距，伸进格子之间的缝，不进邻格。 */
+export function editMoveRowMetrics(cell: number): { width: number; marginLeft: number; marginRight: number } {
+  const bleed = EDIT_IMAGE_GAP / 2;
+  return { width: cell + EDIT_IMAGE_GAP, marginLeft: -bleed, marginRight: -bleed };
+}
+
+/** 并排时两个按钮平分整行、中间不留缝；只有一个，或上下排时，每个都占满整行。 */
+export function editMoveButtonWidth(cell: number, axis: 'row' | 'column', buttonCount: 1 | 2): number {
+  const row = cell + EDIT_IMAGE_GAP;
+  if (axis === 'column' || buttonCount === 1) return row;
+  return row / buttonCount;
+}
+
+export function editMoveButtonStyle(axis: 'row' | 'column'): {
+  minWidth: number;
+  minHeight: number;
+  alignItems: 'center';
+  justifyContent: 'center';
+  flexGrow?: number;
+  flexShrink?: number;
+  flexBasis?: number;
+  alignSelf?: 'stretch';
+  width?: '100%';
+} {
+  const shared = {
+    minWidth: EDIT_MOVE_HIT,
+    minHeight: EDIT_MOVE_HIT,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  };
+  if (axis === 'column') return { ...shared, alignSelf: 'stretch', width: '100%' };
+  return { ...shared, flexGrow: 1, flexShrink: 1, flexBasis: 0 };
+}
+
+/** 编辑页图片区：一行最多三格，格子 1:1。高度按字号 1.0 的并排按钮行（48）算。 */
 export function editImageBlockHeight(contentWidth: number, count: number): number {
   if (count <= 0 || !(contentWidth > 0)) return 0;
   const rows = Math.ceil(count / EDIT_IMAGE_COLUMNS);
@@ -111,8 +152,8 @@ export function editImageBlockHeight(contentWidth: number, count: number): numbe
 }
 
 /**
- * 1×、键盘收起时记录页内容高（不含状态栏）。
- * 图片区用三格正方形，不再按满宽 16:9 竖排。
+ * 字号 1.0、键盘收起时记录页内容高（不含状态栏）。
+ * 图片区用三格正方形；前移/后移按并排的 48 高，不按大字号上下排。
  */
 export function recordFormContentHeight(screenWidth: number, imageCount: number): number {
   const imageWidth = screenWidth - 16 * 2 - 18 * 2;
