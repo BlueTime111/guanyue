@@ -115,7 +115,7 @@ export default function TimelineScreen() {
   async function choose(next: Filter) {
     setFilter(next);
     setSheet(false);
-    await setMeta(db, 'timelineType', next, Date.now());
+    await setMeta(db, 'timelineType', next, Date.now(), false);
   }
 
   const rows: Row[] = [];

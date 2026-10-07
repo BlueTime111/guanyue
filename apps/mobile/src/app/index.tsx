@@ -90,7 +90,7 @@ export default function WorksScreen() {
   async function chooseSort(next: WorksSort) {
     setSort(next);
     setSortOpen(false);
-    await setMeta(db, 'worksSort', next, Date.now());
+    await setMeta(db, 'worksSort', next, Date.now(), false);
   }
 
   return (
