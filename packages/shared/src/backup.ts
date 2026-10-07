@@ -120,13 +120,16 @@ function isPositiveInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-/** 可选。缺省留给导入时从文件头补。有的话必须和 images 等长。 */
-function checkImageSizes(value: unknown, count: number): { ok: true; imageSizes?: ImageSize[] } | BackupFailure {
+/**
+ * 可选。缺省、长度不符或值不合法时丢掉，留给导入从文件头补。
+ * 不因此判整份备份失败。
+ */
+function checkImageSizes(value: unknown, count: number): { ok: true; imageSizes?: ImageSize[] } {
   if (value == null) return { ok: true };
-  if (!Array.isArray(value) || value.length !== count) return fail('bad-images');
+  if (!Array.isArray(value) || value.length !== count) return { ok: true };
   const imageSizes: ImageSize[] = [];
   for (const item of value) {
-    if (!isObject(item) || !isPositiveInt(item.width) || !isPositiveInt(item.height)) return fail('bad-images');
+    if (!isObject(item) || !isPositiveInt(item.width) || !isPositiveInt(item.height)) return { ok: true };
     imageSizes.push({ width: item.width, height: item.height });
   }
   return { ok: true, imageSizes };
@@ -160,7 +163,6 @@ function checkEntry(
   const images = checkImages(item.images, files, schema, seenImages);
   if (!images.ok) return images;
   const imageSizes = checkImageSizes(item.imageSizes, images.images.length);
-  if (!imageSizes.ok) return imageSizes;
   return {
     ok: true,
     entry: {

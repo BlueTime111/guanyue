@@ -187,6 +187,33 @@ test('清理只删除合法自动备份文件名，notes.txt 保留', () => {
   ]);
 });
 
+test('IMG-A09 非法 imageSizes 丢掉，整份备份仍然通过', () => {
+  const path = 'images/e1/0.jpg';
+  const files = new Set([path]);
+  const base = { ...entry, images: [path] };
+  const invalid = [
+    [{ width: 640, height: 480 }, { width: 10, height: 10 }],
+    [{ width: 1.5, height: 480 }],
+    [{ width: 0, height: 480 }],
+    [{ width: -1, height: 480 }],
+    [{ width: '640', height: 480 }],
+    [640],
+    { width: 640, height: 480 },
+    '640',
+  ];
+  for (const imageSizes of invalid) {
+    const parsed = parseBackup(file({ schemaVersion: 2, entries: [{ ...base, imageSizes }] }), files);
+    assert.equal(parsed.ok, true, JSON.stringify(imageSizes));
+    if (parsed.ok) assert.equal(parsed.backup.entries[0]?.imageSizes, undefined);
+  }
+  const kept = parseBackup(
+    file({ schemaVersion: 2, entries: [{ ...base, imageSizes: [{ width: 640, height: 480 }] }] }),
+    files,
+  );
+  assert.equal(kept.ok, true);
+  if (kept.ok) assert.deepEqual(kept.backup.entries[0]?.imageSizes, [{ width: 640, height: 480 }]);
+});
+
 test('v1 JSON 没有 images 字段时按 0 张图', () => {
   const parsed = parseBackup(file());
   assert.equal(parsed.ok, true);

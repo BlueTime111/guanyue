@@ -36,4 +36,34 @@ describe('备份里的图片尺寸', () => {
     expect(resolveImageSizes(entry.images, undefined, {})).toEqual([{ width: 16, height: 9 }]);
     expect(resolveImageSizes(entry.images, [{ width: 10, height: 20 }], { 'images/e1/a.jpg': portrait })).toEqual([{ width: 10, height: 20 }]);
   });
+
+  it('IMG-A09 长度不符、小数、0、负数、字符串和非对象都从文件头补', () => {
+    const portrait = minimalJpeg(800, 1200);
+    const invalid = [
+      [{ width: 1, height: 1 }, { width: 2, height: 2 }],
+      [{ width: 1.5, height: 480 }],
+      [{ width: 0, height: 480 }],
+      [{ width: -1, height: 480 }],
+      [{ width: '640', height: 480 }],
+      'nope',
+    ];
+    for (const imageSizes of invalid) {
+      const parsed = parseBackup(
+        JSON.stringify({
+          app: 'guanyue',
+          schemaVersion: 2,
+          exportedAt: 3,
+          works: [work],
+          entries: [{ ...entry, imageSizes }],
+        }),
+        new Set(entry.images),
+      );
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) continue;
+      expect(parsed.backup.entries[0]?.imageSizes).toBeUndefined();
+      expect(resolveImageSizes(entry.images, parsed.backup.entries[0]?.imageSizes, { 'images/e1/a.jpg': portrait })).toEqual([
+        { width: 800, height: 1200 },
+      ]);
+    }
+  });
 });
