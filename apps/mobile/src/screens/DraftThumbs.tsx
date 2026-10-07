@@ -10,8 +10,6 @@ export function DraftThumbs({
   images,
   width,
   ink,
-  text,
-  card,
   onMove,
   onRemove,
 }: {
@@ -46,8 +44,8 @@ export function DraftThumbs({
                 accessibilityLabel={`删除第 ${order} 张图片`}
                 onPress={() => onRemove(index)}
                 style={{ position: 'absolute', top: 0, right: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: text, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ color: card, fontSize: 16, lineHeight: 18, fontWeight: '700' }}>×</Text>
+                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(35, 46, 40, 0.9)', alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: '#FFFFFF', fontSize: 16, lineHeight: 18, fontWeight: '700' }}>×</Text>
                 </View>
               </Pressable>
             </View>

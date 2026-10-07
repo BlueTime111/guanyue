@@ -30,7 +30,7 @@ const images = [{ path: 'images/e/a.jpg' }, { path: 'images/e/b.jpg' }, { path: 
 /** 360 宽记录页图片区：屏宽 − 两侧卡片边距 − 两侧内边距。 */
 const CONTENT_WIDTH = 360 - 16 * 2 - 18 * 2;
 
-function render(fontScale = 1, width = CONTENT_WIDTH) {
+function render(fontScale = 1, width = CONTENT_WIDTH, colors: { text: string; card: string } = { text: '#222', card: '#fff' }) {
   mockFontScale.value = fontScale;
   let tree: { root: { findAllByType: (type: string) => Styled[] }; unmount: () => void };
   renderer.act(() => {
@@ -39,8 +39,8 @@ function render(fontScale = 1, width = CONTENT_WIDTH) {
         images,
         width,
         ink: '#3d7a5a',
-        text: '#222',
-        card: '#fff',
+        text: colors.text,
+        card: colors.card,
         onMove: () => {},
         onRemove: () => {},
       }),
@@ -49,9 +49,19 @@ function render(fontScale = 1, width = CONTENT_WIDTH) {
   return tree!;
 }
 
+function removeBadges(tree: { root: { findAllByType: (type: string) => Styled[] } }) {
+  return tree.root
+    .findAllByType('View')
+    .filter((node) => node.props.style?.width === 28 && node.props.style?.height === 28)
+    .map((node) => ({
+      backgroundColor: node.props.style?.backgroundColor,
+      mark: node.findAllByType('Text')[0]?.props.style?.color,
+    }));
+}
+
 type Styled = {
   props: {
-    style?: { flexWrap?: unknown; gap?: unknown; flexDirection?: unknown; width?: unknown };
+    style?: { flexWrap?: unknown; gap?: unknown; flexDirection?: unknown; width?: unknown; height?: unknown; backgroundColor?: unknown; color?: unknown };
     children?: unknown;
     accessibilityLabel?: unknown;
     numberOfLines?: unknown;
@@ -60,6 +70,7 @@ type Styled = {
     height?: unknown;
     radius?: unknown;
   };
+  findAllByType: (type: string) => Styled[];
 };
 
 function childList(children: unknown): Styled[] {
@@ -69,6 +80,18 @@ function childList(children: unknown): Styled[] {
 }
 
 describe('编辑页缩略图', () => {
+  it('删除按钮圆底和 × 在深色浅色下是同一套', () => {
+    const light = removeBadges(render(1, CONTENT_WIDTH, { text: '#232E28', card: '#FFFEFA' }));
+    const dark = removeBadges(render(1, CONTENT_WIDTH, { text: '#F2F0EA', card: '#272E36' }));
+    expect(light).toHaveLength(3);
+    expect(dark).toEqual(light);
+    expect(light).toEqual([
+      { backgroundColor: 'rgba(35, 46, 40, 0.9)', mark: '#FFFFFF' },
+      { backgroundColor: 'rgba(35, 46, 40, 0.9)', mark: '#FFFFFF' },
+      { backgroundColor: 'rgba(35, 46, 40, 0.9)', mark: '#FFFFFF' },
+    ]);
+  });
+
   it('IMG-A07 一行三格 1:1、圆角 12、间距 8，首张没有前移，末张没有后移', () => {
     const tree = render();
     const row = tree.root.findAllByType('View')[0];
