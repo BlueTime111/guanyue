@@ -25,6 +25,17 @@ export function timelineShouldResetScroll(previousFilter: string, nextFilter: st
   return previousFilter !== nextFilter;
 }
 
+/** 筛选变了先记下回顶。这次刷新还没写进列表时又来一次，标记留着。 */
+export function armTimelineReset(pending: boolean, previousFilter: string, nextFilter: string): boolean {
+  return pending || timelineShouldResetScroll(previousFilter, nextFilter);
+}
+
+/** 结果写进列表之后才回顶，并清掉标记。没写进去就保持原标记。 */
+export function finishTimelineReset(pending: boolean, wroteList: boolean): { pending: boolean; scrollToTop: boolean } {
+  if (!wroteList || !pending) return { pending, scrollToTop: false };
+  return { pending: false, scrollToTop: true };
+}
+
 /** 向查询要一页。已有记录时不转圈。请求号对不上就丢掉，不覆盖更新的结果。 */
 export async function loadTimelineFirst<T extends TimelineRow>(input: {
   loadedCount: number;

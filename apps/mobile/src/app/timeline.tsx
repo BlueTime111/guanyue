@@ -14,7 +14,7 @@ import { removeImages } from '@/images/files';
 import { SharePreview } from '@/share/SharePreview';
 import { useDataSignal } from '@/db/signal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { beginTimelineRefresh, canLoadEarlier, loadTimelineFirst, timelineShouldResetScroll, timelineShowsSpinner } from '@/list/timelineRefresh';
+import { armTimelineReset, beginTimelineRefresh, canLoadEarlier, finishTimelineReset, loadTimelineFirst, timelineShowsSpinner } from '@/list/timelineRefresh';
 import { mergeIfCurrent } from '@/list/timelineMerge';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -62,6 +62,7 @@ export default function TimelineScreen() {
   const scrollY = useRef(0);
   const cardRefs = useRef<Record<string, View | null>>({});
   const request = useRef(0);
+  const pendingReset = useRef(false);
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const appliedFilter = useRef(filter);
@@ -79,7 +80,7 @@ export default function TimelineScreen() {
   const loadFirst = useCallback(async () => {
     const token = request.current + 1;
     request.current = token;
-    const resetScroll = timelineShouldResetScroll(appliedFilter.current, filter);
+    pendingReset.current = armTimelineReset(pendingReset.current, appliedFilter.current, filter);
     appliedFilter.current = filter;
     const loadedCount = itemsRef.current.length;
     if (beginTimelineRefresh(loadedCount).showSpinner) setLoading(true);
@@ -97,7 +98,9 @@ export default function TimelineScreen() {
       setHasMore(page.hasMore);
       setCursor(page.nextCursor);
       setLoading(false);
-      if (resetScroll) {
+      const reset = finishTimelineReset(pendingReset.current, true);
+      pendingReset.current = reset.pending;
+      if (reset.scrollToTop) {
         setExpanded(new Set());
         listRef.current?.scrollToOffset({ offset: 0, animated: false });
       }

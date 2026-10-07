@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { TIMELINE_FETCH_SIZE, pageFromFetch } from '@guanyue/shared';
 
-import { beginTimelineRefresh, canLoadEarlier, loadTimelineFirst, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from './timelineRefresh';
+import { armTimelineReset, beginTimelineRefresh, canLoadEarlier, finishTimelineReset, loadTimelineFirst, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from './timelineRefresh';
 
 describe('时间线刷新', () => {
   it('IMG-F01 已有记录时不转圈、不卸列表；只有首屏才转圈', () => {
@@ -68,10 +68,26 @@ describe('时间线刷新', () => {
     expect(timelineShouldResetScroll('ALL', 'ALL')).toBe(false);
     const source = readFileSync(join(process.cwd(), 'src/app/timeline.tsx'), 'utf8');
     const load = source.slice(source.indexOf('const loadFirst'), source.indexOf('useEffect(() => {\n    void loadFirst();'));
-    expect(load).toContain('timelineShouldResetScroll(appliedFilter.current, filter)');
+    expect(load).toContain('armTimelineReset(pendingReset.current, appliedFilter.current, filter)');
     expect(load).toContain('setExpanded(new Set())');
     expect(load).toContain('scrollToOffset({ offset: 0, animated: false })');
     expect(load.indexOf('setItems(page.items)')).toBeLessThan(load.indexOf('scrollToOffset({ offset: 0, animated: false })'));
+  });
+
+  it('切筛选碰上刷新时，等结果写入列表再回顶部并清标记', () => {
+    expect(armTimelineReset(false, 'ALL', 'MANGA')).toBe(true);
+    expect(armTimelineReset(true, 'MANGA', 'MANGA')).toBe(true);
+    expect(armTimelineReset(false, 'MANGA', 'MANGA')).toBe(false);
+    expect(finishTimelineReset(true, false)).toEqual({ pending: true, scrollToTop: false });
+    expect(finishTimelineReset(true, true)).toEqual({ pending: false, scrollToTop: true });
+    expect(finishTimelineReset(false, true)).toEqual({ pending: false, scrollToTop: false });
+    const source = readFileSync(join(process.cwd(), 'src/app/timeline.tsx'), 'utf8');
+    const load = source.slice(source.indexOf('const loadFirst'), source.indexOf('useEffect(() => {\n    void loadFirst();'));
+    expect(load.indexOf('if (!page) return')).toBeLessThan(load.indexOf('setItems(page.items)'));
+    expect(load.indexOf('setItems(page.items)')).toBeLessThan(load.indexOf('finishTimelineReset(pendingReset.current, true)'));
+    expect(load.indexOf('finishTimelineReset(pendingReset.current, true)')).toBeLessThan(load.indexOf('pendingReset.current = reset.pending'));
+    expect(load.indexOf('pendingReset.current = reset.pending')).toBeLessThan(load.indexOf('scrollToOffset({ offset: 0, animated: false })'));
+    expect(load.slice(0, load.indexOf('if (!page) return'))).not.toContain('pendingReset.current = false');
   });
 
   it('刷新还没结束时不能加载更早的记录', () => {
