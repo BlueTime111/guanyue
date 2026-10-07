@@ -23,12 +23,12 @@ export function DraftThumbs({
   onMove: (index: number, direction: -1 | 1) => void;
   onRemove: (index: number) => void;
 }) {
-  const cell = width > 0 ? (width - EDIT_IMAGE_GAP * 2) / 3 : 0;
+  const cell = width > 0 ? Math.floor((width - EDIT_IMAGE_GAP * 2) / 3) : 0;
   const frame = editThumbFrame(cell);
   const moveStyle = editMoveButtonStyle();
   const axis = editMoveAxis(useFontScale());
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: EDIT_IMAGE_GAP }}>
+    <View style={{ flexDirection: 'row', gap: EDIT_IMAGE_GAP }}>
       {images.map((image, index) => {
         const path = image.path;
         const actions = draftImageActions(index, images.length);
