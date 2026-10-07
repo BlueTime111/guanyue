@@ -76,7 +76,7 @@ describe('深色冷启动不闪白（P5-8）', () => {
       };
     };
     expect(app.expo.version).toBe('0.1.0');
-    expect(app.expo.android?.versionCode).toBe(7);
+    expect(app.expo.android?.versionCode).toBe(8);
     expect(app.expo.userInterfaceStyle).toBe('automatic');
     const splash = app.expo.plugins.find(
       (plugin): plugin is [string, Record<string, unknown>] => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen',

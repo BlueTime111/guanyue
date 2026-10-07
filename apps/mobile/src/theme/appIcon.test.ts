@@ -27,7 +27,7 @@ describe('应用图标（P7-1）', () => {
       };
     };
     expect(app.expo.icon).toBe('./assets/images/icon.png');
-    expect(app.expo.android?.versionCode).toBe(7);
+    expect(app.expo.android?.versionCode).toBe(8);
     expect(app.expo.android?.adaptiveIcon).toEqual({
       foregroundImage: './assets/images/adaptive-icon.png',
       backgroundColor: '#345E48',

@@ -11,7 +11,7 @@ describe('根背景跟随主题（P5-7）', () => {
     };
     const layout = readFileSync(join(__dirname, '../app/_layout.tsx'), 'utf8');
     expect(app.expo.userInterfaceStyle).toBe('automatic');
-    expect(app.expo.android?.versionCode).toBe(7);
+    expect(app.expo.android?.versionCode).toBe(8);
     expect(pkg.dependencies['expo-system-ui']).toBeTruthy();
     expect(layout).toContain('expo-system-ui');
     expect(layout).toMatch(/setBackgroundColorAsync\(\s*palette\.bg\s*\)/);
