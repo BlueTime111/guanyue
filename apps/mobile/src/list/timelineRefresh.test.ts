@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { TIMELINE_FETCH_SIZE, pageFromFetch } from '@guanyue/shared';
 
-import { beginTimelineRefresh, canLoadEarlier, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from './timelineRefresh';
+import { beginTimelineRefresh, canLoadEarlier, loadTimelineFirst, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from './timelineRefresh';
 
 describe('时间线刷新', () => {
   it('IMG-F01 已有记录时不转圈、不卸列表；只有首屏才转圈', () => {
@@ -14,12 +14,42 @@ describe('时间线刷新', () => {
     expect(timelineShowsSpinner(false, 0)).toBe(false);
 
     const source = readFileSync(join(process.cwd(), 'src/app/timeline.tsx'), 'utf8');
-    expect(source).toContain('if (beginTimelineRefresh(itemsRef.current.length).showSpinner) setLoading(true)');
+    expect(source).toContain('if (beginTimelineRefresh(loadedCount).showSpinner) setLoading(true)');
     expect(source).toContain('timelineShowsSpinner(loading, items.length)');
-    expect(source).toContain('if (request.current !== token) return');
+    expect(source).toContain('loadTimelineFirst');
+    expect(source).toContain('isCurrent: () => request.current === token');
     expect(source).not.toContain('setItems([])');
-    expect(source).toContain('timelineRefreshLimit(itemsRef.current.length)');
-    expect(source).toContain('pageFromFetch(fetched, query.pageSize)');
+  });
+
+  it('IMG-F01 已有数据时查询不转圈，晚到的响应丢掉', async () => {
+    const query = jest.fn(async (limit: number) => {
+      expect(limit).toBeGreaterThan(0);
+      return [{ id: 'a', recordedAt: 3 }, { id: 'b', recordedAt: 2 }];
+    });
+    let token = 1;
+    const fresh = await loadTimelineFirst({
+      loadedCount: 4,
+      token: 1,
+      isCurrent: () => token === 1,
+      query,
+    });
+    expect(fresh?.showSpinner).toBe(false);
+    expect(fresh?.items.map((item) => item.id)).toEqual(['a', 'b']);
+    token = 2;
+    const stale = await loadTimelineFirst({
+      loadedCount: 4,
+      token: 1,
+      isCurrent: () => token === 1,
+      query,
+    });
+    expect(stale).toBeNull();
+    const first = await loadTimelineFirst({
+      loadedCount: 0,
+      token: 2,
+      isCurrent: () => true,
+      query,
+    });
+    expect(first?.showSpinner).toBe(true);
   });
 
   it('已加载超过一页时按条数加一刷新，列表不缩回第一页', () => {

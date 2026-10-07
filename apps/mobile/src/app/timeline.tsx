@@ -14,7 +14,7 @@ import { removeImages } from '@/images/files';
 import { SharePreview } from '@/share/SharePreview';
 import { useDataSignal } from '@/db/signal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { beginTimelineRefresh, canLoadEarlier, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from '@/list/timelineRefresh';
+import { beginTimelineRefresh, canLoadEarlier, loadTimelineFirst, timelineShouldResetScroll, timelineShowsSpinner } from '@/list/timelineRefresh';
 import { mergeIfCurrent } from '@/list/timelineMerge';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -81,14 +81,18 @@ export default function TimelineScreen() {
     request.current = token;
     const resetScroll = timelineShouldResetScroll(appliedFilter.current, filter);
     appliedFilter.current = filter;
-    if (beginTimelineRefresh(itemsRef.current.length).showSpinner) setLoading(true);
+    const loadedCount = itemsRef.current.length;
+    if (beginTimelineRefresh(loadedCount).showSpinner) setLoading(true);
     setRefreshing(true);
     setLoadingMore(false);
     try {
-      const query = timelineRefreshLimit(itemsRef.current.length);
-      const fetched = await queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit: query.limit });
-      if (request.current !== token) return;
-      const page = pageFromFetch(fetched, query.pageSize);
+      const page = await loadTimelineFirst({
+        loadedCount,
+        token,
+        isCurrent: () => request.current === token,
+        query: (limit) => queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit }),
+      });
+      if (!page) return;
       setItems(page.items);
       setHasMore(page.hasMore);
       setCursor(page.nextCursor);
