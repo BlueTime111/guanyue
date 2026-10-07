@@ -11,12 +11,15 @@ export function ImageFrame({
   height,
   radius,
   onSettle,
+  fadeDuration,
 }: {
   uri: string;
   width: number;
   height: number;
   radius: number;
   onSettle?: () => void;
+  /** 传 0 关掉安卓默认 300ms 淡入。分享截图不能截到半透明的一帧。 */
+  fadeDuration?: number;
 }) {
   const { palette } = useTheme();
   const [failed, setFailed] = useState(false);
@@ -48,6 +51,7 @@ export function ImageFrame({
           onSettle?.();
         }}
         onLoad={onSettle}
+        fadeDuration={fadeDuration}
         style={{ width, height }}
       />
     </View>
