@@ -32,7 +32,7 @@ const CONTENT_WIDTH = 360 - 16 * 2 - 18 * 2;
 
 function render(fontScale = 1) {
   mockFontScale.value = fontScale;
-  let tree: { root: { findAllByType: (type: string) => { props: Record<string, unknown> }[] }; unmount: () => void };
+  let tree: { root: { findAllByType: (type: string) => Styled[] }; unmount: () => void };
   renderer.act(() => {
     tree = renderer.create(
       createElement(DraftThumbs, {
@@ -49,7 +49,18 @@ function render(fontScale = 1) {
   return tree!;
 }
 
-function childList(children: unknown): { props: Record<string, unknown> }[] {
+type Styled = {
+  props: {
+    style?: { flexWrap?: unknown; gap?: unknown; flexDirection?: unknown; width?: unknown };
+    children?: unknown;
+    accessibilityLabel?: unknown;
+    width?: unknown;
+    height?: unknown;
+    radius?: unknown;
+  };
+};
+
+function childList(children: unknown): Styled[] {
   if (children == null || children === false) return [];
   const list = Array.isArray(children) ? children : [children];
   return list.filter(Boolean);
@@ -59,13 +70,14 @@ describe('编辑页缩略图', () => {
   it('IMG-A07 一行三格 1:1、圆角 12、间距 8，首张没有前移，末张没有后移', () => {
     const tree = render();
     const row = tree.root.findAllByType('View')[0];
-    expect(row?.props.style).toEqual({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 });
+    expect(row?.props.style).toEqual({ flexDirection: 'row', gap: 8 });
+    expect(row?.props.style?.flexWrap).toBeUndefined();
     const frames = tree.root.findAllByType('ImageFrame');
     expect(frames).toHaveLength(3);
-    const cell = (CONTENT_WIDTH - 16) / 3;
+    const cell = Math.floor((CONTENT_WIDTH - 16) / 3);
     for (const frame of frames) {
       expect(frame.props.width).toBe(frame.props.height);
-      expect(frame.props.width).toBeCloseTo(cell);
+      expect(frame.props.width).toBe(cell);
       expect(frame.props.radius).toBe(12);
     }
     const labels = tree.root.findAllByType('Pressable').map((node) => String(node.props.accessibilityLabel));
@@ -80,8 +92,11 @@ describe('编辑页缩略图', () => {
   });
 
   it('外层比格子宽 8，左右各外扩 4，两个按钮 flex 平分、中间无间距', () => {
-    const cell = (CONTENT_WIDTH - EDIT_IMAGE_GAP * 2) / 3;
+    const cell = Math.floor((CONTENT_WIDTH - EDIT_IMAGE_GAP * 2) / 3);
     expect(cell).toBe(92);
+    const odd = Math.floor((290 - EDIT_IMAGE_GAP * 2) / 3);
+    expect(odd).toBe(91);
+    expect(3 * odd + 2 * EDIT_IMAGE_GAP).toBeLessThanOrEqual(290);
     expect(editThumbFrame(cell)).toEqual({ width: 100, marginHorizontal: -4 });
     expect(editMoveSlotWidth(cell, 2)).toBe(50);
     expect(editMoveSlotWidth(cell, 1)).toBe(100);
@@ -92,7 +107,7 @@ describe('编辑页缩略图', () => {
       expect(item.props.style).toEqual({ width: 100, marginHorizontal: -4 });
       const moveRow = childList(item.props.children)[1];
       expect(moveRow?.props.style).toEqual({ flexDirection: 'row' });
-      expect(moveRow?.props.style.gap).toBeUndefined();
+      expect(moveRow?.props.style?.gap).toBeUndefined();
       const buttons = childList(moveRow?.props.children);
       for (const button of buttons) {
         expect(button.props.style).toEqual(editMoveButtonStyle());
@@ -107,7 +122,7 @@ describe('编辑页缩略图', () => {
     const source = readFileSync(join(process.cwd(), 'src/screens/DraftThumbs.tsx'), 'utf8');
     expect(source).not.toContain('maxFontSizeMultiplier');
     expect(source).not.toContain("flexDirection: 'column'");
-    const cell = (CONTENT_WIDTH - EDIT_IMAGE_GAP * 2) / 3;
+    const cell = Math.floor((CONTENT_WIDTH - EDIT_IMAGE_GAP * 2) / 3);
     const parent = editThumbFrame(cell).width;
     const style = editMoveButtonStyle();
     expect(style.minWidth).toBe(48);
@@ -122,9 +137,9 @@ describe('编辑页缩略图', () => {
       const tree = render(fontScale);
       const cells = childList(tree.root.findAllByType('View')[0]?.props.children);
       cells.forEach((item, index) => {
-        expect(item.props.style.width).toBe(parent);
+        expect(item.props.style?.width).toBe(parent);
         const moveRow = childList(item.props.children)[1];
-        expect(moveRow?.props.style.flexDirection).toBe('row');
+        expect(moveRow?.props.style?.flexDirection).toBe('row');
         const buttons = childList(moveRow?.props.children);
         const count = buttons.length as 1 | 2;
         const slot = editMoveSlotWidth(cell, count);
