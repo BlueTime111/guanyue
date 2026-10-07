@@ -93,11 +93,19 @@ function expectTicketNotch(root: any, palette: { bg: string; cardLine: string })
     expect(straightSegmentCrosses(stroke.props.d, 0, 0, radius * 2)).toBe(false);
     expect(straightSegmentCrosses(stroke.props.d, radius, 0, radius * 2)).toBe(false);
   }
-  const overlays = root.findAll((node: any) => node.type === 'Svg' && node.props.testID === 'ticket-notch');
+  const overlays = root.findAll((node: any) => node.type === 'View' && node.props.testID === 'ticket-notch');
   expect(overlays).toHaveLength(2);
+  const cardElevation = flat(card.props.style).elevation;
   for (const overlay of overlays) {
-    expect(flat(overlay.props.style).left).toBe(56 - radius + 1);
+    const style = flat(overlay.props.style);
+    expect(style.left).toBe(56 - radius + 1);
     expect(overlay.props.pointerEvents).toBe('none');
+    expect(style.elevation).toBeGreaterThanOrEqual(cardElevation as number);
+    expect(style.zIndex).toBeGreaterThanOrEqual(1);
+    expect(style.backgroundColor).toBeUndefined();
+    expect(style.borderWidth).toBeUndefined();
+    expect(style.borderColor).toBeUndefined();
+    expect(style.borderRadius).toBeUndefined();
   }
 }
 

@@ -341,7 +341,15 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(card.findAll((n: any) => n.props?.testID === 'ticket-notch')).toHaveLength(0);
     const { straightSegmentCrosses } = require('@/components/notch');
     for (const overlay of overlays) {
-      const svg = (overlay.children ?? []).map((child: any) => (child.type === 'Svg' ? child : (child.children ?? []).find((node: any) => node.type === 'Svg'))).find(Boolean);
+      const svg = (() => {
+        const stack = [...(overlay.children ?? [])];
+        while (stack.length) {
+          const node = stack.shift();
+          if (node?.type === 'Svg') return node;
+          if (node?.children) stack.push(...node.children);
+        }
+        return undefined;
+      })();
       expect(svg?.props.pointerEvents).toBe('none');
       const paths = (svg?.children ?? []).filter((child: any) => typeof child.props?.d === 'string');
       const cover = paths.find((path: any) => path.props.fill === palette.bg && path.props.stroke === 'none');

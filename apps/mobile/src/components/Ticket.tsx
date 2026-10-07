@@ -57,21 +57,21 @@ function Perforation({ height, inset, color }: { height: number; inset: number; 
   );
 }
 
-/** 画在卡片外侧，左缘再让开 1px 描边，圆心才落在存根边上。安卓 overflow:hidden 把子节点裁进边框内侧，里面的圆盖不住描边。 */
-function NotchOverlay({ radius, stub, edge, palette }: { radius: number; stub: number; edge: 'top' | 'bottom'; palette: Palette }) {
+/** 画在卡片外侧，左缘再让开 1px 描边，圆心才落在存根边上。安卓 overflow:hidden 把子节点裁进边框内侧，里面的圆盖不住描边。容器不设背景和边框，避免 elevation 沿轮廓投影。 */
+function NotchOverlay({ radius, stub, edge, palette, elevation }: { radius: number; stub: number; edge: 'top' | 'bottom'; palette: Palette; elevation: number }) {
   const cy = edge === 'top' ? 0 : radius;
   return (
-    <Svg
+    <View
       testID="ticket-notch"
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      width={radius * 2}
-      height={radius}
-      style={{ position: 'absolute', left: stub - radius + 1, top: edge === 'top' ? 0 : undefined, bottom: edge === 'bottom' ? 0 : undefined }}>
-      <Path d={innerNotchFill(radius, cy, radius, edge)} fill={palette.bg} stroke="none" />
-      <Path d={innerNotchArc(radius, cy, radius, edge)} fill="none" stroke={palette.cardLine} strokeWidth={1} />
-    </Svg>
+      style={{ position: 'absolute', left: stub - radius + 1, top: edge === 'top' ? 0 : undefined, bottom: edge === 'bottom' ? 0 : undefined, elevation, zIndex: 1 }}>
+      <Svg width={radius * 2} height={radius} pointerEvents="none">
+        <Path d={innerNotchFill(radius, cy, radius, edge)} fill={palette.bg} stroke="none" />
+        <Path d={innerNotchArc(radius, cy, radius, edge)} fill="none" stroke={palette.cardLine} strokeWidth={1} />
+      </Svg>
+    </View>
   );
 }
 
@@ -121,8 +121,8 @@ export function TicketCard({
           {height > 0 ? <Perforation height={height} inset={inset} color={palette.perf} /> : null}
         </View>
       </View>
-      <NotchOverlay radius={radius} stub={stubWidth} edge="top" palette={palette} />
-      <NotchOverlay radius={radius} stub={stubWidth} edge="bottom" palette={palette} />
+      <NotchOverlay radius={radius} stub={stubWidth} edge="top" palette={palette} elevation={ticketElevation(scheme)} />
+      <NotchOverlay radius={radius} stub={stubWidth} edge="bottom" palette={palette} elevation={ticketElevation(scheme)} />
     </View>
   );
 }
