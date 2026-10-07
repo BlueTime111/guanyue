@@ -24,10 +24,11 @@ import { Icon } from '@/components/Icon';
 import { StampLine } from '@/components/Ticket';
 import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
-import { entryExists, getEntry, getWork, insertEntry, saveEntryEdit } from '@/db/repository';
+import { entryExists, getEntry, getWork } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
-import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, draftImageActions, imagePickFailureMessage, moveDraftImage, removeDraftImage, removedImagePaths, sameImageList, takeIncomingImages } from '@/image';
-import { imageDisplayUri, publishStaged, removeImages, savedImageRelative, stageCopies } from '@/images/files';
+import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, draftImageActions, imagePickFailureMessage, moveDraftImage, removeDraftImage, sameImageList, takeIncomingImages } from '@/image';
+import { EntryImageCleanupError, commitEntryImages } from '@/images/commit';
+import { imageDisplayUri, removeImages } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
 import { pickRecordImages } from '@/images/pick';
 import { leave, tryEnter } from '@/ui/reentry';
@@ -175,45 +176,30 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     const imagesChanged = !sameImageList(images, initialImages);
     setBusy(true);
     const targetId = editing && entryId ? entryId : formId;
-    let staged: string[] = [];
-    let finals = images;
     try {
-      if (imagesChanged) {
-        staged = await stageCopies(images);
-        finals = images.map((_, index) => savedImageRelative(targetId, index));
+      const exists = Boolean(editing && entryId) || (await entryExists(db, formId));
+      await commitEntryImages({
+        db,
+        entryId: targetId,
+        workId: work.id,
+        note: checked.note,
+        previous: initialImages,
+        draft: images,
+        updatedAt: savedAt,
+        recordedAt: savedAt,
+        exists,
+        noteChanged,
+        imagesChanged,
+      });
+    } catch (error) {
+      if (error instanceof EntryImageCleanupError) {
+        toast({ tone: 'err', message: '记录已保存，有的图片没有写入' });
+      } else {
+        toast({ tone: 'err', message: '没有保存，请再试一次', detail: '文字还在' });
+        setBusy(false);
+        leave(saving);
+        return;
       }
-      if (editing && entryId) {
-        if (noteChanged || imagesChanged) await saveEntryEdit(db, entryId, checked.note, finals, savedAt);
-      } else if (!(await entryExists(db, formId))) {
-        await insertEntry(db, {
-          id: formId,
-          workId: work.id,
-          note: checked.note,
-          recordedAt: savedAt,
-          updatedAt: savedAt,
-          images: finals,
-        });
-      } else if (noteChanged || imagesChanged) {
-        await saveEntryEdit(db, formId, checked.note, finals, savedAt);
-      }
-    } catch {
-      await removeImages(staged);
-      toast({ tone: 'err', message: '没有保存，请再试一次', detail: '文字还在' });
-      setBusy(false);
-      leave(saving);
-      return;
-    }
-    try {
-      if (imagesChanged) {
-        await publishStaged(finals, staged);
-        await removeImages([
-          ...removedImagePaths(initialImages, finals),
-          ...images.filter((path) => path.startsWith('images/tmp/') && !finals.includes(path)),
-          ...staged,
-        ]);
-      }
-    } catch {
-      toast({ tone: 'err', message: '记录已保存，有的图片没有写入' });
     }
     clearMemoryDraft(draftKey);
     allowLeave.current = true;

@@ -19,7 +19,7 @@ describe('下一提交预期（v1.8 裁定）', () => {
     }
   });
   it('F14 / RE-08、RE-09：正文和插图都没变时，保存不写记录', () => {
-    const save = between(src('screens/RecordForm.tsx'), 'async function save()', 'saveEntryEdit(');
+    const save = between(src('screens/RecordForm.tsx'), 'async function save()', 'commitEntryImages(');
     expect(save).toMatch(/checked\.note\s*!==\s*normalizeNote\(initialNote\)/);
     expect(save).toMatch(/sameImageList/);
     expect(src('screens/RecordForm.tsx')).not.toMatch(/updateEntryNote\(/);

@@ -28,7 +28,7 @@ export function imageDisplayUri(relative: string): string {
 }
 
 export function incomingRelative(path: string): string {
-  const match = /^images\/([A-Za-z0-9_-]+)\/([0-2])\.jpg$/.exec(path);
+  const match = /^images\/([A-Za-z0-9_-]+)\/([A-Za-z0-9][A-Za-z0-9_-]*)\.jpg$/.exec(path);
   if (!match?.[1] || !match[2]) throw new Error('图片路径无效');
   return `images/.incoming/${match[1]}-${match[2]}.jpg`;
 }
