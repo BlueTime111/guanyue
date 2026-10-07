@@ -2,13 +2,16 @@ import { BACKUP_SCHEMA_VERSION, parseBackup } from '@guanyue/shared';
 
 import { resolveImageSizes } from '@/backup/sizes';
 import { packBackupZip, interpretBackup } from '@/backup/zip';
+import { initDatabase } from '@/db/migrate';
+import { openMemoryDatabase } from '@/db/memory-sqlite';
+import { replaceLibrary } from '@/db/repository';
 import { minimalJpeg } from '@/images/pixels';
 
 const work = { id: 'w1', title: '哆啦', type: 'MANGA' as const, createdAt: 1, updatedAt: 1 };
 const entry = { id: 'e1', workId: 'w1', note: '一句', recordedAt: 2, updatedAt: 2, images: ['images/e1/a.jpg'] };
 
 describe('备份里的图片尺寸', () => {
-  it('IMG-A09 schemaVersion 仍是 2；有 imageSizes 就用，旧备份从文件头补，读不到按 16:9', () => {
+  it('IMG-A09 schemaVersion 仍是 2；有 imageSizes 就用，旧备份从文件头补，读不到返回 null', () => {
     const declared = parseBackup(
       JSON.stringify({
         app: 'guanyue',
@@ -33,7 +36,7 @@ describe('备份里的图片尺寸', () => {
     expect(restored.backup.schemaVersion).toBe(2);
     expect(restored.backup.entries[0]?.imageSizes).toEqual([{ width: 800, height: 1200 }]);
 
-    expect(resolveImageSizes(entry.images, undefined, {})).toEqual([{ width: 16, height: 9 }]);
+    expect(resolveImageSizes(entry.images, undefined, {})).toEqual([null]);
     expect(resolveImageSizes(entry.images, [{ width: 10, height: 20 }], { 'images/e1/a.jpg': portrait })).toEqual([{ width: 10, height: 20 }]);
   });
 
@@ -65,5 +68,19 @@ describe('备份里的图片尺寸', () => {
         { width: 800, height: 1200 },
       ]);
     }
+  });
+
+  it('IMG-A09 读不到 SOF 时 resolveImageSizes 返回 null，整库替换写成 NULL', async () => {
+    const sizes = resolveImageSizes(entry.images, undefined, { 'images/e1/a.jpg': Uint8Array.from([1, 2, 3, 4]) });
+    expect(sizes).toEqual([null]);
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await replaceLibrary(db, [work], [{ ...entry, images: [...entry.images], imageSizes: sizes }]);
+    expect(sqlite.prepare('SELECT path, width, height FROM entry_images').get()).toEqual({
+      path: 'images/e1/a.jpg',
+      width: null,
+      height: null,
+    });
+    sqlite.close();
   });
 });

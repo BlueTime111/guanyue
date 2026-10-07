@@ -6,15 +6,24 @@ import {
   parseBackup,
   type BackupFailure,
   type BackupFile,
-  type BackupResult,
   type BackupZipEntrySize,
+  type Entry,
+  type ImageSize,
 } from '@guanyue/shared';
 
 import { jpegPixelSize } from '@/images/pixels';
 import { resolveImageSizes } from '@/backup/sizes';
 
+export type RestoredEntry = Omit<Entry, 'imageSizes'> & {
+  imageSizes?: (ImageSize | null)[];
+};
+
+export type RestoredBackup = Omit<BackupFile, 'entries'> & {
+  entries: RestoredEntry[];
+};
+
 export interface BackupPackage {
-  backup: BackupFile;
+  backup: RestoredBackup;
   files: Record<string, Uint8Array>;
 }
 
@@ -99,7 +108,7 @@ function packageFromFiles(files: Record<string, Uint8Array>): ({ ok: true } & Ba
   return { ok: true, backup, files: filesFor(backup, files) };
 }
 
-export function readBackupZip(bytes: Uint8Array): BackupResult {
+export function readBackupZip(bytes: Uint8Array): { ok: true; backup: RestoredBackup } | BackupFailure {
   const opened = openZip(bytes);
   if (!opened.ok) return opened;
   const packed = packageFromFiles(opened.files);

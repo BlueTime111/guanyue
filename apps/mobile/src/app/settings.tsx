@@ -17,7 +17,7 @@ import { restoreHasRoom } from '@/backup/room';
 import { backupDirectory } from '@/backup/directory';
 import { pickBackupBytes, saveBackupBytes, saveBackupFile } from '@/backup/transfer';
 import { entriesForExport } from '@/backup/sizes';
-import { interpretBackup, packBackupZip } from '@/backup/zip';
+import { interpretBackup, packBackupZip, type BackupPackage } from '@/backup/zip';
 import { Icon } from '@/components/Icon';
 import { Dialog, useToast } from '@/components/ui';
 import { countEntries, countWorks, getMeta, listAllImagePaths, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
@@ -47,7 +47,7 @@ export default function SettingsScreen() {
   const [entries, setEntries] = useState(0);
   const [lastExport, setLastExport] = useState<number | null>(null);
   const [autos, setAutos] = useState<AutoBackupRow[]>([]);
-  const [pending, setPending] = useState<{ backup: BackupFile; files: Record<string, Uint8Array> } | null>(null);
+  const [pending, setPending] = useState<BackupPackage | null>(null);
   const [busy, setBusy] = useState(false);
   const exporting = useRef(false);
   const [bad, setBad] = useState<string | null>(null);

@@ -345,7 +345,11 @@ export async function readLibrary(db: SQLiteDatabase): Promise<{ works: Work[]; 
 }
 
 /** 事务内清空并写入备份。失败时由调用方的事务回滚。 */
-export async function replaceLibrary(db: SQLiteDatabase, works: readonly Work[], entries: readonly Entry[]): Promise<void> {
+export async function replaceLibrary(
+  db: SQLiteDatabase,
+  works: readonly Work[],
+  entries: readonly (Omit<Entry, 'imageSizes'> & { imageSizes?: readonly (ImageSize | null)[] })[],
+): Promise<void> {
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM entry_images');
     await db.runAsync('DELETE FROM entries');
