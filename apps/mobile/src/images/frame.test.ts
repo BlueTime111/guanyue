@@ -24,6 +24,17 @@ function texts(tree: { root: { findAllByType: (type: string) => { props: { child
 }
 
 describe('缺图占位', () => {
+  it('IMG-F03 未传 fadeDuration 时默认 0，不再走安卓 300ms 淡入', () => {
+    let tree: { root: { findAllByType: (type: string) => { props: { fadeDuration?: number } }[] }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(createElement(ImageFrame, { uri: 'file://ok.jpg', width: 160, height: 90, radius: 12 }));
+    });
+    expect(tree!.root.findAllByType('Image')[0]?.props.fadeDuration).toBe(0);
+    renderer.act(() => {
+      tree.unmount();
+    });
+  });
+
   it('文件读不到时换成同尺寸灰底，并写图片无法显示', () => {
     let tree: { root: { findAllByType: (type: string) => { props: { children?: unknown; onError?: () => void; style?: { width?: number; height?: number; backgroundColor?: string } } }[] }; unmount: () => void };
     renderer.act(() => {
