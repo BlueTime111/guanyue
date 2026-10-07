@@ -374,7 +374,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             const actions = draftImageActions(index, images.length);
             const moveInk = palette.accent;
             return (
-              <View key={`${path}-${index}`} style={{ marginTop: 8 }}>
+              <View key={path} style={{ marginTop: 8 }}>
                 <View>
                   {thumbWidth > 0 ? (
                     <ImageFrame uri={imageDisplayUri(path)} width={thumbWidth} height={thumbHeight} radius={IMAGE_DISPLAY_RADIUS_DP} />

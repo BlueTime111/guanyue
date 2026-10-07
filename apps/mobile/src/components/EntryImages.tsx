@@ -13,7 +13,7 @@ export function EntryImages({ paths }: { paths: readonly string[] }) {
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ marginTop: 8, gap: 8 }}>
       {paths.map((path, index) => (
-        <View key={`${path}-${index}`}>
+        <View key={path}>
           {width > 0 ? (
             <ImageFrame uri={imageDisplayUri(path)} width={width} height={height} radius={IMAGE_DISPLAY_RADIUS_DP} />
           ) : (

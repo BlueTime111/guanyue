@@ -204,7 +204,7 @@ export function ShareTicket({
         </View>
       ) : null}
       {images.map((path, index) => (
-        <View key={`${path}-${index}`} style={{ marginTop: index === 0 ? SHARE_IMAGE_GAP_BEFORE_PX : SHARE_IMAGE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX }}>
+        <View key={path} style={{ marginTop: index === 0 ? SHARE_IMAGE_GAP_BEFORE_PX : SHARE_IMAGE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX }}>
           <ImageFrame uri={imageDisplayUri(path)} width={SHARE_IMAGE_WIDTH_PX} height={SHARE_IMAGE_HEIGHT_PX} radius={32} fadeDuration={0} onSettle={() => onImageLoad?.(`${path}-${index}`)} />
         </View>
       ))}
