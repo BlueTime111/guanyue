@@ -6,6 +6,8 @@ export type { ImageSize };
 export const IMAGE_MASTER_MAX_EDGE = 1920;
 export const IMAGE_DISPLAY_RADIUS_DP = 12;
 export const IMAGE_MAX_PER_RECORD = 3;
+/** 详情和时间线竖排插图：从第 2 张起每张 marginTop 这么多。分享图不用这个数。 */
+export const ENTRY_IMAGE_GAP = 8;
 export const SHARE_CANVAS_WIDTH_PX = 1080;
 export const SHARE_CANVAS_MIN_HEIGHT_PX = 1440;
 /** 竖版票根正文宽，也是插图槽宽。高 = 936 / clampAspect。 */
@@ -21,6 +23,12 @@ export interface DraftImage {
 /** 分享槽高。最宽 2:1 是 468，最高 3:4 是 1248。 */
 export function shareSlotHeight(width: number, height: number): number {
   return Math.round(SHARE_IMAGE_WIDTH_PX / clampAspect(width, height));
+}
+
+/** 详情和时间线多图竖排总高。第 1 张不加间距，之后每两张之间 8。 */
+export function entryImageStackHeight(heights: readonly number[]): number {
+  const stacked = heights.reduce((sum, height) => sum + height, 0);
+  return stacked + Math.max(0, heights.length - 1) * ENTRY_IMAGE_GAP;
 }
 
 /**

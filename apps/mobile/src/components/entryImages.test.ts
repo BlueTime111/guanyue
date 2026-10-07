@@ -15,6 +15,9 @@ jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => `file://
 const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { EntryImages } = require('./EntryImages');
+const { ImageFrame } = require('@/images/frame');
+const { entryImageStackHeight } = require('@/image');
+const { SHARE_IMAGE_GAP_PX } = require('@/share/canvas');
 
 describe('正文插图', () => {
   it('IMG-A01 超宽超高按夹紧后的比例 cover 居中', () => {
@@ -50,6 +53,39 @@ describe('正文插图', () => {
     expect(frames).toHaveLength(1);
     expect(frames[0]?.props.style?.aspectRatio).toBeCloseTo(1600 / 900);
     expect(frames[0]?.props.style?.height).toBeUndefined();
+    renderer.act(() => tree.unmount());
+  });
+
+  it('三张图竖排时，从第 2 张起 marginTop 8，总高等于各图高之和加 16', () => {
+    const heights = [120, 80, 40];
+    expect(entryImageStackHeight(heights)).toBe(heights.reduce((sum, height) => sum + height, 0) + 16);
+    expect(SHARE_IMAGE_GAP_PX).toBe(28);
+    let tree: {
+      root: {
+        findAllByType: (type: string) => {
+          props: { style?: { aspectRatio?: number; marginTop?: number; gap?: number; width?: string } };
+          parent: { parent: { props: { style?: { marginTop?: number } } } | null; props: { style?: { marginTop?: number } } } | null;
+        }[];
+      };
+      unmount: () => void;
+    };
+    renderer.act(() => {
+      tree = renderer.create(
+        createElement(EntryImages, {
+          paths: ['images/e/a.jpg', 'images/e/b.jpg', 'images/e/c.jpg'],
+          sizes: [
+            { width: 3, height: 4 },
+            { width: 1, height: 3 },
+            { width: 3, height: 1 },
+          ],
+        }),
+      );
+    });
+    const shots = tree!.root.findAllByType(ImageFrame);
+    expect(shots).toHaveLength(3);
+    expect(shots.map((node) => node.parent?.props.style?.marginTop ?? 0)).toEqual([0, 8, 8]);
+    const stack = tree!.root.findAllByType('View').find((node) => node.props.style?.width === '100%');
+    expect(stack?.props.style?.gap).toBeUndefined();
     renderer.act(() => tree.unmount());
   });
 });
