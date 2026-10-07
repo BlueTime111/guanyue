@@ -153,21 +153,21 @@ export function editMoveButtonStyle(axis: 'row' | 'column'): {
   return { ...shared, flexGrow: 1, flexShrink: 1, flexBasis: 0 };
 }
 
-/** 编辑页图片区：一行最多三格，格子 1:1。高度按字号 1.0 的并排按钮行（48）算。 */
+/** 编辑页图片区：一行最多三格，格子 1:1。格宽向下取整，和缩略图一致。高度按字号 1.0 的并排按钮行（48）算。 */
 export function editImageBlockHeight(contentWidth: number, count: number): number {
   if (count <= 0 || !(contentWidth > 0)) return 0;
   const rows = Math.ceil(count / EDIT_IMAGE_COLUMNS);
-  const cell = (contentWidth - EDIT_IMAGE_GAP * (EDIT_IMAGE_COLUMNS - 1)) / EDIT_IMAGE_COLUMNS;
+  const cell = Math.floor((contentWidth - EDIT_IMAGE_GAP * (EDIT_IMAGE_COLUMNS - 1)) / EDIT_IMAGE_COLUMNS);
   const move = count >= 2 ? EDIT_MOVE_HIT : 0;
   return rows * (cell + move) + Math.max(0, rows - 1) * EDIT_IMAGE_GAP;
 }
 
 /**
  * 字号 1.0、键盘收起时记录页内容高（不含状态栏）。
- * 图片区用三格正方形；前移/后移按并排的 48 高，不按大字号上下排。
+ * 图片区宽扣掉编辑卡片左右各 1px 边框，和 onLayout 量到的宽度一致。前移/后移按并排的 48 高，不按大字号上下排。
  */
 export function recordFormContentHeight(screenWidth: number, imageCount: number): number {
-  const imageWidth = screenWidth - 16 * 2 - 18 * 2;
+  const imageWidth = screenWidth - 16 * 2 - 18 * 2 - 2;
   const appBar = 52;
   const cardTop = 8;
   const time = 16 + 54 + 2 + 20 + 4 + 17 + 14;
