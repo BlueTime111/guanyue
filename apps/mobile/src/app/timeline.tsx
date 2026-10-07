@@ -14,7 +14,7 @@ import { removeImages } from '@/images/files';
 import { SharePreview } from '@/share/SharePreview';
 import { useDataSignal } from '@/db/signal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { beginTimelineRefresh, timelineRefreshLimit, timelineShowsSpinner } from '@/list/timelineRefresh';
+import { beginTimelineRefresh, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from '@/list/timelineRefresh';
 import { mergeIfCurrent } from '@/list/timelineMerge';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -63,6 +63,7 @@ export default function TimelineScreen() {
   const request = useRef(0);
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const appliedFilter = useRef(filter);
 
   useEffect(() => {
     let cancel = false;
@@ -77,6 +78,8 @@ export default function TimelineScreen() {
   const loadFirst = useCallback(async () => {
     const token = request.current + 1;
     request.current = token;
+    const resetScroll = timelineShouldResetScroll(appliedFilter.current, filter);
+    appliedFilter.current = filter;
     if (beginTimelineRefresh(itemsRef.current.length).showSpinner) setLoading(true);
     setLoadingMore(false);
     const query = timelineRefreshLimit(itemsRef.current.length);
@@ -87,6 +90,10 @@ export default function TimelineScreen() {
     setHasMore(page.hasMore);
     setCursor(page.nextCursor);
     setLoading(false);
+    if (resetScroll) {
+      setExpanded(new Set());
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    }
   }, [db, filter]);
 
   useEffect(() => {

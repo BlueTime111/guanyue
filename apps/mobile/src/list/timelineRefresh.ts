@@ -15,6 +15,11 @@ export function timelineRefreshLimit(loadedCount: number, fetchSize = TIMELINE_F
   return { limit, pageSize: limit - 1 };
 }
 
+/** 筛选变了才回到顶部并收起展开。同一筛选下的静默刷新保持滚动位置。 */
+export function timelineShouldResetScroll(previousFilter: string, nextFilter: string): boolean {
+  return previousFilter !== nextFilter;
+}
+
 /** 转圈只盖住空列表。有记录时即使这次请求还没回来，也继续显示原来的列表。 */
 export function timelineShowsSpinner(loading: boolean, itemCount: number): boolean {
   return loading && itemCount === 0;

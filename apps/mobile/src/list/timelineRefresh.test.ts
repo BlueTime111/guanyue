@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { TIMELINE_FETCH_SIZE, pageFromFetch } from '@guanyue/shared';
 
-import { beginTimelineRefresh, timelineRefreshLimit, timelineShowsSpinner } from './timelineRefresh';
+import { beginTimelineRefresh, timelineRefreshLimit, timelineShouldResetScroll, timelineShowsSpinner } from './timelineRefresh';
 
 describe('时间线刷新', () => {
   it('IMG-F01 已有记录时不转圈、不卸列表；只有首屏才转圈', () => {
@@ -31,5 +31,16 @@ describe('时间线刷新', () => {
     const page = pageFromFetch(fetched, deep.pageSize);
     expect(page.items).toHaveLength(80);
     expect(page.hasMore).toBe(true);
+  });
+
+  it('切换筛选后回到顶部并收起展开，同一筛选的刷新不滚', () => {
+    expect(timelineShouldResetScroll('ALL', 'MANGA')).toBe(true);
+    expect(timelineShouldResetScroll('ALL', 'ALL')).toBe(false);
+    const source = readFileSync(join(process.cwd(), 'src/app/timeline.tsx'), 'utf8');
+    const load = source.slice(source.indexOf('const loadFirst'), source.indexOf('useEffect(() => {\n    void loadFirst();'));
+    expect(load).toContain('timelineShouldResetScroll(appliedFilter.current, filter)');
+    expect(load).toContain('setExpanded(new Set())');
+    expect(load).toContain('scrollToOffset({ offset: 0, animated: false })');
+    expect(load.indexOf('setItems(page.items)')).toBeLessThan(load.indexOf('scrollToOffset({ offset: 0, animated: false })'));
   });
 });
