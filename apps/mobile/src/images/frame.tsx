@@ -4,7 +4,7 @@ import { Image, Text, View } from 'react-native';
 import { IMAGE_MISSING_LABEL } from '@/image';
 import { useTheme } from '@/theme/Theme';
 
-/** 16:9 槽。文件读不到时换成同尺寸灰底，点图片本身没有动作。 */
+/** 按给定宽高或比例显示。文件读不到时换成同尺寸灰底，点图片本身没有动作。 */
 export function ImageFrame({
   uri,
   width,

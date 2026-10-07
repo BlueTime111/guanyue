@@ -10,8 +10,6 @@ export const SHARE_CANVAS_WIDTH_PX = 1080;
 export const SHARE_CANVAS_MIN_HEIGHT_PX = 1440;
 /** 竖版票根正文宽，也是插图槽宽。高 = 936 / clampAspect。 */
 export const SHARE_IMAGE_WIDTH_PX = 936;
-export const SHARE_IMAGE_MIN_HEIGHT_PX = 468;
-export const SHARE_IMAGE_MAX_HEIGHT_PX = 1248;
 export const IMAGE_JPEG_QUALITY = 0.85;
 
 export interface DraftImage {
