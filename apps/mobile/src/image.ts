@@ -95,51 +95,21 @@ export function addImageButtonState(count: number): {
 export const EDIT_IMAGE_COLUMNS = 3;
 export const EDIT_IMAGE_GAP = 8;
 export const EDIT_MOVE_HIT = 48;
-/** 大于这个字号倍数才改成上下排。1.3 仍并排。 */
-export const EDIT_MOVE_STACK_AFTER = 1.3;
 
 export function draftImageActions(index: number, count: number): { earlier: boolean; later: boolean } {
   if (count < 2) return { earlier: false, later: false };
   return { earlier: index > 0, later: index < count - 1 };
 }
 
-/** 字号倍数 ≤1.3 时前移/后移并排；大于 1.3 时上下排。 */
-export function editMoveAxis(fontScale: number): 'row' | 'column' {
-  return fontScale > EDIT_MOVE_STACK_AFTER ? 'column' : 'row';
+/** 格子外层比正方形宽一个间距，左右各外扩 4，按钮行就落在这层里面。 */
+export function editThumbFrame(cell: number): { width: number; marginHorizontal: number } {
+  return { width: cell + EDIT_IMAGE_GAP, marginHorizontal: -EDIT_IMAGE_GAP / 2 };
 }
 
-/** 按钮行比格子宽一个间距，左右各外扩半个间距，伸进格子之间的缝，不进邻格。 */
-export function editMoveRowMetrics(cell: number): { width: number; marginLeft: number; marginRight: number } {
-  const bleed = EDIT_IMAGE_GAP / 2;
-  return { width: cell + EDIT_IMAGE_GAP, marginLeft: -bleed, marginRight: -bleed };
-}
-
-/** 并排时两个按钮平分整行、中间不留缝；只有一个，或上下排时，每个都占满整行。 */
-export function editMoveButtonWidth(cell: number, axis: 'row' | 'column', buttonCount: 1 | 2): number {
+/** 并排时两个按钮平分外层，中间不留缝。只有一个时占满整行。 */
+export function editMoveSlotWidth(cell: number, buttonCount: 1 | 2): number {
   const row = cell + EDIT_IMAGE_GAP;
-  if (axis === 'column' || buttonCount === 1) return row;
-  return row / buttonCount;
-}
-
-export function editMoveButtonStyle(axis: 'row' | 'column'): {
-  minWidth: number;
-  minHeight: number;
-  alignItems: 'center';
-  justifyContent: 'center';
-  flexGrow?: number;
-  flexShrink?: number;
-  flexBasis?: number;
-  alignSelf?: 'stretch';
-  width?: '100%';
-} {
-  const shared = {
-    minWidth: EDIT_MOVE_HIT,
-    minHeight: EDIT_MOVE_HIT,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  };
-  if (axis === 'column') return { ...shared, alignSelf: 'stretch', width: '100%' };
-  return { ...shared, flexGrow: 1, flexShrink: 1, flexBasis: 0 };
+  return buttonCount === 1 ? row : row / buttonCount;
 }
 
 /** 编辑页图片区：一行最多三格，格子 1:1。高度按字号 1.0 的并排按钮行（48）算。 */
