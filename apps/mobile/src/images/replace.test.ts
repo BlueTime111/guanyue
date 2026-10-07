@@ -196,6 +196,76 @@ describe('换图后仍能看到新图', () => {
     sqlite.close();
   });
 
+  it('IMG-A06 换图、调序和冷启动后宽高跟着图走', async () => {
+    const { sqlite, db } = await seed();
+    await commitEntryImages({
+      db,
+      entryId: 'e1',
+      workId: 'w1',
+      note: '快来',
+      previous: [OLD],
+      draft: [NEXT_TMP],
+      draftSizes: [{ width: 48, height: 27 }],
+      updatedAt: 99,
+      recordedAt: 20,
+      exists: true,
+      noteChanged: false,
+      imagesChanged: true,
+    });
+    let detail = await getEntry(db, 'e1');
+    const fresh = detail?.images[0];
+    expect(detail?.imageSizes).toEqual([{ width: 48, height: 27 }]);
+    const second = 'images/tmp/second.jpg';
+    await writeImageBytes(second, minimalJpeg(20, 10));
+    await commitEntryImages({
+      db,
+      entryId: 'e1',
+      workId: 'w1',
+      note: '快来',
+      previous: [fresh!],
+      draft: [second, fresh!],
+      draftSizes: [
+        { width: 20, height: 10 },
+        { width: 48, height: 27 },
+      ],
+      updatedAt: 100,
+      recordedAt: 20,
+      exists: true,
+      noteChanged: false,
+      imagesChanged: true,
+    });
+    detail = await getEntry(db, 'e1');
+    expect(detail?.imageSizes).toEqual([
+      { width: 20, height: 10 },
+      { width: 48, height: 27 },
+    ]);
+    await commitEntryImages({
+      db,
+      entryId: 'e1',
+      workId: 'w1',
+      note: '快来',
+      previous: detail?.images ?? [],
+      draft: [detail!.images[1]!, detail!.images[0]!],
+      draftSizes: [
+        { width: 48, height: 27 },
+        { width: 20, height: 10 },
+      ],
+      updatedAt: 101,
+      recordedAt: 20,
+      exists: true,
+      noteChanged: false,
+      imagesChanged: true,
+    });
+    await sweepStartupImages(await listAllImagePaths(db));
+    detail = await getEntry(db, 'e1');
+    expect(detail?.images).toHaveLength(2);
+    expect(detail?.imageSizes).toEqual([
+      { width: 48, height: 27 },
+      { width: 20, height: 10 },
+    ]);
+    sqlite.close();
+  });
+
   it('保存写到一半失败时，旧图和旧行都还在', async () => {
     const { sqlite, db, oldJpeg } = await seed();
     mockFailCopyAt = 2;
