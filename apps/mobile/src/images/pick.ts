@@ -53,10 +53,13 @@ async function storeCropped(uri: string, width: number, height: number): Promise
       probed.release();
       if (resize) context.resize(resize.resize);
       const rendered = await context.renderAsync();
-      const saved = await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
-      rendered.release();
-      stripped = stripJpegExif(await new File(saved.uri).bytes());
-      measured = storedPixelSize(saved, stripped);
+      try {
+        const saved = await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
+        stripped = stripJpegExif(await new File(saved.uri).bytes());
+        measured = storedPixelSize(saved, stripped);
+      } finally {
+        rendered.release();
+      }
     } finally {
       context.release();
     }
