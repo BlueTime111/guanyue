@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 jest.mock('expo-image-manipulator', () => ({ FlipType: { Horizontal: 'horizontal', Vertical: 'vertical' } }));
 
 import { minimalJpeg } from '@/images/pixels';
-import { readJpegOrientation, sizeAfterOrientation } from '@/images/exif';
-import { masterActions } from '@/images/orient';
+import { readJpegOrientation } from '@/images/exif';
+import { orientationActions, singleSideResize, sizeAfterSingleSideResize } from '@/images/orient';
 import { storedPixelSize } from '@/images/pixels';
 
 function exifApp1(orientation: number): Uint8Array {
@@ -40,26 +43,46 @@ function withOrientation(jpeg: Uint8Array, orientation: number): Uint8Array {
 }
 
 describe('EXIF 转正后的宽高', () => {
-  it('IMG-A02 方向 6 写入转正后的尺寸，不用传感器横图宽高', () => {
-    const sensor = withOrientation(minimalJpeg(4000, 3000), 6);
-    expect(readJpegOrientation(sensor)).toBe(6);
-    expect(sizeAfterOrientation(4000, 3000, 6)).toEqual({ width: 3000, height: 4000 });
-    const plan = masterActions({ width: 4000, height: 3000, orientation: 6, platform: 'android' });
-    expect(plan.actions[0]).toEqual({ rotate: 90 });
-    expect(plan.output).toEqual({ width: 1440, height: 1920 });
-    const upright = minimalJpeg(1440, 1920);
-    expect(storedPixelSize({ width: 1440, height: 1920 }, upright)).toEqual({ width: 1440, height: 1920 });
-    expect(storedPixelSize({ width: 4000, height: 3000 }, upright)).toEqual({ width: 1440, height: 1920 });
-  });
+  it('IMG-A02 方向 6 和 8 不再旋转；按解码后的像素单边缩放，比例不变', () => {
+    const sensor6 = withOrientation(minimalJpeg(4000, 3000), 6);
+    const sensor8 = withOrientation(minimalJpeg(4032, 3024), 8);
+    expect(readJpegOrientation(sensor6)).toBe(6);
+    expect(readJpegOrientation(sensor8)).toBe(8);
+    expect(orientationActions()).toEqual([]);
 
-  it('IMG-A02 方向 8 同样对调宽高', () => {
-    const sensor = withOrientation(minimalJpeg(4032, 3024), 8);
-    expect(readJpegOrientation(sensor)).toBe(8);
-    expect(sizeAfterOrientation(4032, 3024, 8)).toEqual({ width: 3024, height: 4032 });
-    const plan = masterActions({ width: 4032, height: 3024, orientation: 8, platform: 'android' });
-    expect(plan.actions[0]).toEqual({ rotate: 270 });
-    expect(plan.output.height).toBeGreaterThan(plan.output.width);
-    const upright = minimalJpeg(plan.output.width, plan.output.height);
-    expect(storedPixelSize({ width: 4032, height: 3024 }, upright)).toEqual(plan.output);
+    const orient = readFileSync(join(process.cwd(), 'src/images/orient.ts'), 'utf8');
+    const pick = readFileSync(join(process.cwd(), 'src/images/pick.ts'), 'utf8');
+    expect(orient).not.toContain('rotate');
+    expect(orient).not.toContain('flip');
+    expect(pick).not.toContain('rotate');
+    expect(pick).not.toContain('flip');
+    expect(pick).toContain('renderAsync()');
+    expect(pick).toContain('singleSideResize');
+
+    // 方向 6：解码器已经把 4000×3000 转成 3000×4000。只缩高，不放大、不拉变形。
+    const portrait = singleSideResize(3000, 4000);
+    expect(portrait).toEqual({ resize: { height: 1920 } });
+    expect(portrait && Object.keys(portrait.resize)).toEqual(['height']);
+    const portraitSize = sizeAfterSingleSideResize(3000, 4000);
+    expect(portraitSize).toEqual({ width: 1440, height: 1920 });
+    expect(portraitSize.width / portraitSize.height).toBeCloseTo(3000 / 4000, 5);
+
+    // 方向 8 同样是竖图。传感器 4032×3024 转正后是 3024×4032。
+    const turned = sizeAfterSingleSideResize(3024, 4032);
+    expect(turned.height).toBe(1920);
+    expect(turned.width / turned.height).toBeCloseTo(3024 / 4032, 5);
+    expect(singleSideResize(3024, 4032)).toEqual({ resize: { height: 1920 } });
+
+    const landscape = singleSideResize(4000, 3000);
+    expect(landscape).toEqual({ resize: { width: 1920 } });
+    expect(landscape && Object.keys(landscape.resize)).toEqual(['width']);
+    expect(sizeAfterSingleSideResize(4000, 3000)).toEqual({ width: 1920, height: 1440 });
+
+    expect(singleSideResize(800, 600)).toBeNull();
+    expect(sizeAfterSingleSideResize(800, 600)).toEqual({ width: 800, height: 600 });
+
+    const upright = minimalJpeg(portraitSize.width, portraitSize.height);
+    expect(storedPixelSize({ width: portraitSize.width, height: portraitSize.height }, upright)).toEqual(portraitSize);
+    expect(storedPixelSize({ width: 4000, height: 3000 }, upright)).toEqual(portraitSize);
   });
 });

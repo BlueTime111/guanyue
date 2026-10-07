@@ -1,13 +1,12 @@
-import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { ImageManipulator, manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
-import { Image, Platform } from 'react-native';
 
 import { IMAGE_JPEG_QUALITY, preferImagePickFailure, type DraftImage } from '@/image';
-import { readJpegOrientation, stripJpegExif } from '@/images/exif';
+import { stripJpegExif } from '@/images/exif';
 import { removeImages, tempImageRelative, writeImageBytes } from '@/images/files';
-import { masterActions } from '@/images/orient';
-import { jpegPixelSize, storedPixelSize } from '@/images/pixels';
+import { singleSideResize } from '@/images/orient';
+import { storedPixelSize } from '@/images/pixels';
 import { prepareStillBytes } from '@/images/still';
 import { createId } from '@/lib/id';
 
@@ -17,11 +16,17 @@ export class ImagePickError extends Error {
   }
 }
 
-function sizeOf(uri: string, width: number, height: number): Promise<{ width: number; height: number }> {
-  if (width > 0 && height > 0) return Promise.resolve({ width, height });
-  return new Promise((resolve, reject) => {
-    Image.getSize(uri, (nextWidth, nextHeight) => resolve({ width: nextWidth, height: nextHeight }), reject);
-  });
+/** 先空操作渲染，拿到解码器转正之后的宽高。jest 里没有原生解码。 */
+export async function decodedPixelSize(uri: string): Promise<{ width: number; height: number }> {
+  const context = ImageManipulator.manipulate(uri);
+  try {
+    const image = await context.renderAsync();
+    const size = { width: image.width, height: image.height };
+    image.release();
+    return size;
+  } finally {
+    context.release();
+  }
 }
 
 async function stillUri(uri: string, width: number, height: number): Promise<{ uri: string; width: number; height: number; cleanup: () => void }> {
@@ -53,17 +58,9 @@ async function storeCropped(uri: string, width: number, height: number): Promise
   try {
     const prepared = await stillUri(uri, width, height);
     cleanup = prepared.cleanup;
-    const bytes = await new File(prepared.uri).bytes();
-    const header = jpegPixelSize(bytes);
-    const sensed = header ?? (await sizeOf(prepared.uri, prepared.width || width, prepared.height || height));
-    const orientation = readJpegOrientation(bytes);
-    const plan = masterActions({
-      width: sensed.width,
-      height: sensed.height,
-      orientation,
-      platform: Platform.OS === 'ios' ? 'ios' : 'android',
-    });
-    const saved = await manipulateAsync(prepared.uri, plan.actions, { compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
+    const decoded = await decodedPixelSize(prepared.uri);
+    const resize = singleSideResize(decoded.width, decoded.height);
+    const saved = await manipulateAsync(prepared.uri, resize ? [resize] : [], { compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
     stripped = stripJpegExif(await new File(saved.uri).bytes());
     measured = storedPixelSize(saved, stripped);
   } catch (error) {
