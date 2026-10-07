@@ -6,7 +6,7 @@ import { backfillImageSizes } from '@/images/backfill';
 import { minimalJpeg } from '@/images/pixels';
 
 describe('旧插图补宽高', () => {
-  it('IMG-A06 从文件头补上转正前就写在文件里的宽高，读不到则 16×9', async () => {
+  it('IMG-A03 从文件头补上转正前就写在文件里的宽高，读不到则 16×9', async () => {
     const { sqlite, db } = openMemoryDatabase();
     sqlite.exec(`
       CREATE TABLE works (

@@ -40,7 +40,7 @@ function withOrientation(jpeg: Uint8Array, orientation: number): Uint8Array {
 }
 
 describe('EXIF 转正后的宽高', () => {
-  it('IMG-A03 方向 6 写入转正后的尺寸，不用传感器横图宽高', () => {
+  it('IMG-A02 方向 6 写入转正后的尺寸，不用传感器横图宽高', () => {
     const sensor = withOrientation(minimalJpeg(4000, 3000), 6);
     expect(readJpegOrientation(sensor)).toBe(6);
     expect(sizeAfterOrientation(4000, 3000, 6)).toEqual({ width: 3000, height: 4000 });
@@ -52,7 +52,7 @@ describe('EXIF 转正后的宽高', () => {
     expect(storedPixelSize({ width: 4000, height: 3000 }, upright)).toEqual({ width: 1440, height: 1920 });
   });
 
-  it('IMG-A04 方向 8 同样对调宽高', () => {
+  it('IMG-A02 方向 8 同样对调宽高', () => {
     const sensor = withOrientation(minimalJpeg(4032, 3024), 8);
     expect(readJpegOrientation(sensor)).toBe(8);
     expect(sizeAfterOrientation(4032, 3024, 8)).toEqual({ width: 3024, height: 4032 });
