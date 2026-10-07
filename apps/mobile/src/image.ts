@@ -94,6 +94,8 @@ export const EDIT_IMAGE_COLUMNS = 3;
 export const EDIT_IMAGE_GAP = 8;
 export const EDIT_MOVE_HIT = 48;
 export const EDIT_MOVE_PAD = 4;
+/** 大于这个字号倍数才改成上下排。1.3 仍并排。 */
+export const EDIT_MOVE_STACK_AFTER = 1.3;
 
 export function draftImageActions(index: number, count: number): { earlier: boolean; later: boolean } {
   if (count < 2) return { earlier: false, later: false };
@@ -105,40 +107,42 @@ export function editThumbFrame(cell: number): { width: number; marginHorizontal:
   return { width: cell + EDIT_IMAGE_GAP, marginHorizontal: -EDIT_IMAGE_GAP / 2 };
 }
 
-/** 前移/后移始终并排。字号 1.0 和 2.0 都不改成上下排。 */
-export function editMoveAxis(fontScale: number): 'row' {
+/** 字号倍数 ≤1.3 时前移/后移并排；大于 1.3 时上下排。 */
+export function editMoveAxis(fontScale: number): 'row' | 'column' {
   if (!Number.isFinite(fontScale)) return 'row';
-  return 'row';
+  return fontScale > EDIT_MOVE_STACK_AFTER ? 'column' : 'row';
 }
 
-/** 并排时两个按钮平分外层，中间不留缝。只有一个时占满整行。 */
-export function editMoveSlotWidth(cell: number, buttonCount: 1 | 2): number {
+/** 并排时两个按钮平分外层，中间不留缝。只有一个，或上下排时，每个都占满整行。 */
+export function editMoveSlotWidth(cell: number, buttonCount: 1 | 2, axis: 'row' | 'column' = 'row'): number {
   const row = cell + EDIT_IMAGE_GAP;
-  return buttonCount === 1 ? row : row / buttonCount;
+  if (axis === 'column' || buttonCount === 1) return row;
+  return row / buttonCount;
 }
 
-export function editMoveButtonStyle(): {
-  flexGrow: 1;
-  flexShrink: 1;
-  flexBasis: 0;
+export function editMoveButtonStyle(axis: 'row' | 'column'): {
   minWidth: number;
   minHeight: number;
   paddingHorizontal: number;
   overflow: 'hidden';
   alignItems: 'center';
   justifyContent: 'center';
+  flexGrow?: 1;
+  flexShrink?: 1;
+  flexBasis?: 0;
+  alignSelf?: 'stretch';
+  width?: '100%';
 } {
-  return {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
+  const shared = {
     minWidth: EDIT_MOVE_HIT,
     minHeight: EDIT_MOVE_HIT,
     paddingHorizontal: EDIT_MOVE_PAD,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
+    overflow: 'hidden' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   };
+  if (axis === 'column') return { ...shared, alignSelf: 'stretch', width: '100%' };
+  return { ...shared, flexGrow: 1, flexShrink: 1, flexBasis: 0 };
 }
 
 /** 编辑页图片区：一行最多三格，格子 1:1。高度按字号 1.0 的并排按钮行（48）算。 */

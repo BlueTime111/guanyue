@@ -54,6 +54,8 @@ type Styled = {
     style?: { flexWrap?: unknown; gap?: unknown; flexDirection?: unknown; width?: unknown };
     children?: unknown;
     accessibilityLabel?: unknown;
+    numberOfLines?: unknown;
+    maxFontSizeMultiplier?: unknown;
     width?: unknown;
     height?: unknown;
     radius?: unknown;
@@ -110,7 +112,7 @@ describe('编辑页缩略图', () => {
       expect(moveRow?.props.style?.gap).toBeUndefined();
       const buttons = childList(moveRow?.props.children);
       for (const button of buttons) {
-        expect(button.props.style).toEqual(editMoveButtonStyle());
+        expect(button.props.style).toEqual(editMoveButtonStyle('row'));
       }
       const labels = buttons.map((button) => String(button.props.accessibilityLabel));
       if (index === 1) expect(labels).toEqual(['第 2 张图片前移', '第 2 张图片后移']);
@@ -118,43 +120,80 @@ describe('编辑页缩略图', () => {
     renderer.act(() => tree.unmount());
   });
 
-  it('IMG-24 360dp 下字号 1.0 和 2.0 都并排，点击区在父视图内', () => {
+  it('IMG-24 360×640 下字号 1.3 并排、2.0 上下排，点击区不压出本格', () => {
+    const screen = { width: 360, height: 640 };
+    expect(CONTENT_WIDTH).toBe(screen.width - 16 * 2 - 18 * 2);
     const source = readFileSync(join(process.cwd(), 'src/screens/DraftThumbs.tsx'), 'utf8');
+    const imageSource = readFileSync(join(process.cwd(), 'src/image.ts'), 'utf8');
     expect(source).not.toContain('maxFontSizeMultiplier');
-    expect(source).not.toContain("flexDirection: 'column'");
+    expect(imageSource).not.toContain('maxFontSizeMultiplier');
     const cell = Math.floor((CONTENT_WIDTH - EDIT_IMAGE_GAP * 2) / 3);
     const parent = editThumbFrame(cell).width;
-    const style = editMoveButtonStyle();
-    expect(style.minWidth).toBe(48);
-    expect(style.minHeight).toBe(48);
-    expect(style.paddingHorizontal).toBeGreaterThan(0);
-    expect(style.flexBasis).toBe(0);
-    expect(editMoveSlotWidth(cell, 2)).toBe(50);
-    expect(editMoveSlotWidth(cell, 2) * 2).toBeLessThanOrEqual(parent);
-    expect(editMoveSlotWidth(cell, 1)).toBe(parent);
-    for (const fontScale of [1, 2]) {
-      expect(editMoveAxis(fontScale)).toBe('row');
-      const tree = render(fontScale);
-      const cells = childList(tree.root.findAllByType('View')[0]?.props.children);
-      cells.forEach((item, index) => {
-        expect(item.props.style?.width).toBe(parent);
-        const moveRow = childList(item.props.children)[1];
-        expect(moveRow?.props.style?.flexDirection).toBe('row');
-        const buttons = childList(moveRow?.props.children);
-        const count = buttons.length as 1 | 2;
-        const slot = editMoveSlotWidth(cell, count);
-        let cursor = 0;
-        for (const button of buttons) {
-          expect(button.props.style).toEqual(style);
-          const hit: [number, number] = [cursor, cursor + slot];
-          expect(hit[0]).toBeGreaterThanOrEqual(0);
-          expect(hit[1]).toBeLessThanOrEqual(parent);
-          cursor = hit[1];
-        }
-        expect(cursor).toBe(parent);
-        if (index === 1) expect(buttons).toHaveLength(2);
-      });
-      renderer.act(() => tree.unmount());
+    expect(editMoveAxis(1.3)).toBe('row');
+    expect(editMoveAxis(2)).toBe('column');
+    const rowStyle = editMoveButtonStyle('row');
+    const columnStyle = editMoveButtonStyle('column');
+    expect(rowStyle.minWidth).toBe(48);
+    expect(rowStyle.minHeight).toBe(48);
+    expect(rowStyle.flexBasis).toBe(0);
+    expect(columnStyle.minHeight).toBeGreaterThanOrEqual(48);
+    expect(columnStyle.width).toBe('100%');
+    expect(editMoveSlotWidth(cell, 2, 'row')).toBe(50);
+    expect(editMoveSlotWidth(cell, 2, 'row') * 2).toBeLessThanOrEqual(parent);
+    expect(editMoveSlotWidth(cell, 1, 'row')).toBe(parent);
+    expect(editMoveSlotWidth(cell, 2, 'column')).toBe(parent);
+    expect(editMoveSlotWidth(cell, 1, 'column')).toBe(parent);
+
+    const treeRow = render(1.3);
+    const rowCells = childList(treeRow.root.findAllByType('View')[0]?.props.children);
+    rowCells.forEach((item, index) => {
+      expect(item.props.style).toEqual({ width: parent, marginHorizontal: -4 });
+      const moveRow = childList(item.props.children)[1];
+      expect(moveRow?.props.style).toEqual({ flexDirection: 'row' });
+      expect(moveRow?.props.style?.gap).toBeUndefined();
+      const buttons = childList(moveRow?.props.children);
+      const count = buttons.length as 1 | 2;
+      const slot = editMoveSlotWidth(cell, count, 'row');
+      let cursor = 0;
+      for (const button of buttons) {
+        expect(button.props.style).toEqual(rowStyle);
+        const hit: [number, number] = [cursor, cursor + slot];
+        expect(hit[0]).toBeGreaterThanOrEqual(0);
+        expect(hit[1]).toBeLessThanOrEqual(parent);
+        cursor = hit[1];
+      }
+      expect(cursor).toBe(parent);
+      if (index === 0) expect(buttons).toHaveLength(1);
+      if (index === 1) expect(buttons).toHaveLength(2);
+      if (index === 2) expect(buttons).toHaveLength(1);
+    });
+    renderer.act(() => treeRow.unmount());
+
+    const treeColumn = render(2);
+    const columnCells = childList(treeColumn.root.findAllByType('View')[0]?.props.children);
+    columnCells.forEach((item, index) => {
+      expect(item.props.style).toEqual({ width: parent, marginHorizontal: -4 });
+      const moveRow = childList(item.props.children)[1];
+      expect(moveRow?.props.style).toEqual({ flexDirection: 'column' });
+      expect(moveRow?.props.style?.gap).toBeUndefined();
+      const buttons = childList(moveRow?.props.children);
+      const labels = buttons.map((button) => String(button.props.accessibilityLabel));
+      for (const button of buttons) {
+        expect(button.props.style).toEqual(columnStyle);
+        expect(editMoveSlotWidth(cell, 1, 'column')).toBe(parent);
+      }
+      if (index === 0) expect(labels).toEqual(['第 1 张图片后移']);
+      if (index === 1) expect(labels).toEqual(['第 2 张图片前移', '第 2 张图片后移']);
+      if (index === 2) expect(labels).toEqual(['第 3 张图片前移']);
+    });
+    const moveLabels = treeColumn.root.findAllByType('Text').map((node) => node.props.children);
+    for (const node of treeColumn.root.findAllByType('Text')) {
+      if (node.props.children === '前移' || node.props.children === '后移') {
+        expect(node.props.numberOfLines).toBe(1);
+        expect(node.props.maxFontSizeMultiplier).toBeUndefined();
+      }
     }
+    expect(moveLabels).toEqual(expect.arrayContaining(['前移', '后移']));
+    renderer.act(() => treeColumn.unmount());
   });
 });

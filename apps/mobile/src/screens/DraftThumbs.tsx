@@ -5,7 +5,7 @@ import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
 import { useFontScale } from '@/theme/scale';
 
-/** 编辑页一行三格。正方形 cover，圆角 12，间距 8。前移/后移并排，不改成上下排。 */
+/** 编辑页一行三格。正方形 cover，圆角 12，间距 8。字号 ≤1.3 时前移/后移并排，更大则上下排。 */
 export function DraftThumbs({
   images,
   width,
@@ -25,8 +25,8 @@ export function DraftThumbs({
 }) {
   const cell = width > 0 ? Math.floor((width - EDIT_IMAGE_GAP * 2) / 3) : 0;
   const frame = editThumbFrame(cell);
-  const moveStyle = editMoveButtonStyle();
   const axis = editMoveAxis(useFontScale());
+  const moveStyle = editMoveButtonStyle(axis);
   return (
     <View style={{ flexDirection: 'row', gap: EDIT_IMAGE_GAP }}>
       {images.map((image, index) => {
@@ -59,7 +59,7 @@ export function DraftThumbs({
                     accessibilityLabel={`第 ${order} 张图片前移`}
                     onPress={() => onMove(index, -1)}
                     style={moveStyle}>
-                    <Text style={{ color: ink, fontWeight: '600' }}>前移</Text>
+                    <Text numberOfLines={1} style={{ color: ink, fontWeight: '600' }}>前移</Text>
                   </Pressable>
                 ) : null}
                 {actions.later ? (
@@ -68,7 +68,7 @@ export function DraftThumbs({
                     accessibilityLabel={`第 ${order} 张图片后移`}
                     onPress={() => onMove(index, 1)}
                     style={moveStyle}>
-                    <Text style={{ color: ink, fontWeight: '600' }}>后移</Text>
+                    <Text numberOfLines={1} style={{ color: ink, fontWeight: '600' }}>后移</Text>
                   </Pressable>
                 ) : null}
               </View>
