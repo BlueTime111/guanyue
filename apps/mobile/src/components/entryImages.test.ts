@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 
 jest.mock('react-native', () => {
@@ -32,6 +34,22 @@ describe('正文插图', () => {
     expect(frames.map((node) => node.props.style?.aspectRatio)).toEqual([2, 0.75]);
     const images = tree!.root.findAllByType('Image');
     expect(images.every((node) => node.props.resizeMode === 'cover')).toBe(true);
+    renderer.act(() => tree.unmount());
+  });
+
+  it('IMG-F05 首帧就是最终比例，没有高度 0 的占位', () => {
+    const source = readFileSync(join(process.cwd(), 'src/components/EntryImages.tsx'), 'utf8');
+    expect(source).toContain('aspectRatio={ratio}');
+    expect(source).not.toContain('onLayout');
+    expect(source).not.toContain('height: 0');
+    let tree: { root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number; height?: number } } }[] }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(createElement(EntryImages, { paths: ['images/e/a.jpg'], sizes: [{ width: 1600, height: 900 }] }));
+    });
+    const frames = tree!.root.findAllByType('View').filter((node) => node.props.style?.aspectRatio != null);
+    expect(frames).toHaveLength(1);
+    expect(frames[0]?.props.style?.aspectRatio).toBeCloseTo(1600 / 900);
+    expect(frames[0]?.props.style?.height).toBeUndefined();
     renderer.act(() => tree.unmount());
   });
 });
