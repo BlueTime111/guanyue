@@ -69,7 +69,7 @@ function openZip(bytes: Uint8Array): { ok: true; files: Record<string, Uint8Arra
   return { ok: true, files };
 }
 
-function filesFor(backup: BackupFile, unpacked: Record<string, Uint8Array>): Record<string, Uint8Array> {
+function filesFor(backup: { entries: readonly { images: readonly string[] }[] }, unpacked: Record<string, Uint8Array>): Record<string, Uint8Array> {
   const files: Record<string, Uint8Array> = {};
   for (const entry of backup.entries) {
     for (const path of entry.images) {
