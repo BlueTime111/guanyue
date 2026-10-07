@@ -5,7 +5,7 @@ import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
 import { useFontScale } from '@/theme/scale';
 
-/** 编辑页一行三格。正方形 cover，圆角 12，间距 8。字号 ≤1.3 时前移/后移并排，更大则上下排。 */
+/** 编辑页一行三格。正方形 cover，圆角 12，间距 8。字号大于 1.3，或按钮行窄于 96，前移/后移上下排。 */
 export function DraftThumbs({
   images,
   width,
@@ -25,7 +25,7 @@ export function DraftThumbs({
 }) {
   const cell = width > 0 ? Math.floor((width - EDIT_IMAGE_GAP * 2) / 3) : 0;
   const frame = editThumbFrame(cell);
-  const axis = editMoveAxis(useFontScale());
+  const axis = editMoveAxis(useFontScale(), cell);
   const moveStyle = editMoveButtonStyle(axis);
   return (
     <View style={{ flexDirection: 'row', gap: EDIT_IMAGE_GAP }}>

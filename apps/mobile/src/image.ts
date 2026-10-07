@@ -107,10 +107,10 @@ export function editThumbFrame(cell: number): { width: number; marginHorizontal:
   return { width: cell + EDIT_IMAGE_GAP, marginHorizontal: -EDIT_IMAGE_GAP / 2 };
 }
 
-/** 字号倍数 ≤1.3 时前移/后移并排；大于 1.3 时上下排。 */
-export function editMoveAxis(fontScale: number): 'row' | 'column' {
-  if (!Number.isFinite(fontScale)) return 'row';
-  return fontScale > EDIT_MOVE_STACK_AFTER ? 'column' : 'row';
+/** 字号大于 1.3，或按钮行比两个 48 还窄，就改成上下排。 */
+export function editMoveAxis(fontScale: number, cell: number): 'row' | 'column' {
+  if (fontScale > EDIT_MOVE_STACK_AFTER || cell + EDIT_IMAGE_GAP < EDIT_MOVE_HIT * 2) return 'column';
+  return 'row';
 }
 
 /** 并排时两个按钮平分外层，中间不留缝。只有一个，或上下排时，每个都占满整行。 */

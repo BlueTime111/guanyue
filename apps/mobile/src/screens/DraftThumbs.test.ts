@@ -30,14 +30,14 @@ const images = [{ path: 'images/e/a.jpg' }, { path: 'images/e/b.jpg' }, { path: 
 /** 360 宽记录页图片区：屏宽 − 两侧卡片边距 − 两侧内边距。 */
 const CONTENT_WIDTH = 360 - 16 * 2 - 18 * 2;
 
-function render(fontScale = 1) {
+function render(fontScale = 1, width = CONTENT_WIDTH) {
   mockFontScale.value = fontScale;
   let tree: { root: { findAllByType: (type: string) => Styled[] }; unmount: () => void };
   renderer.act(() => {
     tree = renderer.create(
       createElement(DraftThumbs, {
         images,
-        width: CONTENT_WIDTH,
+        width,
         ink: '#3d7a5a',
         text: '#222',
         card: '#fff',
@@ -120,7 +120,7 @@ describe('编辑页缩略图', () => {
     renderer.act(() => tree.unmount());
   });
 
-  it('IMG-24 360×640 下字号 1.3 并排、2.0 上下排，点击区不压出本格', () => {
+  it('IMG-A10 IMG-24 360×640 下字号 1.3 并排、2.0 上下排，点击区不压出本格', () => {
     const screen = { width: 360, height: 640 };
     expect(CONTENT_WIDTH).toBe(screen.width - 16 * 2 - 18 * 2);
     const source = readFileSync(join(process.cwd(), 'src/screens/DraftThumbs.tsx'), 'utf8');
@@ -129,8 +129,9 @@ describe('编辑页缩略图', () => {
     expect(imageSource).not.toContain('maxFontSizeMultiplier');
     const cell = Math.floor((CONTENT_WIDTH - EDIT_IMAGE_GAP * 2) / 3);
     const parent = editThumbFrame(cell).width;
-    expect(editMoveAxis(1.3)).toBe('row');
-    expect(editMoveAxis(2)).toBe('column');
+    expect(editMoveAxis(1.3, cell)).toBe('row');
+    expect(editMoveAxis(2, cell)).toBe('column');
+    expect(editMoveAxis(1, cell)).toBe('row');
     const rowStyle = editMoveButtonStyle('row');
     const columnStyle = editMoveButtonStyle('column');
     expect(rowStyle.minWidth).toBe(48);
@@ -195,5 +196,48 @@ describe('编辑页缩略图', () => {
     }
     expect(moveLabels).toEqual(expect.arrayContaining(['前移', '后移']));
     renderer.act(() => treeColumn.unmount());
+  });
+
+  it('IMG-A10 320dp 字号 1.0 上下排且不压到隔壁格，360dp 字号 1.0 仍并排', () => {
+    const wide = 360 - 16 * 2 - 18 * 2;
+    const narrow = 320 - 16 * 2 - 18 * 2;
+    expect(wide).toBe(CONTENT_WIDTH);
+    expect(narrow).toBe(252);
+    const cellWide = Math.floor((wide - EDIT_IMAGE_GAP * 2) / 3);
+    const cellNarrow = Math.floor((narrow - EDIT_IMAGE_GAP * 2) / 3);
+    expect(cellWide).toBe(92);
+    expect(cellNarrow).toBe(78);
+    expect(cellWide + EDIT_IMAGE_GAP).toBeGreaterThanOrEqual(96);
+    expect(cellNarrow + EDIT_IMAGE_GAP).toBeLessThan(96);
+    expect(editMoveAxis(1, cellWide)).toBe('row');
+    expect(editMoveAxis(1, cellNarrow)).toBe('column');
+
+    const treeWide = render(1, wide);
+    const wideMove = childList(childList(treeWide.root.findAllByType('View')[0]?.props.children)[1]?.props.children)[1];
+    expect(wideMove?.props.style).toEqual({ flexDirection: 'row' });
+    renderer.act(() => treeWide.unmount());
+
+    const frame = editThumbFrame(cellNarrow).width;
+    expect(frame).toBe(86);
+    const gap = EDIT_IMAGE_GAP;
+    const tree = render(1, narrow);
+    const cells = childList(tree.root.findAllByType('View')[0]?.props.children);
+    expect(cells).toHaveLength(3);
+    cells.forEach((item, index) => {
+      expect(item.props.style).toEqual({ width: frame, marginHorizontal: -4 });
+      const moveRow = childList(item.props.children)[1];
+      expect(moveRow?.props.style).toEqual({ flexDirection: 'column' });
+      const buttons = childList(moveRow?.props.children);
+      const origin = index * (cellNarrow + gap);
+      for (const button of buttons) {
+        expect(button.props.style).toEqual(editMoveButtonStyle('column'));
+        const hit: [number, number] = [origin, origin + frame];
+        const nextImage = origin + cellNarrow + gap;
+        expect(hit[1]).toBeLessThanOrEqual(nextImage);
+        expect(hit[0]).toBeGreaterThanOrEqual(origin);
+      }
+      if (index === 1) expect(buttons).toHaveLength(2);
+    });
+    renderer.act(() => tree.unmount());
   });
 });
