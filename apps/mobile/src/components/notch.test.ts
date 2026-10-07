@@ -93,6 +93,12 @@ function expectTicketNotch(root: any, palette: { bg: string; cardLine: string })
     expect(straightSegmentCrosses(stroke.props.d, 0, 0, radius * 2)).toBe(false);
     expect(straightSegmentCrosses(stroke.props.d, radius, 0, radius * 2)).toBe(false);
   }
+  const overlays = root.findAll((node: any) => node.type === 'Svg' && node.props.testID === 'ticket-notch');
+  expect(overlays).toHaveLength(2);
+  for (const overlay of overlays) {
+    expect(flat(overlay.props.style).left).toBe(56 - radius + 1);
+    expect(overlay.props.pointerEvents).toBe('none');
+  }
 }
 
 function expectShareNotch(root: any, palette: { cardLine: string }) {

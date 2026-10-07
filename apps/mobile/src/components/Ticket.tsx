@@ -57,7 +57,7 @@ function Perforation({ height, inset, color }: { height: number; inset: number; 
   );
 }
 
-/** 画在卡片外侧。安卓 overflow:hidden 把子节点裁进边框内侧，里面的圆盖不住描边。 */
+/** 画在卡片外侧，左缘再让开 1px 描边，圆心才落在存根边上。安卓 overflow:hidden 把子节点裁进边框内侧，里面的圆盖不住描边。 */
 function NotchOverlay({ radius, stub, edge, palette }: { radius: number; stub: number; edge: 'top' | 'bottom'; palette: Palette }) {
   const cy = edge === 'top' ? 0 : radius;
   return (
@@ -68,7 +68,7 @@ function NotchOverlay({ radius, stub, edge, palette }: { radius: number; stub: n
       importantForAccessibility="no-hide-descendants"
       width={radius * 2}
       height={radius}
-      style={{ position: 'absolute', left: stub - radius, top: edge === 'top' ? 0 : undefined, bottom: edge === 'bottom' ? 0 : undefined }}>
+      style={{ position: 'absolute', left: stub - radius + 1, top: edge === 'top' ? 0 : undefined, bottom: edge === 'bottom' ? 0 : undefined }}>
       <Path d={innerNotchFill(radius, cy, radius, edge)} fill={palette.bg} stroke="none" />
       <Path d={innerNotchArc(radius, cy, radius, edge)} fill="none" stroke={palette.cardLine} strokeWidth={1} />
     </Svg>
