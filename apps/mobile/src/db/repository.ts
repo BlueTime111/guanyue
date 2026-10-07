@@ -1,4 +1,4 @@
-import { normalizeNote, normalizeTitle, trimTitleEdges, type Entry, type ImageSize, type Work, type WorkType } from '@guanyue/shared';
+import { FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH, normalizeNote, normalizeTitle, trimTitleEdges, type Entry, type ImageSize, type Work, type WorkType } from '@guanyue/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { notifyChanged } from '@/db/signal';
@@ -72,7 +72,7 @@ async function loadImageMap(db: SQLiteDatabase): Promise<Map<string, StoredImage
   return map;
 }
 
-async function writeImages(db: SQLiteDatabase, entryId: string, images: readonly string[], sizes?: readonly ImageSize[]): Promise<void> {
+async function writeImages(db: SQLiteDatabase, entryId: string, images: readonly string[], sizes?: readonly (ImageSize | null)[]): Promise<void> {
   await db.runAsync('DELETE FROM entry_images WHERE entry_id = ?', [entryId]);
   for (let index = 0; index < images.length; index += 1) {
     const width = sizes?.[index]?.width;
@@ -234,13 +234,32 @@ export async function deleteEntry(db: SQLiteDatabase, id: string): Promise<strin
   return images.map((image) => image.path);
 }
 
-/** 正文或插图有变化才写。两边正文都先去掉首尾空白。只改图也更新 updatedAt。 */
-function sizesAligned(paths: readonly string[], current: Entry, next?: readonly ImageSize[]): ImageSize[] {
-  if (next && next.length === paths.length) return next.map((size) => sizeOrFallback(size.width, size.height));
-  return paths.map((path) => {
-    const index = current.images.indexOf(path);
-    const known = index >= 0 ? current.imageSizes?.[index] : undefined;
-    return sizeOrFallback(known?.width, known?.height);
+function positiveSize(width: number | null | undefined, height: number | null | undefined): ImageSize | null {
+  if (width != null && height != null && width > 0 && height > 0) return { width, height };
+  return null;
+}
+
+/**
+ * 写入用库里的原始宽高。显示层的 16×9 不落库。
+ * 调用方带了尺寸时，只有正数才写；和显示兜底一样的 16×9，在原行仍未知时继续留 NULL。
+ */
+async function sizesAligned(db: SQLiteDatabase, entryId: string, paths: readonly string[], next?: readonly ImageSize[]): Promise<(ImageSize | null)[]> {
+  const rows = await db.getAllAsync<{ path: string; width: number | null; height: number | null }>(
+    'SELECT path, width, height FROM entry_images WHERE entry_id = ? ORDER BY position',
+    [entryId],
+  );
+  const stored = new Map<string, { width: number | null; height: number | null }>();
+  for (const row of rows) {
+    if (!stored.has(row.path)) stored.set(row.path, row);
+  }
+  const proposed = next && next.length === paths.length;
+  return paths.map((path, index) => {
+    const fromDb = positiveSize(stored.get(path)?.width, stored.get(path)?.height);
+    const size = proposed ? positiveSize(next[index]?.width, next[index]?.height) : fromDb;
+    if (!size) return null;
+    const displayFallback = size.width === FALLBACK_IMAGE_WIDTH && size.height === FALLBACK_IMAGE_HEIGHT;
+    if (displayFallback && !fromDb) return null;
+    return size;
   });
 }
 
@@ -259,7 +278,7 @@ export async function saveEntryEdit(
   if (noteSame && imagesSame) return;
   await db.withTransactionAsync(async () => {
     await db.runAsync('UPDATE entries SET note = ?, updated_at = ? WHERE id = ?', [noteSame ? current.note : note, updatedAt, id]);
-    await writeImages(db, id, images, sizesAligned(images, current, imageSizes));
+    await writeImages(db, id, images, await sizesAligned(db, id, images, imageSizes));
   });
   notifyChanged();
 }

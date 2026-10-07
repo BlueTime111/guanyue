@@ -1,4 +1,9 @@
+jest.mock('expo-file-system', () => ({ File: class {}, Directory: class {}, Paths: { document: {} } }));
+
 import { TIMELINE_FETCH_SIZE, isEntryEdited, pageFromFetch } from '@guanyue/shared';
+
+import { backfillImageSizes } from '@/images/backfill';
+import { minimalJpeg } from '@/images/pixels';
 
 import { initDatabase } from './migrate';
 import { openMemoryDatabase } from './memory-sqlite';
@@ -222,6 +227,37 @@ describe('作品和记录', () => {
     expect(edited?.updatedAt).toBe(40);
     expect(edited?.images).toEqual(['images/e1/1.jpg', 'images/e1/0.jpg']);
     expect(edited?.recordedAt).toBe(20);
+    sqlite.close();
+  });
+
+  it('IMG-A03 编辑旧记录后未知尺寸仍是 NULL，之后还能被 backfill 补上', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, {
+      id: 'e1',
+      workId: 'w1',
+      note: '旧',
+      recordedAt: 20,
+      updatedAt: 20,
+      images: ['images/e1/known.jpg', 'images/e1/old.jpg'],
+      imageSizes: [{ width: 640, height: 480 }],
+    });
+    const shown = await getEntry(db, 'e1');
+    expect(shown?.imageSizes).toEqual([
+      { width: 640, height: 480 },
+      { width: 16, height: 9 },
+    ]);
+    await saveEntryEdit(db, 'e1', '改过', ['images/e1/known.jpg', 'images/e1/old.jpg'], 50, shown?.imageSizes);
+    expect(sqlite.prepare('SELECT path, width, height FROM entry_images ORDER BY position').all()).toEqual([
+      { path: 'images/e1/known.jpg', width: 640, height: 480 },
+      { path: 'images/e1/old.jpg', width: null, height: null },
+    ]);
+    await backfillImageSizes(db, async (path) => (path.endsWith('old.jpg') ? minimalJpeg(900, 1600) : null));
+    expect(sqlite.prepare('SELECT path, width, height FROM entry_images ORDER BY position').all()).toEqual([
+      { path: 'images/e1/known.jpg', width: 640, height: 480 },
+      { path: 'images/e1/old.jpg', width: 900, height: 1600 },
+    ]);
     sqlite.close();
   });
 
