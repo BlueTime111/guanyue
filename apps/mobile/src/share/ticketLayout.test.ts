@@ -56,8 +56,8 @@ function renderTicket(props: Record<string, unknown>) {
 }
 
 describe('分享图 A 竖版票根', () => {
-  it('短内容高度是 1502，头部没有时间，存根有日期和时间', () => {
-    const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 1, fullInApp: false, imageCount: 1 });
+  it('短内容按 16:9 槽高 527，画布是 1503，头部没有时间，存根有日期和时间', () => {
+    const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 1, fullInApp: false, imageHeights: [527] });
     const tree = renderTicket({
       title: '哆啦',
       note: '想起那时候',
@@ -66,8 +66,8 @@ describe('分享图 A 竖版票根', () => {
     });
     const canvas = tree.root.findByProps({ testID: 'share-canvas' });
     const stub = tree.root.findByProps({ testID: 'share-stub' });
-    expect(metrics.height).toBe(1502);
-    expect(canvas.props.style.height).toBe(1502);
+    expect(metrics.height).toBe(1503);
+    expect(canvas.props.style.height).toBe(1503);
     expect(metrics.stubTop - metrics.contentBottom).toBeGreaterThanOrEqual(SHARE_BEFORE_STUB_PX);
     expectStubFlush(canvas, stub);
     const header = textsUnder(tree.root.findByProps({ testID: 'share-header' }));
@@ -77,10 +77,10 @@ describe('分享图 A 竖版票根', () => {
     expect(stubText).toContain('哆啦 · 漫画');
   });
 
-  it('8 行截断加 3 张图高度是 3230，存根贴底', () => {
+  it('8 行截断加 3 张图高度是 3233，存根贴底', () => {
     const lines = ['一', '二', '三', '四', '五', '六', '七', '八…'];
-    const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 8, fullInApp: true, imageCount: 3 });
-    expect(metrics.height).toBe(3230);
+    const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 8, fullInApp: true, imageHeights: [527, 527, 527] });
+    expect(metrics.height).toBe(3233);
     expect(metrics.stubTop - metrics.contentBottom).toBeGreaterThanOrEqual(SHARE_BEFORE_STUB_PX);
     expect(metrics.stubTop + 220).toBe(metrics.height);
     const tree = renderTicket({
@@ -91,14 +91,14 @@ describe('分享图 A 竖版票根', () => {
     });
     const canvas = tree.root.findByProps({ testID: 'share-canvas' });
     const stub = tree.root.findByProps({ testID: 'share-stub' });
-    expect(canvas.props.style.height).toBe(3230);
+    expect(canvas.props.style.height).toBe(3233);
     expectStubFlush(canvas, stub);
     expect(textsUnder(canvas)).toContain('全文见 App');
     expect(LONG_NOTE.length).toBeGreaterThan(8);
   });
 
   it('正文为空时不画正文，高度仍是 1440，撕线前至少留 64', () => {
-    const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 0, fullInApp: false, imageCount: 0 });
+    const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 0, fullInApp: false, imageHeights: [] });
     const tree = renderTicket({
       title: '哆啦',
       note: '   ',

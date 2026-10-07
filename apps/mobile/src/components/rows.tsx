@@ -312,6 +312,7 @@ export function DetailTicket({
   updatedAt,
   note,
   images = [],
+  imageSizes,
   now,
   timeZone,
   expanded,
@@ -322,6 +323,7 @@ export function DetailTicket({
   updatedAt: number;
   note: string;
   images?: readonly string[];
+  imageSizes?: readonly { width: number; height: number }[];
   now: number;
   timeZone: string;
   expanded: boolean;
@@ -380,7 +382,7 @@ export function DetailTicket({
         <View>
           <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} floating />
           {note ? <FoldingNote text={note} expanded={expanded} onToggle={onToggle} avoidRight={22} /> : null}
-          <EntryImages paths={images} />
+          <EntryImages paths={images} sizes={imageSizes} />
         </View>
       }
     />
@@ -393,6 +395,7 @@ export function TimelineTicket({
   recordedAt,
   note,
   images = [],
+  imageSizes,
   timeZone,
   expanded,
   onToggle,
@@ -404,6 +407,7 @@ export function TimelineTicket({
   recordedAt: number;
   note: string;
   images?: readonly string[];
+  imageSizes?: readonly { width: number; height: number }[];
   timeZone: string;
   expanded: boolean;
   onToggle: (expand: boolean) => void;
@@ -503,7 +507,7 @@ export function TimelineTicket({
                   }
                 />
               ) : null}
-              <EntryImages paths={images} />
+              <EntryImages paths={images} sizes={imageSizes} />
             </View>
             <Pressable
               accessibilityRole="link"

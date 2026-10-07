@@ -236,6 +236,7 @@ export default function TimelineScreen() {
                   recordedAt={item.item.recordedAt}
                   note={item.item.note}
                   images={item.item.images}
+                  imageSizes={item.item.imageSizes}
                   timeZone={timeZone}
                   expanded={expanded.has(item.item.id)}
                   onToggle={(next) => toggle(item.item.id, next)}
@@ -302,6 +303,7 @@ export default function TimelineScreen() {
         note={shareItem.note}
         recordedAt={shareItem.recordedAt}
         images={shareItem.images}
+        imageSizes={shareItem.imageSizes}
       />
       ) : null}
       <Dialog

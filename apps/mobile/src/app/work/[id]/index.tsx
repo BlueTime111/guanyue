@@ -171,6 +171,7 @@ export default function WorkDetailScreen() {
               updatedAt={item.updatedAt}
               note={item.note}
               images={item.images}
+              imageSizes={item.imageSizes}
               now={now}
               timeZone={timeZone}
               expanded={expanded.has(item.id)}
@@ -214,6 +215,7 @@ export default function WorkDetailScreen() {
         note={shareEntry?.note ?? ''}
         recordedAt={shareEntry?.recordedAt ?? 0}
         images={shareEntry.images}
+        imageSizes={shareEntry.imageSizes}
       />
       ) : null}
       <Dialog

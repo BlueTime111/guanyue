@@ -11,6 +11,7 @@ import {
 } from '@guanyue/shared';
 
 import { jpegPixelSize } from '@/images/pixels';
+import { resolveImageSizes } from '@/backup/sizes';
 
 export interface BackupPackage {
   backup: BackupFile;
@@ -88,7 +89,14 @@ function packageFromFiles(files: Record<string, Uint8Array>): ({ ok: true } & Ba
       if (!data || !jpegPixelSize(data)) return badImages();
     }
   }
-  return { ok: true, backup: parsed.backup, files: filesFor(parsed.backup, files) };
+  const backup = {
+    ...parsed.backup,
+    entries: parsed.backup.entries.map((entry) => ({
+      ...entry,
+      imageSizes: resolveImageSizes(entry.images, entry.imageSizes, files),
+    })),
+  };
+  return { ok: true, backup, files: filesFor(backup, files) };
 }
 
 export function readBackupZip(bytes: Uint8Array): BackupResult {
@@ -114,7 +122,17 @@ export function interpretBackup(bytes: Uint8Array): ({ ok: true } & BackupPackag
   if (looksLikeJson(bytes)) {
     const parsed = parseBackup(new TextDecoder().decode(bytes));
     if (!parsed.ok) return parsed;
-    return { ok: true, backup: parsed.backup, files: {} };
+    return {
+      ok: true,
+      backup: {
+        ...parsed.backup,
+        entries: parsed.backup.entries.map((entry) => ({
+          ...entry,
+          imageSizes: resolveImageSizes(entry.images, entry.imageSizes, {}),
+        })),
+      },
+      files: {},
+    };
   }
   const opened = openZip(bytes);
   if (!opened.ok) return opened;

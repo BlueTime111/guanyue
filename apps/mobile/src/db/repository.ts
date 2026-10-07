@@ -1,4 +1,4 @@
-import { normalizeNote, normalizeTitle, trimTitleEdges, type Entry, type Work, type WorkType } from '@guanyue/shared';
+import { normalizeNote, normalizeTitle, trimTitleEdges, type Entry, type ImageSize, type Work, type WorkType } from '@guanyue/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { notifyChanged } from '@/db/signal';
@@ -29,14 +29,26 @@ function toWork(row: WorkRow): Work {
   };
 }
 
-function toEntry(row: EntryRow, images: readonly string[] = []): Entry {
+interface StoredImage {
+  path: string;
+  width: number;
+  height: number;
+}
+
+function sizeOrFallback(width: number | null | undefined, height: number | null | undefined): ImageSize {
+  if (width != null && height != null && width > 0 && height > 0) return { width, height };
+  return { width: 16, height: 9 };
+}
+
+function toEntry(row: EntryRow, images: readonly StoredImage[] = []): Entry {
   return {
     id: row.id,
     workId: row.work_id,
     note: row.note,
     recordedAt: row.recorded_at,
     updatedAt: row.updated_at,
-    images: [...images],
+    images: images.map((image) => image.path),
+    imageSizes: images.map((image) => ({ width: image.width, height: image.height })),
   };
 }
 
@@ -44,23 +56,33 @@ interface ImageRow {
   entry_id: string;
   position: number;
   path: string;
+  width: number | null;
+  height: number | null;
 }
 
-async function loadImageMap(db: SQLiteDatabase): Promise<Map<string, string[]>> {
-  const rows = await db.getAllAsync<ImageRow>('SELECT entry_id, position, path FROM entry_images ORDER BY entry_id, position');
-  const map = new Map<string, string[]>();
+async function loadImageMap(db: SQLiteDatabase): Promise<Map<string, StoredImage[]>> {
+  const rows = await db.getAllAsync<ImageRow>('SELECT entry_id, position, path, width, height FROM entry_images ORDER BY entry_id, position');
+  const map = new Map<string, StoredImage[]>();
   for (const row of rows) {
     const list = map.get(row.entry_id) ?? [];
-    list.push(row.path);
+    const size = sizeOrFallback(row.width, row.height);
+    list.push({ path: row.path, width: size.width, height: size.height });
     map.set(row.entry_id, list);
   }
   return map;
 }
 
-async function writeImages(db: SQLiteDatabase, entryId: string, images: readonly string[]): Promise<void> {
+async function writeImages(db: SQLiteDatabase, entryId: string, images: readonly string[], sizes?: readonly ImageSize[]): Promise<void> {
   await db.runAsync('DELETE FROM entry_images WHERE entry_id = ?', [entryId]);
   for (let index = 0; index < images.length; index += 1) {
-    await db.runAsync('INSERT INTO entry_images (entry_id, position, path) VALUES (?, ?, ?)', [entryId, index, images[index]]);
+    const size = sizeOrFallback(sizes?.[index]?.width, sizes?.[index]?.height);
+    await db.runAsync('INSERT INTO entry_images (entry_id, position, path, width, height) VALUES (?, ?, ?, ?, ?)', [
+      entryId,
+      index,
+      images[index],
+      size.width,
+      size.height,
+    ]);
   }
 }
 
@@ -83,14 +105,14 @@ export async function insertWorkOnce(db: SQLiteDatabase, work: Work): Promise<vo
   }
 }
 
-export async function insertEntry(db: SQLiteDatabase, entry: Omit<Entry, 'images'> & { images?: readonly string[] }): Promise<void> {
+export async function insertEntry(db: SQLiteDatabase, entry: Omit<Entry, 'images' | 'imageSizes'> & { images?: readonly string[]; imageSizes?: readonly ImageSize[] }): Promise<void> {
   const images = entry.images ?? [];
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       'INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES (?, ?, ?, ?, ?)',
       [entry.id, entry.workId, entry.note, entry.recordedAt, entry.updatedAt],
     );
-    await writeImages(db, entry.id, images);
+    await writeImages(db, entry.id, images, entry.imageSizes);
   });
   notifyChanged();
 }
@@ -207,16 +229,26 @@ export async function deleteEntry(db: SQLiteDatabase, id: string): Promise<strin
     await db.runAsync('DELETE FROM entries WHERE id = ?', [id]);
   });
   notifyChanged();
-  return [...images];
+  return images.map((image) => image.path);
 }
 
 /** 正文或插图有变化才写。两边正文都先去掉首尾空白。只改图也更新 updatedAt。 */
+function sizesAligned(paths: readonly string[], current: Entry, next?: readonly ImageSize[]): ImageSize[] {
+  if (next && next.length === paths.length) return next.map((size) => sizeOrFallback(size.width, size.height));
+  return paths.map((path) => {
+    const index = current.images.indexOf(path);
+    const known = index >= 0 ? current.imageSizes?.[index] : undefined;
+    return sizeOrFallback(known?.width, known?.height);
+  });
+}
+
 export async function saveEntryEdit(
   db: SQLiteDatabase,
   id: string,
   note: string,
   images: readonly string[],
   updatedAt: number,
+  imageSizes?: readonly ImageSize[],
 ): Promise<void> {
   const current = await getEntry(db, id);
   if (!current) return;
@@ -225,7 +257,7 @@ export async function saveEntryEdit(
   if (noteSame && imagesSame) return;
   await db.withTransactionAsync(async () => {
     await db.runAsync('UPDATE entries SET note = ?, updated_at = ? WHERE id = ?', [noteSame ? current.note : note, updatedAt, id]);
-    await writeImages(db, id, images);
+    await writeImages(db, id, images, sizesAligned(images, current, imageSizes));
   });
   notifyChanged();
 }
@@ -314,7 +346,7 @@ export async function replaceLibrary(db: SQLiteDatabase, works: readonly Work[],
         entry.recordedAt,
         entry.updatedAt,
       ]);
-      await writeImages(db, entry.id, entry.images ?? []);
+      await writeImages(db, entry.id, entry.images ?? [], entry.imageSizes);
     }
   });
   notifyChanged();

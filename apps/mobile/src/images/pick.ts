@@ -1,11 +1,13 @@
-import { manipulateAsync, SaveFormat, type Action } from 'expo-image-manipulator';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
-import { Image } from 'react-native';
+import { Image, Platform } from 'react-native';
 
-import { IMAGE_JPEG_QUALITY, planCenterCrop, preferImagePickFailure } from '@/image';
-import { stripJpegExif } from '@/images/exif';
+import { IMAGE_JPEG_QUALITY, preferImagePickFailure, type DraftImage } from '@/image';
+import { readJpegOrientation, stripJpegExif } from '@/images/exif';
 import { removeImages, tempImageRelative, writeImageBytes } from '@/images/files';
+import { masterActions } from '@/images/orient';
+import { jpegPixelSize, storedPixelSize } from '@/images/pixels';
 import { prepareStillBytes } from '@/images/still';
 import { createId } from '@/lib/id';
 
@@ -44,20 +46,26 @@ async function stillUri(uri: string, width: number, height: number): Promise<{ u
   };
 }
 
-async function storeCropped(uri: string, width: number, height: number): Promise<string> {
+async function storeCropped(uri: string, width: number, height: number): Promise<DraftImage> {
   let stripped: Uint8Array;
+  let measured = { width: 16, height: 9 };
   let cleanup = () => {};
   try {
     const prepared = await stillUri(uri, width, height);
     cleanup = prepared.cleanup;
-    const size = await sizeOf(prepared.uri, prepared.width, prepared.height);
-    const plan = planCenterCrop(size.width, size.height);
-    const actions: Action[] = [{ crop: { originX: plan.originX, originY: plan.originY, width: plan.width, height: plan.height } }];
-    if (plan.outputWidth !== plan.width || plan.outputHeight !== plan.height) {
-      actions.push({ resize: { width: plan.outputWidth, height: plan.outputHeight } });
-    }
-    const saved = await manipulateAsync(prepared.uri, actions, { compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
+    const bytes = await new File(prepared.uri).bytes();
+    const header = jpegPixelSize(bytes);
+    const sensed = header ?? (await sizeOf(prepared.uri, prepared.width || width, prepared.height || height));
+    const orientation = readJpegOrientation(bytes);
+    const plan = masterActions({
+      width: sensed.width,
+      height: sensed.height,
+      orientation,
+      platform: Platform.OS === 'ios' ? 'ios' : 'android',
+    });
+    const saved = await manipulateAsync(prepared.uri, plan.actions, { compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
     stripped = stripJpegExif(await new File(saved.uri).bytes());
+    measured = storedPixelSize(saved, stripped);
   } catch (error) {
     cleanup();
     if (error instanceof ImagePickError) throw error;
@@ -75,12 +83,12 @@ async function storeCropped(uri: string, width: number, height: number): Promise
     }
     throw new ImagePickError('write');
   }
-  return relative;
+  return { path: relative, width: measured.width, height: measured.height };
 }
 
-/** 相册选图，最多 remaining 张。取消时 paths 为空。不打开相机。读失败或写盘失败时带上已处理好的路径。 */
-export async function pickRecordImages(remaining: number): Promise<{ paths: string[]; overflow: boolean; failure: 'read' | 'write' | null }> {
-  if (remaining <= 0) return { paths: [], overflow: false, failure: null };
+/** 相册选图，最多 remaining 张。取消时 images 为空。不打开相机。读失败或写盘失败时带上已处理好的图。 */
+export async function pickRecordImages(remaining: number): Promise<{ images: DraftImage[]; overflow: boolean; failure: 'read' | 'write' | null }> {
+  if (remaining <= 0) return { images: [], overflow: false, failure: null };
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsMultipleSelection: remaining > 1,
@@ -89,18 +97,18 @@ export async function pickRecordImages(remaining: number): Promise<{ paths: stri
     exif: false,
     legacy: false,
   });
-  if (result.canceled || result.assets.length === 0) return { paths: [], overflow: false, failure: null };
+  if (result.canceled || result.assets.length === 0) return { images: [], overflow: false, failure: null };
   const chosen = result.assets.filter((asset) => asset.uri);
   const overflow = chosen.length > remaining;
-  const paths: string[] = [];
+  const images: DraftImage[] = [];
   let failure: 'read' | 'write' | null = null;
   for (const asset of chosen.slice(0, remaining)) {
     if (!asset.uri) continue;
     try {
-      paths.push(await storeCropped(asset.uri, asset.width, asset.height));
+      images.push(await storeCropped(asset.uri, asset.width, asset.height));
     } catch (error) {
       failure = preferImagePickFailure(failure, error instanceof ImagePickError ? error.kind : 'read');
     }
   }
-  return { paths, overflow, failure };
+  return { images, overflow, failure };
 }

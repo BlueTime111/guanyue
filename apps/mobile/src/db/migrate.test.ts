@@ -31,7 +31,7 @@ describe('数据库迁移', () => {
     await initDatabase(db);
     await initDatabase(db);
     const row = sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
-    expect(row.count).toBe(2);
+    expect(row.count).toBe(3);
     sqlite.close();
   });
 
@@ -73,7 +73,7 @@ describe('数据库迁移', () => {
     expect(entry.note).toBe('旧记录');
     expect(theme.value).toBe('dark');
     expect(images.count).toBe(0);
-    expect(version.count).toBe(2);
+    expect(version.count).toBe(3);
     sqlite.close();
   });
 

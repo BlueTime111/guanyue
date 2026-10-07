@@ -39,6 +39,12 @@ installWebOutlineReset();
 async function openDatabase(db: SQLiteDatabase) {
   await initDatabase(db);
   try {
+    const { backfillImageSizes } = await import('@/images/backfill');
+    await backfillImageSizes(db);
+  } catch {
+    // 补宽高失败不挡住打开。展示时缺尺寸按 16:9。
+  }
+  try {
     const { listAllImagePaths } = await import('@/db/repository');
     const { sweepStartupImages } = await import('@/images/files');
     await sweepStartupImages(await listAllImagePaths(db));

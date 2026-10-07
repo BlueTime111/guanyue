@@ -104,6 +104,7 @@ export function SharePreview(props: {
   note: string;
   recordedAt: number;
   images: readonly string[];
+  imageSizes?: readonly { width: number; height: number }[];
 }) {
   const [barHeight, setBarHeight] = useState(0);
   return (
@@ -123,6 +124,7 @@ function SharePreviewBody({
   note,
   recordedAt,
   images,
+  imageSizes,
   onBarHeight,
 }: {
   visible: boolean;
@@ -132,6 +134,7 @@ function SharePreviewBody({
   note: string;
   recordedAt: number;
   images: readonly string[];
+  imageSizes?: readonly { width: number; height: number }[];
   onBarHeight: (height: number) => void;
 }) {
   const { palette, scheme } = useTheme();
@@ -456,6 +459,7 @@ function SharePreviewBody({
       note={note}
       layout={layout}
       images={layout ? images : []}
+      imageSizes={layout ? imageSizes : undefined}
       onMeasure={listen && layout == null && note.trim() ? measure : undefined}
       onImageLoad={
         listen && layout

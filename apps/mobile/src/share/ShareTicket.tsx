@@ -5,7 +5,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { shareEdgeNotch } from '@/components/notch';
 import { SERIF } from '@/components/Ticket';
-import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_HEIGHT_PX, SHARE_IMAGE_WIDTH_PX } from '@/image';
+import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, shareSlotHeight, type ImageSize } from '@/image';
 import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
 import {
@@ -137,6 +137,7 @@ export function ShareTicket({
   note,
   layout,
   images,
+  imageSizes,
   onMeasure,
   onImageLoad,
 }: {
@@ -148,6 +149,7 @@ export function ShareTicket({
   note: string;
   layout: ShareBodyLayout | null;
   images: readonly string[];
+  imageSizes?: readonly ImageSize[];
   onMeasure?: (lines: readonly string[]) => void;
   onImageLoad?: (slotKey: string) => void;
 }) {
@@ -155,11 +157,12 @@ export function ShareTicket({
   const [stubHeight, setStubHeight] = useState(SHARE_STUB_HEIGHT_PX);
   const showNote = Boolean(note.trim());
   const bodyLines = showNote && layout ? layout.lines.length : 0;
+  const imageHeights = images.map((_, index) => shareSlotHeight(imageSizes?.[index]?.width ?? 16, imageSizes?.[index]?.height ?? 9));
   const metrics = shareCanvasMetrics({
     titleLines,
     bodyLines,
     fullInApp: Boolean(showNote && layout?.fullInApp),
-    imageCount: images.length,
+    imageHeights,
     stubHeight,
   });
   const typeLabel = WORK_TYPE_LABEL[type];
@@ -205,7 +208,7 @@ export function ShareTicket({
       ) : null}
       {images.map((path, index) => (
         <View key={path} style={{ marginTop: index === 0 ? SHARE_IMAGE_GAP_BEFORE_PX : SHARE_IMAGE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX }}>
-          <ImageFrame uri={imageDisplayUri(path)} width={SHARE_IMAGE_WIDTH_PX} height={SHARE_IMAGE_HEIGHT_PX} radius={32} fadeDuration={0} onSettle={() => onImageLoad?.(`${path}-${index}`)} />
+          <ImageFrame uri={imageDisplayUri(path)} width={SHARE_IMAGE_WIDTH_PX} height={imageHeights[index] ?? shareSlotHeight(16, 9)} radius={32} fadeDuration={0} onSettle={() => onImageLoad?.(`${path}-${index}`)} />
         </View>
       ))}
       <View testID="share-stub" style={{ position: 'absolute', left: 0, width: SHARE_CANVAS_WIDTH_PX, top: metrics.stubTop, height: stubHeight }}>

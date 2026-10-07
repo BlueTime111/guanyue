@@ -1,3 +1,6 @@
+export type { ImageSize } from './aspect.ts';
+export { ASPECT_MAX, ASPECT_MIN, FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH, clampAspect, fallbackImageSize } from './aspect.ts';
+
 export type { Entry, Work, WorkType } from './types.ts';
 export { WORK_TYPE_LABEL, WORK_TYPES, isEntryEdited, isWorkType } from './types.ts';
 

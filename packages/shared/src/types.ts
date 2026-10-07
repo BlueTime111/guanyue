@@ -1,3 +1,5 @@
+import type { ImageSize } from './aspect.ts';
+
 /** 作品类型。不沿用 WatchLog 的 show / manga / book。 */
 export const WORK_TYPES = ['MANGA', 'MOVIE', 'SERIES'] as const;
 
@@ -30,6 +32,8 @@ export interface Entry {
   updatedAt: number;
   /** 0–3 个私有目录相对路径，按展示顺序。无图为 []。 */
   images: string[];
+  /** 与 images 等长。旧备份可以没有；缺了就从文件头补，再不行按 16:9。 */
+  imageSizes?: ImageSize[];
 }
 
 /** 作品详情里，改过正文才显示「已编辑」。 */

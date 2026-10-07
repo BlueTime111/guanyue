@@ -1,60 +1,35 @@
 import {
   IMAGE_MASTER_MAX_EDGE,
   addImageButtonState,
+  clampAspect,
   draftImageActions,
   imagePickFailureMessage,
+  planLongEdge,
   preferImagePickFailure,
   moveDraftImage,
-  planCenterCrop,
   removeDraftImage,
   removedImagePaths,
   sameImageList,
   shareEmptyBodyLabel,
+  shareSlotHeight,
   takeIncomingImages,
 } from './image';
 
-describe('16:9 居中裁切', () => {
-  it('3000×2000 裁掉上下多余，最长边收到 1920 且不放大', () => {
-    const plan = planCenterCrop(3000, 2000);
-    expect(plan.width).toBe(3000);
-    expect(plan.height).toBe(Math.round(3000 * 9 / 16));
-    expect(plan.originX).toBe(0);
-    expect(plan.originY).toBe(Math.floor((2000 - plan.height) / 2));
-    expect(plan.outputWidth).toBe(1920);
-    expect(plan.outputHeight).toBe(1080);
-    expect(Math.max(plan.outputWidth, plan.outputHeight)).toBeLessThanOrEqual(IMAGE_MASTER_MAX_EDGE);
-  });
-
-  it('800×1200 保持 16:9，最长边 800，不放大', () => {
-    const plan = planCenterCrop(800, 1200);
-    expect(plan.width).toBe(800);
-    expect(plan.height).toBe(450);
-    expect(plan.originX).toBe(0);
-    expect(plan.originY).toBe(375);
-    expect(plan.outputWidth).toBe(800);
-    expect(plan.outputHeight).toBe(450);
-  });
-
-  it('已经是 1920×1080 时原样落盘', () => {
-    expect(planCenterCrop(1920, 1080)).toEqual({
-      originX: 0,
-      originY: 0,
-      width: 1920,
-      height: 1080,
-      outputWidth: 1920,
-      outputHeight: 1080,
-    });
-  });
-
-  it('过宽的图裁左右', () => {
-    const plan = planCenterCrop(3200, 1000);
-    expect(plan.height).toBe(1000);
-    expect(plan.width).toBe(Math.round(1000 * 16 / 9));
-    expect(plan.originY).toBe(0);
-    expect(plan.originX).toBe(Math.floor((3200 - plan.width) / 2));
-    expect(plan.outputWidth).toBe(plan.width);
-    expect(plan.outputHeight).toBe(plan.height);
-    expect(Math.max(plan.outputWidth, plan.outputHeight)).toBeLessThanOrEqual(IMAGE_MASTER_MAX_EDGE);
+describe('显示比例', () => {
+  it('IMG-A01 3:1 显示成 2:1，1:3 显示成 3:4，存盘仍是原比例', () => {
+    expect(clampAspect(3000, 1000)).toBe(2);
+    expect(clampAspect(1000, 3000)).toBe(0.75);
+    expect(clampAspect(1000, 1000)).toBe(1);
+    const wide = planLongEdge(3000, 1000);
+    const tall = planLongEdge(1000, 3000);
+    expect(wide).toEqual({ width: 1920, height: 640 });
+    expect(tall).toEqual({ width: 640, height: 1920 });
+    expect(wide.width / wide.height).toBeCloseTo(3, 5);
+    expect(tall.height / tall.width).toBeCloseTo(3, 5);
+    expect(Math.max(wide.width, wide.height)).toBeLessThanOrEqual(IMAGE_MASTER_MAX_EDGE);
+    expect(planLongEdge(800, 600)).toEqual({ width: 800, height: 600 });
+    expect(shareSlotHeight(3000, 1000)).toBe(468);
+    expect(shareSlotHeight(1000, 3000)).toBe(1248);
   });
 });
 

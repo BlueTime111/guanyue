@@ -46,6 +46,13 @@ CREATE TABLE entry_images (
 );
 `,
   },
+  {
+    version: 3,
+    sql: `
+ALTER TABLE entry_images ADD COLUMN width INTEGER;
+ALTER TABLE entry_images ADD COLUMN height INTEGER;
+`,
+  },
 ];
 
 export async function initDatabase(db: SQLiteDatabase): Promise<void> {

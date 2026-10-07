@@ -1,4 +1,4 @@
-import { SHARE_CANVAS_MIN_HEIGHT_PX, SHARE_IMAGE_HEIGHT_PX } from '@/image';
+import { SHARE_CANVAS_MIN_HEIGHT_PX } from '@/image';
 
 /** 左右页边。内容宽 936，与插图槽同宽。 */
 export const SHARE_MARGIN_PX = 72;
@@ -21,7 +21,7 @@ export interface ShareCanvasInput {
   titleLines: number;
   bodyLines: number;
   fullInApp: boolean;
-  imageCount: number;
+  imageHeights: readonly number[];
   stubHeight?: number;
 }
 
@@ -35,9 +35,10 @@ export function shareCanvasMetrics(input: ShareCanvasInput): { height: number; s
     y += SHARE_BODY_GAP_PX + input.bodyLines * SHARE_BODY_LINE_PX;
     if (input.fullInApp) y += SHARE_FULL_BLOCK_PX;
   }
-  if (input.imageCount > 0) {
+  if (input.imageHeights.length > 0) {
     y += SHARE_IMAGE_GAP_BEFORE_PX;
-    y += input.imageCount * SHARE_IMAGE_HEIGHT_PX + Math.max(0, input.imageCount - 1) * SHARE_IMAGE_GAP_PX;
+    const stacked = input.imageHeights.reduce((sum, height) => sum + height, 0);
+    y += stacked + Math.max(0, input.imageHeights.length - 1) * SHARE_IMAGE_GAP_PX;
   }
   const contentBottom = y;
   const height = Math.max(contentBottom + SHARE_BEFORE_STUB_PX + stub, SHARE_CANVAS_MIN_HEIGHT_PX);

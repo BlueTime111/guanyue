@@ -1,3 +1,4 @@
+import type { ImageSize } from './aspect.ts';
 import { countGraphemes } from './grapheme.ts';
 import { isWorkType, type Entry, type Work, type WorkType } from './types.ts';
 
@@ -115,6 +116,22 @@ function checkImages(
   return { ok: true, images };
 }
 
+function isPositiveInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+/** 可选。缺省留给导入时从文件头补。有的话必须和 images 等长。 */
+function checkImageSizes(value: unknown, count: number): { ok: true; imageSizes?: ImageSize[] } | BackupFailure {
+  if (value == null) return { ok: true };
+  if (!Array.isArray(value) || value.length !== count) return fail('bad-images');
+  const imageSizes: ImageSize[] = [];
+  for (const item of value) {
+    if (!isObject(item) || !isPositiveInt(item.width) || !isPositiveInt(item.height)) return fail('bad-images');
+    imageSizes.push({ width: item.width, height: item.height });
+  }
+  return { ok: true, imageSizes };
+}
+
 function checkEntry(
   item: unknown,
   seen: ReadonlySet<string>,
@@ -142,7 +159,20 @@ function checkEntry(
   if (!workIds.has(workId)) return fail('orphan');
   const images = checkImages(item.images, files, schema, seenImages);
   if (!images.ok) return images;
-  return { ok: true, entry: { id, workId, note, recordedAt, updatedAt, images: images.images } };
+  const imageSizes = checkImageSizes(item.imageSizes, images.images.length);
+  if (!imageSizes.ok) return imageSizes;
+  return {
+    ok: true,
+    entry: {
+      id,
+      workId,
+      note,
+      recordedAt,
+      updatedAt,
+      images: images.images,
+      ...(imageSizes.imageSizes ? { imageSizes: imageSizes.imageSizes } : {}),
+    },
+  };
 }
 
 /** 校验备份。`app` 为 watchlog 时单独拒绝，不改当前数据。带图时必须传入包内文件集合。 */

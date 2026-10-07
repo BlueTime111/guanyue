@@ -1,57 +1,81 @@
-/** SHARE.md 规定的常量。记录内展示和分享长图共用同一份主图。 */
+import { ASPECT_MAX, ASPECT_MIN, clampAspect, FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH, type ImageSize } from '@guanyue/shared';
+
+export { ASPECT_MAX, ASPECT_MIN, clampAspect, FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH };
+export type { ImageSize };
+
+/** 编辑页缩略图仍暂时按 16:9 满宽，下一提交改成三格。 */
 export const IMAGE_ASPECT = 16 / 9;
 export const IMAGE_MASTER_MAX_EDGE = 1920;
 export const IMAGE_DISPLAY_RADIUS_DP = 12;
 export const IMAGE_MAX_PER_RECORD = 3;
 export const SHARE_CANVAS_WIDTH_PX = 1080;
 export const SHARE_CANVAS_MIN_HEIGHT_PX = 1440;
-/** 竖版票根正文宽，也是插图槽宽。16:9 → 936×526。 */
+/** 竖版票根正文宽，也是插图槽宽。高 = 936 / clampAspect。 */
 export const SHARE_IMAGE_WIDTH_PX = 936;
-export const SHARE_IMAGE_HEIGHT_PX = 526;
+export const SHARE_IMAGE_MIN_HEIGHT_PX = 468;
+export const SHARE_IMAGE_MAX_HEIGHT_PX = 1248;
 export const IMAGE_JPEG_QUALITY = 0.85;
 
-export interface CropPlan {
-  originX: number;
-  originY: number;
+export interface DraftImage {
+  path: string;
   width: number;
   height: number;
-  outputWidth: number;
-  outputHeight: number;
+}
+
+/** 分享槽高。最宽 2:1 是 468，最高 3:4 是 1248。 */
+export function shareSlotHeight(width: number, height: number): number {
+  return Math.round(SHARE_IMAGE_WIDTH_PX / clampAspect(width, height));
 }
 
 /**
- * 16:9 居中裁切，再把最长边收到 1920 以内。原图更小则不放大。
- * 宽高按像素取整，裁切框不超出原图。
+ * 只把最长边收到 1920，不改比例，也不放大。
+ * 宽高按像素取整。
  */
-export function planCenterCrop(srcWidth: number, srcHeight: number): CropPlan {
-  if (!(srcWidth > 0) || !(srcHeight > 0) || !Number.isFinite(srcWidth) || !Number.isFinite(srcHeight)) {
+export function planLongEdge(width: number, height: number, maxEdge = IMAGE_MASTER_MAX_EDGE): { width: number; height: number } {
+  if (!(width > 0) || !(height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) {
     throw new Error('图片尺寸无效');
   }
-  const width = Math.floor(srcWidth);
-  const height = Math.floor(srcHeight);
-  const target = IMAGE_ASPECT;
-  let cropW: number;
-  let cropH: number;
-  let originX: number;
-  let originY: number;
-  if (width / height > target) {
-    cropH = height;
-    cropW = Math.min(width, Math.round(height * target));
-    originX = Math.floor((width - cropW) / 2);
-    originY = 0;
-  } else {
-    cropW = width;
-    cropH = Math.min(height, Math.round(width / target));
-    originX = 0;
-    originY = Math.floor((height - cropH) / 2);
+  const nextWidth = Math.max(1, Math.round(width));
+  const nextHeight = Math.max(1, Math.round(height));
+  const longest = Math.max(nextWidth, nextHeight);
+  if (longest <= maxEdge) return { width: nextWidth, height: nextHeight };
+  const scale = maxEdge / longest;
+  return {
+    width: Math.max(1, Math.round(nextWidth * scale)),
+    height: Math.max(1, Math.round(nextHeight * scale)),
+  };
+}
+
+export function draftFromSaved(paths: readonly string[], sizes?: readonly ImageSize[]): DraftImage[] {
+  return paths.map((path, index) => ({
+    path,
+    width: sizes?.[index]?.width && sizes[index].width > 0 ? sizes[index].width : FALLBACK_IMAGE_WIDTH,
+    height: sizes?.[index]?.height && sizes[index].height > 0 ? sizes[index].height : FALLBACK_IMAGE_HEIGHT,
+  }));
+}
+
+/** 草稿里旧的纯路径，按已保存的尺寸补上；没有就 16:9。 */
+export function coerceDraftImages(value: unknown, saved: readonly DraftImage[]): DraftImage[] {
+  if (!Array.isArray(value)) return saved.slice();
+  const known = new Map(saved.map((item) => [item.path, item]));
+  const out: DraftImage[] = [];
+  for (const item of value) {
+    if (typeof item === 'string') {
+      out.push(known.get(item) ?? { path: item, width: FALLBACK_IMAGE_WIDTH, height: FALLBACK_IMAGE_HEIGHT });
+      continue;
+    }
+    if (!item || typeof item !== 'object' || typeof (item as { path?: unknown }).path !== 'string') continue;
+    const path = (item as { path: string }).path;
+    const width = (item as { width?: unknown }).width;
+    const height = (item as { height?: unknown }).height;
+    const fallback = known.get(path);
+    out.push({
+      path,
+      width: typeof width === 'number' && width > 0 ? width : (fallback?.width ?? FALLBACK_IMAGE_WIDTH),
+      height: typeof height === 'number' && height > 0 ? height : (fallback?.height ?? FALLBACK_IMAGE_HEIGHT),
+    });
   }
-  const longest = Math.max(cropW, cropH);
-  if (longest <= IMAGE_MASTER_MAX_EDGE) {
-    return { originX, originY, width: cropW, height: cropH, outputWidth: cropW, outputHeight: cropH };
-  }
-  const outputWidth = cropW >= cropH ? IMAGE_MASTER_MAX_EDGE : Math.max(1, Math.round(IMAGE_MASTER_MAX_EDGE * target));
-  const outputHeight = cropW >= cropH ? Math.max(1, Math.round(IMAGE_MASTER_MAX_EDGE / target)) : IMAGE_MASTER_MAX_EDGE;
-  return { originX, originY, width: cropW, height: cropH, outputWidth, outputHeight };
+  return out.slice(0, IMAGE_MAX_PER_RECORD);
 }
 
 /** 满 3 张仍可点，只变灰。读屏靠标签说「暂不可用」，不用 accessibilityState.disabled。 */

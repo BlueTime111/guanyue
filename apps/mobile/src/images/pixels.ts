@@ -1,3 +1,11 @@
+/** 落库宽高以最终 JPEG 的 SOF 为准。选图时的原始宽高不参与。 */
+export function storedPixelSize(manipulated: { width: number; height: number }, finalJpeg: Uint8Array): { width: number; height: number } {
+  const measured = jpegPixelSize(finalJpeg);
+  if (measured) return measured;
+  if (manipulated.width > 0 && manipulated.height > 0) return { width: Math.round(manipulated.width), height: Math.round(manipulated.height) };
+  return { width: 16, height: 9 };
+}
+
 /** 从 JPEG SOF 读出宽高。读不到就不是可恢复的插图。 */
 export function jpegPixelSize(bytes: Uint8Array): { width: number; height: number } | null {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;

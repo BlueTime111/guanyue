@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { insertEntry, saveEntryEdit } from '@/db/repository';
-import { removedImagePaths, sameImageList } from '@/image';
+import { removedImagePaths, sameImageList, type ImageSize } from '@/image';
 import { createId } from '@/lib/id';
 import { copyRelative, removeImages, tempImageRelative } from '@/images/files';
 
@@ -66,6 +66,7 @@ export async function commitEntryImages(input: {
   note: string;
   previous: readonly string[];
   draft: readonly string[];
+  draftSizes?: readonly ImageSize[];
   updatedAt: number;
   recordedAt: number;
   exists: boolean;
@@ -99,9 +100,10 @@ export async function commitEntryImages(input: {
         recordedAt: input.recordedAt,
         updatedAt: input.updatedAt,
         images: finals,
+        imageSizes: input.draftSizes,
       });
     } else if (input.noteChanged || imagesChanged) {
-      await saveEntryEdit(input.db, input.entryId, input.note, finals, input.updatedAt);
+      await saveEntryEdit(input.db, input.entryId, input.note, finals, input.updatedAt, input.draftSizes);
     }
   } catch (error) {
     await removeImages([...published, ...staged]);

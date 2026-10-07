@@ -26,7 +26,7 @@ import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getWork } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
-import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, draftImageActions, imagePickFailureMessage, moveDraftImage, removeDraftImage, sameImageList, takeIncomingImages } from '@/image';
+import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, coerceDraftImages, draftFromSaved, draftImageActions, imagePickFailureMessage, moveDraftImage, removeDraftImage, sameImageList, takeIncomingImages, type DraftImage } from '@/image';
 import { EntryImageCleanupError, commitEntryImages } from '@/images/commit';
 import { imageDisplayUri, removeImages } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
@@ -62,8 +62,8 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const [ready, setReady] = useState(false);
   const [note, setNote] = useState('');
   const [initialNote, setInitialNote] = useState('');
-  const [images, setImages] = useState<string[]>([]);
-  const [initialImages, setInitialImages] = useState<string[]>([]);
+  const [images, setImages] = useState<DraftImage[]>([]);
+  const [initialImages, setInitialImages] = useState<DraftImage[]>([]);
   const [imageWidth, setImageWidth] = useState(0);
   const [formId, setFormId] = useState(() => entryId ?? createId());
   const [recordedAt, setRecordedAt] = useState<number | null>(editing ? null : Date.now());
@@ -98,7 +98,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       }
       setWork(owner);
       if (entry) setRecordedAt(entry.recordedAt);
-      const savedImages = entry?.images ?? [];
+      const savedImages = draftFromSaved(entry?.images ?? [], entry?.imageSizes);
       const draftRaw = readMemoryDraft(draftKey);
       if (draftRaw) {
         try {
@@ -106,8 +106,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           if (!editing && draft.id) setFormId(draft.id);
           setNote(draft.note ?? entry?.note ?? '');
           setInitialNote(entry?.note ?? '');
-          const drafted = Array.isArray(draft.images) ? draft.images.filter((path): path is string => typeof path === 'string') : savedImages;
-          setImages(drafted.slice(0, IMAGE_MAX_PER_RECORD));
+          setImages(coerceDraftImages(draft.images, savedImages));
           setInitialImages(savedImages);
         } catch {
           setNote(entry?.note ?? '');
@@ -128,7 +127,9 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     };
   }, [db, draftKey, editing, entryId, workId]);
 
-  const dirty = normalizeNote(note) !== normalizeNote(initialNote) || !sameImageList(images, initialImages);
+  const imagePaths = images.map((image) => image.path);
+  const initialPaths = initialImages.map((image) => image.path);
+  const dirty = normalizeNote(note) !== normalizeNote(initialNote) || !sameImageList(imagePaths, initialPaths);
   useEffect(() => {
     if (!ready) return;
     rememberDraft(draftKey, JSON.stringify({ id: formId, note, images }), dirty);
@@ -173,7 +174,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     }
     setOver(false);
     const noteChanged = checked.note !== normalizeNote(initialNote);
-    const imagesChanged = !sameImageList(images, initialImages);
+    const imagesChanged = !sameImageList(imagePaths, initialPaths);
     setBusy(true);
     const targetId = editing && entryId ? entryId : formId;
     try {
@@ -183,8 +184,9 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         entryId: targetId,
         workId: work.id,
         note: checked.note,
-        previous: initialImages,
-        draft: images,
+        previous: initialPaths,
+        draft: imagePaths,
+        draftSizes: images.map((image) => ({ width: image.width, height: image.height })),
         updatedAt: savedAt,
         recordedAt: savedAt,
         exists,
@@ -217,7 +219,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       const picked = await pickRecordImages(room);
       let added = 0;
       setImages((current) => {
-        const accepted = takeIncomingImages(current.length, picked.paths);
+        const accepted = takeIncomingImages(current.length, picked.images);
         added = accepted.kept.length;
         return [...current, ...accepted.kept];
       });
@@ -231,9 +233,9 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   }
 
   function dropImage(index: number) {
-    const path = images[index];
+    const path = images[index]?.path;
     setImages((current) => removeDraftImage(current, index));
-    if (path && path.startsWith('images/tmp/') && !initialImages.includes(path)) void removeImages([path]);
+    if (path && path.startsWith('images/tmp/') && !initialPaths.includes(path)) void removeImages([path]);
   }
 
   if (!ready || !work || recordedAt == null) return <View style={{ flex: 1, backgroundColor: palette.bg }} />;
@@ -368,7 +370,8 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           <Text style={{ color: tooLong || over ? palette.danger : palette.text2, fontWeight: tooLong || over ? '600' : '400', fontSize: px(12) }}>{count} / 1000</Text>
         </View>
         <View onLayout={(event) => setImageWidth(event.nativeEvent.layout.width - 36)} style={{ paddingHorizontal: 18, paddingBottom: 16 }}>
-          {images.map((path, index) => {
+          {images.map((image, index) => {
+            const path = image.path;
             const thumbWidth = imageWidth > 0 ? imageWidth : 0;
             const thumbHeight = thumbWidth / IMAGE_ASPECT;
             const actions = draftImageActions(index, images.length);
@@ -457,7 +460,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           allowLeave.current = true;
           setAskLeave(false);
           clearMemoryDraft(draftKey);
-          void removeImages(images.filter((path) => !initialImages.includes(path)));
+          void removeImages(imagePaths.filter((path) => !initialPaths.includes(path)));
           const action = pending.current;
           if (action) navigation.dispatch(action);
           else router.back();
