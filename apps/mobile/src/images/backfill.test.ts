@@ -10,7 +10,7 @@ import { JPEG_HEADER_BYTES, clipJpegHeader } from '@/images/files';
 import { jpegPixelSize, minimalJpeg } from '@/images/pixels';
 
 describe('旧插图补宽高', () => {
-  it('IMG-A03 从文件头补上转正前就写在文件里的宽高，读不到则 16×9', async () => {
+  it('IMG-A03 从文件头补上宽高，读不到则保持空', async () => {
     const { sqlite, db } = openMemoryDatabase();
     sqlite.exec(`
       CREATE TABLE works (
@@ -51,7 +51,7 @@ describe('旧插图补宽高', () => {
     const rows = sqlite.prepare('SELECT path, width, height FROM entry_images ORDER BY position').all() as { path: string; width: number; height: number }[];
     expect(rows).toEqual([
       { path: 'images/e1/known.jpg', width: 900, height: 1600 },
-      { path: 'images/e1/missing.jpg', width: 16, height: 9 },
+      { path: 'images/e1/missing.jpg', width: null, height: null },
     ]);
     sqlite.close();
   });

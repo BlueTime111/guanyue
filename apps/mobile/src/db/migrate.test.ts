@@ -77,6 +77,49 @@ describe('数据库迁移', () => {
     sqlite.close();
   });
 
+  it('IMG-A03 升级后 entry_images 有可空的宽高列', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    sqlite.exec(`
+      CREATE TABLE works (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        type TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        work_id TEXT NOT NULL,
+        note TEXT NOT NULL,
+        recorded_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE app_meta (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE entry_images (
+        entry_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        path TEXT NOT NULL,
+        PRIMARY KEY (entry_id, position)
+      );
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+      INSERT INTO schema_migrations (version, applied_at) VALUES (1, 1), (2, 2);
+      INSERT INTO entry_images (entry_id, position, path) VALUES ('e1', 0, 'images/e1/0.jpg');
+    `);
+    await initDatabase(db);
+    const columns = sqlite.prepare('PRAGMA table_info(entry_images)').all() as { name: string; notnull: number }[];
+    const width = columns.find((column) => column.name === 'width');
+    const height = columns.find((column) => column.name === 'height');
+    expect(width?.notnull).toBe(0);
+    expect(height?.notnull).toBe(0);
+    const row = sqlite.prepare('SELECT width, height FROM entry_images').get() as { width: number | null; height: number | null };
+    expect(row).toEqual({ width: null, height: null });
+    sqlite.close();
+  });
+
   it('没有单独的降级路径', () => {
     const source = readFileSync(join(process.cwd(), 'src/db/migrate.ts'), 'utf8');
     expect(source).not.toMatch(/downgrade/i);

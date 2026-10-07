@@ -75,13 +75,15 @@ async function loadImageMap(db: SQLiteDatabase): Promise<Map<string, StoredImage
 async function writeImages(db: SQLiteDatabase, entryId: string, images: readonly string[], sizes?: readonly ImageSize[]): Promise<void> {
   await db.runAsync('DELETE FROM entry_images WHERE entry_id = ?', [entryId]);
   for (let index = 0; index < images.length; index += 1) {
-    const size = sizeOrFallback(sizes?.[index]?.width, sizes?.[index]?.height);
+    const width = sizes?.[index]?.width;
+    const height = sizes?.[index]?.height;
+    const known = width != null && height != null && width > 0 && height > 0;
     await db.runAsync('INSERT INTO entry_images (entry_id, position, path, width, height) VALUES (?, ?, ?, ?, ?)', [
       entryId,
       index,
       images[index],
-      size.width,
-      size.height,
+      known ? width : null,
+      known ? height : null,
     ]);
   }
 }

@@ -57,6 +57,7 @@ import { openMemoryDatabase } from '@/db/memory-sqlite';
 import { clearIncoming, promoteIncoming, readEntryImageFiles, readImageBytes, removeImages, stageIncoming, writeImageBytes } from '@/images/files';
 import { minimalJpeg } from '@/images/pixels';
 
+import { entriesForExport } from './sizes';
 import { interpretBackup, packBackupZip } from './zip';
 
 const work = { id: 'w1', title: '葬送的芙莉莲', type: 'MANGA' as const, createdAt: 10, updatedAt: 10 };
@@ -127,6 +128,54 @@ describe('备份导出后清空再恢复', () => {
     expect(await readImageBytes('images/e1/0.jpg')).toEqual(jpeg0);
     expect(await readImageBytes('images/e1/1.jpg')).toEqual(jpeg1);
     expect(await readImageBytes('images/e2/0.jpg')).toEqual(jpeg2);
+    sqlite.close();
+  });
+
+  it('IMG-A04 导出的 imageSizes 来自文件头，往返后仍是这些像素', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, {
+      id: 'e1',
+      workId: 'w1',
+      note: '有图',
+      recordedAt: 20,
+      updatedAt: 21,
+      images: ['images/e1/0.jpg'],
+    });
+    const jpeg = minimalJpeg(32, 16);
+    await writeImageBytes('images/e1/0.jpg', jpeg);
+    const stored = sqlite.prepare('SELECT width, height FROM entry_images').get() as { width: number | null; height: number | null };
+    expect(stored).toEqual({ width: null, height: null });
+    const library = await readLibrary(db);
+    const files = await readEntryImageFiles(library.entries);
+    expect(files).not.toBeNull();
+    const entries = entriesForExport(library.entries, files!);
+    expect(entries[0]?.imageSizes).toEqual([{ width: 32, height: 16 }]);
+    const zip = packBackupZip(
+      JSON.stringify({
+        app: 'guanyue',
+        schemaVersion: BACKUP_SCHEMA_VERSION,
+        exportedAt: 40,
+        works: library.works,
+        entries,
+      }),
+      files!,
+    );
+    await removeImages(['images/e1/0.jpg']);
+    await replaceLibrary(db, [], []);
+    const parsed = interpretBackup(zip);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.entries[0]?.imageSizes).toEqual([{ width: 32, height: 16 }]);
+    const paths = Object.keys(parsed.files);
+    await stageIncoming(parsed.files);
+    await replaceLibrary(db, parsed.backup.works, parsed.backup.entries);
+    await promoteIncoming(paths);
+    await clearIncoming(paths);
+    const restored = sqlite.prepare('SELECT width, height FROM entry_images').get() as { width: number; height: number };
+    expect(restored).toEqual({ width: 32, height: 16 });
+    expect(await readImageBytes('images/e1/0.jpg')).toEqual(jpeg);
     sqlite.close();
   });
 

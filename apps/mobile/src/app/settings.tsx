@@ -16,6 +16,7 @@ import { listAutoBackups, writeAutoBackup, type AutoBackupRow } from '@/backup/a
 import { restoreHasRoom } from '@/backup/room';
 import { backupDirectory } from '@/backup/directory';
 import { pickBackupBytes, saveBackupBytes, saveBackupFile } from '@/backup/transfer';
+import { entriesForExport } from '@/backup/sizes';
 import { interpretBackup, packBackupZip } from '@/backup/zip';
 import { Icon } from '@/components/Icon';
 import { Dialog, useToast } from '@/components/ui';
@@ -76,7 +77,7 @@ export default function SettingsScreen() {
         return;
       }
       const stamp = nowMs();
-      const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: library.entries };
+      const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: entriesForExport(library.entries, images) };
       const filename = exportFileName(stamp, timeZone);
       const result = await saveBackupBytes(filename, packBackupZip(JSON.stringify(file), images));
       if (!result.ok) {
@@ -170,7 +171,7 @@ export default function SettingsScreen() {
           schemaVersion: BACKUP_SCHEMA_VERSION,
           exportedAt: nowMs(),
           works: library.works,
-          entries: library.entries,
+          entries: entriesForExport(library.entries, currentImages),
         };
         try {
           await writeAutoBackup(backupDirectory(), file, new Date(), currentImages);
