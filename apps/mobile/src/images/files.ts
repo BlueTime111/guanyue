@@ -115,6 +115,25 @@ export async function readImageBytes(relative: string): Promise<Uint8Array | nul
   return file.bytes();
 }
 
+/** 启动补宽高只读文件头，避免把整张 JPEG 读进内存。SOF 一般在这段里。 */
+export const JPEG_HEADER_BYTES = 262144;
+
+export function clipJpegHeader(bytes: Uint8Array, limit = JPEG_HEADER_BYTES): Uint8Array {
+  if (bytes.byteLength <= limit) return bytes;
+  return bytes.subarray(0, limit);
+}
+
+export async function readImageHeader(relative: string): Promise<Uint8Array | null> {
+  const file = imageFile(relative);
+  if (!file.exists) return null;
+  const handle = file.open();
+  try {
+    return clipJpegHeader(handle.readBytes(JPEG_HEADER_BYTES));
+  } finally {
+    handle.close();
+  }
+}
+
 export async function copyUriToRelative(uri: string, relative: string): Promise<void> {
   const dest = imageFile(relative);
   if (dest.exists) dest.delete();

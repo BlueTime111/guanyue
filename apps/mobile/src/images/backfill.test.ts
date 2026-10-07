@@ -1,9 +1,13 @@
 jest.mock('expo-file-system', () => ({ File: class {}, Directory: class {}, Paths: { document: {} } }));
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { initDatabase } from '@/db/migrate';
 import { openMemoryDatabase } from '@/db/memory-sqlite';
 import { backfillImageSizes } from '@/images/backfill';
-import { minimalJpeg } from '@/images/pixels';
+import { JPEG_HEADER_BYTES, clipJpegHeader } from '@/images/files';
+import { jpegPixelSize, minimalJpeg } from '@/images/pixels';
 
 describe('旧插图补宽高', () => {
   it('IMG-A03 从文件头补上转正前就写在文件里的宽高，读不到则 16×9', async () => {
@@ -50,5 +54,22 @@ describe('旧插图补宽高', () => {
       { path: 'images/e1/missing.jpg', width: 16, height: 9 },
     ]);
     sqlite.close();
+  });
+
+  it('只读文件头，并且补宽高发生在正在打开之后', () => {
+    const jpeg = minimalJpeg(640, 480);
+    const padded = new Uint8Array(JPEG_HEADER_BYTES + 100);
+    padded.set(jpeg, 0);
+    const head = clipJpegHeader(padded);
+    expect(head.byteLength).toBe(JPEG_HEADER_BYTES);
+    expect(jpegPixelSize(head)).toEqual({ width: 640, height: 480 });
+    const backfill = readFileSync(join(process.cwd(), 'src/images/backfill.ts'), 'utf8');
+    const files = readFileSync(join(process.cwd(), 'src/images/files.ts'), 'utf8');
+    const layout = readFileSync(join(process.cwd(), 'src/app/_layout.tsx'), 'utf8');
+    expect(backfill).toContain('readImageHeader');
+    expect(files).toContain('readBytes(JPEG_HEADER_BYTES)');
+    const open = layout.slice(layout.indexOf('async function openDatabase'), layout.indexOf('function ImageSizeBackfill'));
+    expect(open).not.toContain('backfillImageSizes');
+    expect(layout).toContain('await backfillImageSizes(db)');
   });
 });

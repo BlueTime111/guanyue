@@ -39,18 +39,32 @@ installWebOutlineReset();
 async function openDatabase(db: SQLiteDatabase) {
   await initDatabase(db);
   try {
-    const { backfillImageSizes } = await import('@/images/backfill');
-    await backfillImageSizes(db);
-  } catch {
-    // 补宽高失败不挡住打开。展示时缺尺寸按 16:9。
-  }
-  try {
     const { listAllImagePaths } = await import('@/db/repository');
     const { sweepStartupImages } = await import('@/images/files');
     await sweepStartupImages(await listAllImagePaths(db));
   } catch {
     // 清扫失败不挡住打开。迁移失败时不会走到这里。
   }
+}
+
+function ImageSizeBackfill() {
+  const db = useSQLiteContext();
+  useEffect(() => {
+    let cancel = false;
+    void (async () => {
+      try {
+        const { backfillImageSizes } = await import('@/images/backfill');
+        if (cancel) return;
+        await backfillImageSizes(db);
+      } catch {
+        // 补宽高失败不挡住已经打开的界面。展示时缺尺寸按 16:9。
+      }
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [db]);
+  return null;
 }
 
 function WebOutlineReset() {
@@ -130,6 +144,7 @@ export default function RootLayout() {
                 {boot.error ? <InjectedFault kind={boot.error} /> : null}
                 <Suspense fallback={<Boot label="正在打开…" onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError} />}>
                   <SQLiteProvider databaseName="guanyue.db" onInit={openDatabase} useSuspense>
+                    <ImageSizeBackfill />
                     <Ready>
                       <Seed enabled={boot.seed} onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError}>
                         <ToastProvider>

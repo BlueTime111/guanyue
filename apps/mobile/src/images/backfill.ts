@@ -1,13 +1,13 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH } from '@/image';
-import { readImageBytes } from '@/images/files';
+import { readImageHeader } from '@/images/files';
 import { jpegPixelSize } from '@/images/pixels';
 
 /** 旧行没有宽高时，从 JPEG 文件头补。读不到就记 16×9，界面按 16:9 显示。 */
 export async function backfillImageSizes(
   db: SQLiteDatabase,
-  readBytes: (path: string) => Promise<Uint8Array | null> = readImageBytes,
+  readBytes: (path: string) => Promise<Uint8Array | null> = readImageHeader,
 ): Promise<void> {
   const rows = await db.getAllAsync<{ entry_id: string; position: number; path: string; width: number | null; height: number | null }>(
     'SELECT entry_id, position, path, width, height FROM entry_images WHERE width IS NULL OR height IS NULL OR width <= 0 OR height <= 0',
