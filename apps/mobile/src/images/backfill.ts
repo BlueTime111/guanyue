@@ -16,12 +16,10 @@ export async function backfillImageSizes(
       const bytes = await readBytes(row.path);
       const measured = bytes ? jpegPixelSize(bytes) : null;
       if (!measured) continue;
-      await db.runAsync('UPDATE entry_images SET width = ?, height = ? WHERE entry_id = ? AND position = ?', [
-        measured.width,
-        measured.height,
-        row.entry_id,
-        row.position,
-      ]);
+      await db.runAsync(
+        'UPDATE entry_images SET width = ?, height = ? WHERE entry_id = ? AND position = ? AND path = ? AND (width IS NULL OR height IS NULL OR width <= 0 OR height <= 0)',
+        [measured.width, measured.height, row.entry_id, row.position, row.path],
+      );
     } catch {
       // 文件头暂时读不到就留着 NULL，下次打开再试。
     }

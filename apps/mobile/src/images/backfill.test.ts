@@ -5,9 +5,18 @@ import { join } from 'node:path';
 
 import { initDatabase } from '@/db/migrate';
 import { openMemoryDatabase } from '@/db/memory-sqlite';
+import { insertEntry, insertWork, replaceLibrary } from '@/db/repository';
 import { backfillImageSizes } from '@/images/backfill';
 import { JPEG_HEADER_BYTES, clipJpegHeader } from '@/images/files';
 import { jpegPixelSize, minimalJpeg } from '@/images/pixels';
+
+const work = {
+  id: 'w1',
+  title: '哆啦',
+  type: 'MANGA' as const,
+  createdAt: 1,
+  updatedAt: 1,
+};
 
 describe('旧插图补宽高', () => {
   it('IMG-A03 从文件头补上宽高，读不到则保持空', async () => {
@@ -53,6 +62,69 @@ describe('旧插图补宽高', () => {
       { path: 'images/e1/known.jpg', width: 900, height: 1600 },
       { path: 'images/e1/missing.jpg', width: null, height: null },
     ]);
+    sqlite.close();
+  });
+
+  it('IMG-A03 查出后换了图，旧测量不覆盖新行的宽高', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, {
+      id: 'e1',
+      workId: 'w1',
+      note: '',
+      recordedAt: 2,
+      updatedAt: 2,
+      images: ['images/e1/old.jpg'],
+    });
+    await backfillImageSizes(db, async (path) => {
+      expect(path).toBe('images/e1/old.jpg');
+      await db.runAsync('UPDATE entry_images SET path = ?, width = ?, height = ? WHERE entry_id = ? AND position = ?', [
+        'images/e1/new.jpg',
+        640,
+        480,
+        'e1',
+        0,
+      ]);
+      return minimalJpeg(100, 200);
+    });
+    const rows = sqlite.prepare('SELECT path, width, height FROM entry_images').all();
+    expect(rows).toEqual([{ path: 'images/e1/new.jpg', width: 640, height: 480 }]);
+    sqlite.close();
+  });
+
+  it('IMG-A03 恢复同 id 备份后，迟到的补写不覆盖已有宽高', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, {
+      id: 'e1',
+      workId: 'w1',
+      note: '旧',
+      recordedAt: 2,
+      updatedAt: 2,
+      images: ['images/e1/old.jpg'],
+    });
+    await backfillImageSizes(db, async () => {
+      await replaceLibrary(
+        db,
+        [work],
+        [
+          {
+            id: 'e1',
+            workId: 'w1',
+            note: '恢复',
+            recordedAt: 2,
+            updatedAt: 8,
+            images: ['images/e1/old.jpg'],
+            imageSizes: [{ width: 800, height: 600 }],
+          },
+        ],
+      );
+      return minimalJpeg(10, 20);
+    });
+    const rows = sqlite.prepare('SELECT entry_id, path, width, height FROM entry_images').all();
+    expect(rows).toEqual([{ entry_id: 'e1', path: 'images/e1/old.jpg', width: 800, height: 600 }]);
     sqlite.close();
   });
 
