@@ -1,5 +1,23 @@
-import { shareSlotHeight } from '@/image';
+import { SHARE_CANVAS_WIDTH_PX, shareSlotHeight } from '@/image';
 import { shareCanvasMetrics } from '@/share/canvas';
+
+function minimalPng(width: number, height: number): Buffer {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const chunk = Buffer.alloc(12 + ihdr.length);
+  chunk.writeUInt32BE(ihdr.length, 0);
+  chunk.write('IHDR', 4);
+  ihdr.copy(chunk, 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk]);
+}
+
+function pngIHDR(png: Buffer): { width: number; height: number } {
+  expect(png.subarray(12, 16).toString('ascii')).toBe('IHDR');
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
 
 describe('分享槽高度', () => {
   it('IMG-A05 每张夹在 936×468 到 936×1248，画布按实际高度累加', () => {
@@ -11,5 +29,11 @@ describe('分享槽高度', () => {
     const stacked = shareCanvasMetrics({ titleLines: 1, bodyLines: 0, fullInApp: false, imageHeights: [468, 1248, 527] });
     expect(stacked.contentBottom - empty.contentBottom).toBe(40 + 468 + 28 + 1248 + 28 + 527);
     expect(stacked.height).toBe(stacked.contentBottom + 64 + 220);
+    const one = shareCanvasMetrics({ titleLines: 1, bodyLines: 1, fullInApp: false, imageHeights: [shareSlotHeight(1600, 900)] });
+    expect(one.height).toBe(1503);
+    expect(pngIHDR(minimalPng(SHARE_CANVAS_WIDTH_PX, one.height))).toEqual({ width: 1080, height: 1503 });
+    const long = shareCanvasMetrics({ titleLines: 1, bodyLines: 8, fullInApp: true, imageHeights: [527, 527, 527] });
+    expect(long.height).toBe(3233);
+    expect(pngIHDR(minimalPng(SHARE_CANVAS_WIDTH_PX, long.height))).toEqual({ width: 1080, height: 3233 });
   });
 });
