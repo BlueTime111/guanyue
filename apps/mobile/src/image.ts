@@ -95,6 +95,7 @@ export function addImageButtonState(count: number): {
 export const EDIT_IMAGE_COLUMNS = 3;
 export const EDIT_IMAGE_GAP = 8;
 export const EDIT_MOVE_HIT = 48;
+export const EDIT_MOVE_PAD = 4;
 
 export function draftImageActions(index: number, count: number): { earlier: boolean; later: boolean } {
   if (count < 2) return { earlier: false, later: false };
@@ -106,10 +107,40 @@ export function editThumbFrame(cell: number): { width: number; marginHorizontal:
   return { width: cell + EDIT_IMAGE_GAP, marginHorizontal: -EDIT_IMAGE_GAP / 2 };
 }
 
+/** 前移/后移始终并排。字号 1.0 和 2.0 都不改成上下排。 */
+export function editMoveAxis(fontScale: number): 'row' {
+  if (!Number.isFinite(fontScale)) return 'row';
+  return 'row';
+}
+
 /** 并排时两个按钮平分外层，中间不留缝。只有一个时占满整行。 */
 export function editMoveSlotWidth(cell: number, buttonCount: 1 | 2): number {
   const row = cell + EDIT_IMAGE_GAP;
   return buttonCount === 1 ? row : row / buttonCount;
+}
+
+export function editMoveButtonStyle(): {
+  flexGrow: 1;
+  flexShrink: 1;
+  flexBasis: 0;
+  minWidth: number;
+  minHeight: number;
+  paddingHorizontal: number;
+  overflow: 'hidden';
+  alignItems: 'center';
+  justifyContent: 'center';
+} {
+  return {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: EDIT_MOVE_HIT,
+    minHeight: EDIT_MOVE_HIT,
+    paddingHorizontal: EDIT_MOVE_PAD,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  };
 }
 
 /** 编辑页图片区：一行最多三格，格子 1:1。高度按字号 1.0 的并排按钮行（48）算。 */
