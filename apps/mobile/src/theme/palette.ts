@@ -139,6 +139,10 @@ export const darkPalette: Palette = {
   scrim: 'rgba(0,0,0,0.55)',
 };
 
+/** 编辑页删除钮。深浅色同一套：圆底 #232E28、不透明度 0.9，× 为白色，不跟着主题反色。 */
+export const REMOVE_BADGE_BACKGROUND = 'rgba(35, 46, 40, 0.9)';
+export const REMOVE_MARK_COLOR = '#FFFFFF';
+
 export type ColorScheme = 'light' | 'dark';
 
 export function paletteFor(scheme: ColorScheme): Palette {

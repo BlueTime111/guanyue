@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 
 import { EDIT_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, draftImageActions, editMoveAxis, editMoveButtonStyle, editThumbFrame } from '@/image';
+import { REMOVE_BADGE_BACKGROUND, REMOVE_MARK_COLOR } from '@/theme/palette';
 import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
 import { useFontScale } from '@/theme/scale';
@@ -44,8 +45,8 @@ export function DraftThumbs({
                 accessibilityLabel={`删除第 ${order} 张图片`}
                 onPress={() => onRemove(index)}
                 style={{ position: 'absolute', top: 0, right: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(35, 46, 40, 0.9)', alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ color: '#FFFFFF', fontSize: 16, lineHeight: 18, fontWeight: '700' }}>×</Text>
+                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: REMOVE_BADGE_BACKGROUND, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: REMOVE_MARK_COLOR, fontSize: 16, lineHeight: 18, fontWeight: '700' }}>×</Text>
                 </View>
               </Pressable>
             </View>

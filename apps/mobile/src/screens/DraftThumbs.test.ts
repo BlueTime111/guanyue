@@ -24,6 +24,7 @@ jest.mock('@/images/frame', () => {
 const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { DraftThumbs } = require('./DraftThumbs');
+const { REMOVE_BADGE_BACKGROUND, REMOVE_MARK_COLOR } = require('@/theme/palette');
 const { EDIT_IMAGE_GAP, editMoveAxis, editMoveButtonStyle, editMoveSlotWidth, editThumbFrame } = require('@/image');
 
 const images = [{ path: 'images/e/a.jpg' }, { path: 'images/e/b.jpg' }, { path: 'images/e/c.jpg' }];
@@ -85,10 +86,12 @@ describe('编辑页缩略图', () => {
     const dark = removeBadges(render(1, CONTENT_WIDTH, { text: '#F2F0EA', card: '#272E36' }));
     expect(light).toHaveLength(3);
     expect(dark).toEqual(light);
+    expect(REMOVE_BADGE_BACKGROUND).toBe('rgba(35, 46, 40, 0.9)');
+    expect(REMOVE_MARK_COLOR).toBe('#FFFFFF');
     expect(light).toEqual([
-      { backgroundColor: 'rgba(35, 46, 40, 0.9)', mark: '#FFFFFF' },
-      { backgroundColor: 'rgba(35, 46, 40, 0.9)', mark: '#FFFFFF' },
-      { backgroundColor: 'rgba(35, 46, 40, 0.9)', mark: '#FFFFFF' },
+      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
+      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
+      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
     ]);
   });
 
