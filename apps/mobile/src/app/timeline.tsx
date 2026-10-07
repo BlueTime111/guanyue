@@ -14,6 +14,7 @@ import { removeImages } from '@/images/files';
 import { SharePreview } from '@/share/SharePreview';
 import { useDataSignal } from '@/db/signal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { beginTimelineRefresh, timelineShowsSpinner } from '@/list/timelineRefresh';
 import { mergeIfCurrent } from '@/list/timelineMerge';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -60,6 +61,8 @@ export default function TimelineScreen() {
   const scrollY = useRef(0);
   const cardRefs = useRef<Record<string, View | null>>({});
   const request = useRef(0);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   useEffect(() => {
     let cancel = false;
@@ -74,7 +77,7 @@ export default function TimelineScreen() {
   const loadFirst = useCallback(async () => {
     const token = request.current + 1;
     request.current = token;
-    setLoading(true);
+    if (beginTimelineRefresh(itemsRef.current.length).showSpinner) setLoading(true);
     setLoadingMore(false);
     const fetched = await queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit: TIMELINE_FETCH_SIZE });
     if (request.current !== token) return;
@@ -192,7 +195,7 @@ export default function TimelineScreen() {
           <Icon name="more" size={22} color={palette.text2} />
         </Pressable>
       </View>
-      {loading ? (
+      {timelineShowsSpinner(loading, items.length) ? (
         <ActivityIndicator color={palette.accent} style={{ marginTop: 48 }} />
       ) : items.length === 0 ? (
         <EmptyMark
