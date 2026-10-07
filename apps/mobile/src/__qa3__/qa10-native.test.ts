@@ -335,8 +335,23 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     });
     expect(columns).toHaveLength(2);
     for (const column of columns) expect(flat(column.props.style).backgroundColor).toBeUndefined();
-    const notches = card.findAll((n: any) => n.type === 'View' && flat(n.props.style).position === 'absolute' && flat(n.props.style).backgroundColor === palette.bg);
-    expect(notches).toHaveLength(2);
+    const shell = card.parent?.parent;
+    const overlays = (shell?.children ?? []).filter((child: any) => child.type?.name === 'NotchOverlay');
+    expect(overlays).toHaveLength(2);
+    expect(card.findAll((n: any) => n.props?.testID === 'ticket-notch')).toHaveLength(0);
+    const { straightSegmentCrosses } = require('@/components/notch');
+    for (const overlay of overlays) {
+      const svg = (overlay.children ?? []).map((child: any) => (child.type === 'Svg' ? child : (child.children ?? []).find((node: any) => node.type === 'Svg'))).find(Boolean);
+      expect(svg?.props.pointerEvents).toBe('none');
+      const paths = (svg?.children ?? []).filter((child: any) => typeof child.props?.d === 'string');
+      const cover = paths.find((path: any) => path.props.fill === palette.bg && path.props.stroke === 'none');
+      const arc = paths.find((path: any) => path.props.fill === 'none' && path.props.stroke === palette.cardLine);
+      expect(cover).toBeDefined();
+      expect(arc).toBeDefined();
+      const radius = svg.props.height;
+      expect(straightSegmentCrosses(arc.props.d, 0, 0, radius * 2)).toBe(false);
+      expect(straightSegmentCrosses(arc.props.d, radius, 0, radius * 2)).toBe(false);
+    }
     act(() => {
       card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
     });

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { shareEdgeNotch } from '@/components/notch';
 import { SERIF } from '@/components/Ticket';
 import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_HEIGHT_PX, SHARE_IMAGE_WIDTH_PX } from '@/image';
 import { imageDisplayUri } from '@/images/files';
@@ -74,6 +75,7 @@ function SharePostmark({ palette, date }: { palette: Palette; date: string }) {
   );
 }
 
+const SHARE_NOTCH_RADIUS = 30;
 const WAVE_AMPLITUDE = 8;
 const WAVE_STROKE = 4;
 const WAVE_CENTERS = [162, 180, 198] as const;
@@ -107,8 +109,8 @@ function ShareTear({ palette }: { palette: Palette }) {
       {dots.map((x) => (
         <Circle key={x} cx={x} cy={30} r={3.5} fill={palette.perf} />
       ))}
-      <Circle cx={0} cy={30} r={30} fill={palette.cardLine} />
-      <Circle cx={SHARE_CANVAS_WIDTH_PX} cy={30} r={30} fill={palette.cardLine} />
+      <Path d={shareEdgeNotch('left', 30, SHARE_NOTCH_RADIUS, SHARE_CANVAS_WIDTH_PX)} fill={palette.cardLine} />
+      <Path d={shareEdgeNotch('right', 30, SHARE_NOTCH_RADIUS, SHARE_CANVAS_WIDTH_PX)} fill={palette.cardLine} />
     </Svg>
   );
 }

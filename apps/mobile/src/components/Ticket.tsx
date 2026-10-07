@@ -18,6 +18,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Text, View, type TextStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { innerNotchArc, innerNotchFill } from '@/components/notch';
+
 import type { Palette } from '@/theme/palette';
 import { POSTMARK_LINE_TEXT } from '@/text/postmarkLine';
 import { ticketElevation } from '@/theme/elevation';
@@ -55,25 +57,21 @@ function Perforation({ height, inset, color }: { height: number; inset: number; 
   );
 }
 
-function Notch({ radius, stub, edge, palette }: { radius: number; stub: number; edge: 'top' | 'bottom'; palette: Palette }) {
+/** 画在卡片外侧。安卓 overflow:hidden 把子节点裁进边框内侧，里面的圆盖不住描边。 */
+function NotchOverlay({ radius, stub, edge, palette }: { radius: number; stub: number; edge: 'top' | 'bottom'; palette: Palette }) {
+  const cy = edge === 'top' ? 0 : radius;
   return (
-    <View
+    <Svg
+      testID="ticket-notch"
+      pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{
-        pointerEvents: 'none',
-        position: 'absolute',
-        width: radius * 2,
-        height: radius * 2,
-        borderRadius: radius,
-        backgroundColor: palette.bg,
-        borderWidth: 1,
-        borderColor: palette.cardLine,
-        left: stub - radius,
-        top: edge === 'top' ? -radius : undefined,
-        bottom: edge === 'bottom' ? -radius : undefined,
-      }}
-    />
+      width={radius * 2}
+      height={radius}
+      style={{ position: 'absolute', left: stub - radius, top: edge === 'top' ? 0 : undefined, bottom: edge === 'bottom' ? 0 : undefined }}>
+      <Path d={innerNotchFill(radius, cy, radius, edge)} fill={palette.bg} stroke="none" />
+      <Path d={innerNotchArc(radius, cy, radius, edge)} fill="none" stroke={palette.cardLine} strokeWidth={1} />
+    </Svg>
   );
 }
 
@@ -99,30 +97,32 @@ export function TicketCard({
   const { stub: stubWidth, radius, corner, inset, minHeight } = metrics(variant, fontScale);
   const miniPad = 11 * ticketScale(fontScale);
   return (
-    <View
-      accessibilityLabel={accessibilityLabel}
-      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
-      style={{
-        backgroundColor: backgroundColor ?? palette.card,
-        borderRadius: corner,
-        borderWidth: 1,
-        borderColor: palette.cardLine,
-        overflow: 'hidden',
-        minHeight,
-        boxShadow: scheme === 'dark' ? '0 2px 6px rgba(0, 0, 0, 0.55)' : '0 1px 2px rgba(60, 50, 30, 0.06)',
-        elevation: ticketElevation(scheme),
-      }}>
-      <View style={{ flexDirection: 'row', minHeight }}>
-        <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>
-          {stub}
+    <View>
+      <View
+        accessibilityLabel={accessibilityLabel}
+        onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+        style={{
+          backgroundColor: backgroundColor ?? palette.card,
+          borderRadius: corner,
+          borderWidth: 1,
+          borderColor: palette.cardLine,
+          overflow: 'hidden',
+          minHeight,
+          boxShadow: scheme === 'dark' ? '0 2px 6px rgba(0, 0, 0, 0.55)' : '0 1px 2px rgba(60, 50, 30, 0.06)',
+          elevation: ticketElevation(scheme),
+        }}>
+        <View style={{ flexDirection: 'row', minHeight }}>
+          <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>
+            {stub}
+          </View>
+          <View style={{ flex: 1, justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? miniPad : 10, paddingRight: 14, paddingBottom: variant === 'mini' ? miniPad : 11, paddingLeft: 12 }}>{body}</View>
         </View>
-        <View style={{ flex: 1, justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? miniPad : 10, paddingRight: 14, paddingBottom: variant === 'mini' ? miniPad : 11, paddingLeft: 12 }}>{body}</View>
+        <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {height > 0 ? <Perforation height={height} inset={inset} color={palette.perf} /> : null}
+        </View>
       </View>
-      <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {height > 0 ? <Perforation height={height} inset={inset} color={palette.perf} /> : null}
-      </View>
-      <Notch radius={radius} stub={stubWidth} edge="top" palette={palette} />
-      <Notch radius={radius} stub={stubWidth} edge="bottom" palette={palette} />
+      <NotchOverlay radius={radius} stub={stubWidth} edge="top" palette={palette} />
+      <NotchOverlay radius={radius} stub={stubWidth} edge="bottom" palette={palette} />
     </View>
   );
 }
