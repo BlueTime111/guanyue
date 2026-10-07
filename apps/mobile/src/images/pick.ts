@@ -1,4 +1,4 @@
-import { ImageManipulator, manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 
@@ -13,19 +13,6 @@ import { createId } from '@/lib/id';
 export class ImagePickError extends Error {
   constructor(readonly kind: 'read' | 'write') {
     super(kind);
-  }
-}
-
-/** 先空操作渲染，拿到解码器转正之后的宽高。jest 里没有原生解码。 */
-export async function decodedPixelSize(uri: string): Promise<{ width: number; height: number }> {
-  const context = ImageManipulator.manipulate(uri);
-  try {
-    const image = await context.renderAsync();
-    const size = { width: image.width, height: image.height };
-    image.release();
-    return size;
-  } finally {
-    context.release();
   }
 }
 
@@ -58,11 +45,21 @@ async function storeCropped(uri: string, width: number, height: number): Promise
   try {
     const prepared = await stillUri(uri, width, height);
     cleanup = prepared.cleanup;
-    const decoded = await decodedPixelSize(prepared.uri);
-    const resize = singleSideResize(decoded.width, decoded.height);
-    const saved = await manipulateAsync(prepared.uri, resize ? [resize] : [], { compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
-    stripped = stripJpegExif(await new File(saved.uri).bytes());
-    measured = storedPixelSize(saved, stripped);
+    // 同一个 context：加载时解码一次。resize 只是往这条链上追加，第二次 renderAsync 不再读文件。
+    const context = ImageManipulator.manipulate(prepared.uri);
+    try {
+      const probed = await context.renderAsync();
+      const resize = singleSideResize(probed.width, probed.height);
+      probed.release();
+      if (resize) context.resize(resize.resize);
+      const rendered = await context.renderAsync();
+      const saved = await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
+      rendered.release();
+      stripped = stripJpegExif(await new File(saved.uri).bytes());
+      measured = storedPixelSize(saved, stripped);
+    } finally {
+      context.release();
+    }
   } catch (error) {
     cleanup();
     if (error instanceof ImagePickError) throw error;

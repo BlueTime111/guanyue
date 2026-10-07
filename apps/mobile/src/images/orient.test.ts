@@ -56,7 +56,11 @@ describe('EXIF 转正后的宽高', () => {
     expect(orient).not.toContain('flip');
     expect(pick).not.toContain('rotate');
     expect(pick).not.toContain('flip');
-    expect(pick).toContain('renderAsync()');
+    expect(pick).not.toContain('manipulateAsync');
+    expect(pick.match(/ImageManipulator\.manipulate\(/g)).toEqual(['ImageManipulator.manipulate(']);
+    expect(pick.match(/renderAsync\(\)/g)).toHaveLength(2);
+    expect(pick).toContain('context.resize(resize.resize)');
+    expect(pick).toContain('saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG })');
     expect(pick).toContain('singleSideResize');
 
     // 方向 6：解码器已经把 4000×3000 转成 3000×4000。只缩高，不放大、不拉变形。
