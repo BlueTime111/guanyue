@@ -261,6 +261,41 @@ describe('作品和记录', () => {
     sqlite.close();
   });
 
+  it('IMG-A03 显示用的 16×9 不覆盖库里的真实宽高，原来是 NULL 也仍然写 NULL', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, {
+      id: 'e1',
+      workId: 'w1',
+      note: '旧',
+      recordedAt: 20,
+      updatedAt: 20,
+      images: ['images/e1/real.jpg', 'images/e1/unknown.jpg'],
+      imageSizes: [{ width: 800, height: 600 }],
+    });
+    expect(sqlite.prepare('SELECT path, width, height FROM entry_images ORDER BY position').all()).toEqual([
+      { path: 'images/e1/real.jpg', width: 800, height: 600 },
+      { path: 'images/e1/unknown.jpg', width: null, height: null },
+    ]);
+    await saveEntryEdit(
+      db,
+      'e1',
+      '改过',
+      ['images/e1/real.jpg', 'images/e1/unknown.jpg'],
+      50,
+      [
+        { width: 16, height: 9 },
+        { width: 16, height: 9 },
+      ],
+    );
+    expect(sqlite.prepare('SELECT path, width, height FROM entry_images ORDER BY position').all()).toEqual([
+      { path: 'images/e1/real.jpg', width: 800, height: 600 },
+      { path: 'images/e1/unknown.jpg', width: null, height: null },
+    ]);
+    sqlite.close();
+  });
+
   it('整库替换会写回插图路径', async () => {
     const { sqlite, db } = openMemoryDatabase();
     await initDatabase(db);

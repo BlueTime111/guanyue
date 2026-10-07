@@ -241,7 +241,7 @@ function positiveSize(width: number | null | undefined, height: number | null | 
 
 /**
  * 写入用库里的原始宽高。显示层的 16×9 不落库。
- * 调用方带了尺寸时，只有正数才写；和显示兜底一样的 16×9，在原行仍未知时继续留 NULL。
+ * 调用方带了尺寸时，只有正数才写。草稿传来的 16×9 是显示兜底，保留库里的值：已有真实宽高不覆盖，原来是 NULL 仍写 NULL。
  */
 async function sizesAligned(db: SQLiteDatabase, entryId: string, paths: readonly string[], next?: readonly ImageSize[]): Promise<(ImageSize | null)[]> {
   const rows = await db.getAllAsync<{ path: string; width: number | null; height: number | null }>(
@@ -258,7 +258,7 @@ async function sizesAligned(db: SQLiteDatabase, entryId: string, paths: readonly
     const size = proposed ? positiveSize(next[index]?.width, next[index]?.height) : fromDb;
     if (!size) return null;
     const displayFallback = size.width === FALLBACK_IMAGE_WIDTH && size.height === FALLBACK_IMAGE_HEIGHT;
-    if (displayFallback && !fromDb) return null;
+    if (displayFallback) return fromDb;
     return size;
   });
 }
