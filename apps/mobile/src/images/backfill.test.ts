@@ -7,7 +7,7 @@ import { initDatabase } from '@/db/migrate';
 import { openMemoryDatabase } from '@/db/memory-sqlite';
 import { insertEntry, insertWork, replaceLibrary } from '@/db/repository';
 import { backfillImageSizes } from '@/images/backfill';
-import { JPEG_HEADER_BYTES, clipJpegHeader } from '@/images/files';
+import { JPEG_HEADER_BYTES, JPEG_PROBE_BYTES, clipJpegHeader, readJpegHeaderWindow } from '@/images/files';
 import { jpegPixelSize, minimalJpeg } from '@/images/pixels';
 
 const work = {
@@ -139,9 +139,58 @@ describe('旧插图补宽高', () => {
     const files = readFileSync(join(process.cwd(), 'src/images/files.ts'), 'utf8');
     const layout = readFileSync(join(process.cwd(), 'src/app/_layout.tsx'), 'utf8');
     expect(backfill).toContain('readImageHeader');
-    expect(files).toContain('readBytes(JPEG_HEADER_BYTES)');
+    expect(files).toContain('read(JPEG_PROBE_BYTES)');
+    expect(files).toContain('read(JPEG_HEADER_BYTES - first.byteLength)');
+    expect(files).toContain('handle.readBytes(length)');
     const open = layout.slice(layout.indexOf('async function openDatabase'), layout.indexOf('function ImageSizeBackfill'));
     expect(open).not.toContain('backfillImageSizes');
     expect(layout).toContain('await backfillImageSizes(db)');
+  });
+
+  it('SOF 在前 64KB 就停，找不到再扩到 256KB', () => {
+    const early = minimalJpeg(32, 16);
+    let offset = 0;
+    const earlyCalls: number[] = [];
+    const earlyHead = readJpegHeaderWindow((length) => {
+      earlyCalls.push(length);
+      const end = Math.min(early.byteLength, offset + length);
+      const slice = early.subarray(offset, end);
+      offset = end;
+      return slice;
+    });
+    expect(earlyCalls).toEqual([JPEG_PROBE_BYTES]);
+    expect(jpegPixelSize(earlyHead)).toEqual({ width: 32, height: 16 });
+
+    const sample = minimalJpeg(180, 90);
+    const sof = sample.subarray(2, sample.length - 2);
+    const sofAt = 70000;
+    const late = new Uint8Array(sofAt + sof.length + 2);
+    late[0] = 0xff;
+    late[1] = 0xd8;
+    let cursor = 2;
+    while (cursor < sofAt) {
+      const room = sofAt - cursor;
+      const length = Math.min(65535, room - 2);
+      late[cursor] = 0xff;
+      late[cursor + 1] = 0xfe;
+      late[cursor + 2] = (length >> 8) & 0xff;
+      late[cursor + 3] = length & 0xff;
+      cursor += 2 + length;
+    }
+    late.set(sof, sofAt);
+    late[sofAt + sof.length] = 0xff;
+    late[sofAt + sof.length + 1] = 0xd9;
+    expect(jpegPixelSize(late.subarray(0, JPEG_PROBE_BYTES))).toBeNull();
+    offset = 0;
+    const lateCalls: number[] = [];
+    const lateHead = readJpegHeaderWindow((length) => {
+      lateCalls.push(length);
+      const end = Math.min(late.byteLength, offset + length);
+      const slice = late.subarray(offset, end);
+      offset = end;
+      return slice;
+    });
+    expect(lateCalls).toEqual([JPEG_PROBE_BYTES, JPEG_HEADER_BYTES - JPEG_PROBE_BYTES]);
+    expect(jpegPixelSize(lateHead)).toEqual({ width: 180, height: 90 });
   });
 });

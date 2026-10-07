@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
 import { createId } from '@/lib/id';
+import { jpegPixelSize } from '@/images/pixels';
 import { isShareTempFileName, startupImageDeletes } from '@/images/sweepPlan';
 
 function partsOf(relative: string): string[] {
@@ -115,7 +116,10 @@ export async function readImageBytes(relative: string): Promise<Uint8Array | nul
   return file.bytes();
 }
 
-/** 启动补宽高只读文件头，避免把整张 JPEG 读进内存。SOF 一般在这段里。 */
+/** 启动补宽高先读这一段。SOF 一般就在文件头里。 */
+export const JPEG_PROBE_BYTES = 65536;
+
+/** 前 64KB 找不到 SOF 时，再把窗口扩到这里。 */
 export const JPEG_HEADER_BYTES = 262144;
 
 export function clipJpegHeader(bytes: Uint8Array, limit = JPEG_HEADER_BYTES): Uint8Array {
@@ -123,12 +127,25 @@ export function clipJpegHeader(bytes: Uint8Array, limit = JPEG_HEADER_BYTES): Ui
   return bytes.subarray(0, limit);
 }
 
+/** 先读 64KB。找不到 SOF 再从当前偏移继续读到 256KB。 */
+export function readJpegHeaderWindow(read: (length: number) => Uint8Array): Uint8Array {
+  const first = read(JPEG_PROBE_BYTES);
+  if (jpegPixelSize(first)) return first;
+  if (first.byteLength >= JPEG_HEADER_BYTES) return clipJpegHeader(first);
+  const rest = read(JPEG_HEADER_BYTES - first.byteLength);
+  if (rest.byteLength === 0) return first;
+  const combined = new Uint8Array(first.byteLength + rest.byteLength);
+  combined.set(first, 0);
+  combined.set(rest, first.byteLength);
+  return clipJpegHeader(combined);
+}
+
 export async function readImageHeader(relative: string): Promise<Uint8Array | null> {
   const file = imageFile(relative);
   if (!file.exists) return null;
   const handle = file.open();
   try {
-    return clipJpegHeader(handle.readBytes(JPEG_HEADER_BYTES));
+    return readJpegHeaderWindow((length) => handle.readBytes(length));
   } finally {
     handle.close();
   }
