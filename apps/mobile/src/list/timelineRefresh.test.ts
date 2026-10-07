@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { beginTimelineRefresh, timelineShowsSpinner } from './timelineRefresh';
+import { TIMELINE_FETCH_SIZE, pageFromFetch } from '@guanyue/shared';
+
+import { beginTimelineRefresh, timelineRefreshLimit, timelineShowsSpinner } from './timelineRefresh';
 
 describe('时间线刷新', () => {
   it('IMG-F01 已有记录时不转圈、不卸列表；只有首屏才转圈', () => {
@@ -16,5 +18,18 @@ describe('时间线刷新', () => {
     expect(source).toContain('timelineShowsSpinner(loading, items.length)');
     expect(source).toContain('if (request.current !== token) return');
     expect(source).not.toContain('setItems([])');
+    expect(source).toContain('timelineRefreshLimit(itemsRef.current.length)');
+    expect(source).toContain('pageFromFetch(fetched, query.pageSize)');
+  });
+
+  it('已加载超过一页时按条数加一刷新，列表不缩回第一页', () => {
+    expect(timelineRefreshLimit(0)).toEqual({ limit: TIMELINE_FETCH_SIZE, pageSize: TIMELINE_FETCH_SIZE - 1 });
+    expect(timelineRefreshLimit(10).limit).toBe(TIMELINE_FETCH_SIZE);
+    const deep = timelineRefreshLimit(80);
+    expect(deep).toEqual({ limit: 81, pageSize: 80 });
+    const fetched = Array.from({ length: deep.limit }, (_, index) => ({ id: `e${index}`, recordedAt: 1000 - index }));
+    const page = pageFromFetch(fetched, deep.pageSize);
+    expect(page.items).toHaveLength(80);
+    expect(page.hasMore).toBe(true);
   });
 });
