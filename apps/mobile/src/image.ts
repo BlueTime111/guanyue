@@ -3,8 +3,6 @@ import { ASPECT_MAX, ASPECT_MIN, clampAspect, FALLBACK_IMAGE_HEIGHT, FALLBACK_IM
 export { ASPECT_MAX, ASPECT_MIN, clampAspect, FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH };
 export type { ImageSize };
 
-/** 编辑页缩略图仍暂时按 16:9 满宽，下一提交改成三格。 */
-export const IMAGE_ASPECT = 16 / 9;
 export const IMAGE_MASTER_MAX_EDGE = 1920;
 export const IMAGE_DISPLAY_RADIUS_DP = 12;
 export const IMAGE_MAX_PER_RECORD = 3;
@@ -94,9 +92,43 @@ export function addImageButtonState(count: number): {
   return { pressable: true, greyed: false, accessibilityLabel: '添加图片' };
 }
 
-export function draftImageActions(index: number, count: number): { up: boolean; down: boolean } {
-  if (count < 2) return { up: false, down: false };
-  return { up: index > 0, down: index < count - 1 };
+export const EDIT_IMAGE_COLUMNS = 3;
+export const EDIT_IMAGE_GAP = 8;
+export const EDIT_MOVE_HIT = 48;
+
+export function draftImageActions(index: number, count: number): { earlier: boolean; later: boolean } {
+  if (count < 2) return { earlier: false, later: false };
+  return { earlier: index > 0, later: index < count - 1 };
+}
+
+/** 编辑页图片区：一行最多三格，格子 1:1，有两张及以上时下面留 48 的前移/后移。 */
+export function editImageBlockHeight(contentWidth: number, count: number): number {
+  if (count <= 0 || !(contentWidth > 0)) return 0;
+  const rows = Math.ceil(count / EDIT_IMAGE_COLUMNS);
+  const cell = (contentWidth - EDIT_IMAGE_GAP * (EDIT_IMAGE_COLUMNS - 1)) / EDIT_IMAGE_COLUMNS;
+  const move = count >= 2 ? EDIT_MOVE_HIT : 0;
+  return rows * (cell + move) + Math.max(0, rows - 1) * EDIT_IMAGE_GAP;
+}
+
+/**
+ * 1×、键盘收起时记录页内容高（不含状态栏）。
+ * 图片区用三格正方形，不再按满宽 16:9 竖排。
+ */
+export function recordFormContentHeight(screenWidth: number, imageCount: number): number {
+  const imageWidth = screenWidth - 16 * 2 - 18 * 2;
+  const appBar = 52;
+  const cardTop = 8;
+  const time = 16 + 54 + 2 + 20 + 4 + 17 + 14;
+  const perforation = 16;
+  const typeRow = 14 + 24;
+  const paperLabel = 12 + 12 + 2;
+  const paper = 30 * 7;
+  const paperFoot = 10 + 17 + 14;
+  const images = editImageBlockHeight(imageWidth, imageCount);
+  const imagePad = 16;
+  const addButton = 8 + 48;
+  const save = 16 + 52;
+  return appBar + cardTop + time + perforation + typeRow + paperLabel + paper + paperFoot + images + imagePad + addButton + save;
 }
 
 export function moveDraftImage<T>(list: readonly T[], index: number, direction: -1 | 1): T[] {

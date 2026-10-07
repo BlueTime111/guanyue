@@ -1,4 +1,5 @@
 import {
+  editImageBlockHeight,
   IMAGE_MASTER_MAX_EDGE,
   addImageButtonState,
   clampAspect,
@@ -8,6 +9,7 @@ import {
   preferImagePickFailure,
   moveDraftImage,
   removeDraftImage,
+  recordFormContentHeight,
   removedImagePaths,
   sameImageList,
   shareEmptyBodyLabel,
@@ -30,6 +32,21 @@ describe('显示比例', () => {
     expect(planLongEdge(800, 600)).toEqual({ width: 800, height: 600 });
     expect(shareSlotHeight(3000, 1000)).toBe(468);
     expect(shareSlotHeight(1000, 3000)).toBe(1248);
+  });
+});
+
+describe('编辑页高度', () => {
+  it('IMG-A08 三张图时表单不超过一屏半', () => {
+    for (const screen of [
+      { width: 360, height: 640 },
+      { width: 360, height: 800 },
+      { width: 412, height: 915 },
+    ]) {
+      const height = recordFormContentHeight(screen.width, 3);
+      expect(height).toBeLessThanOrEqual(screen.height * 1.5);
+      const imageWidth = screen.width - 16 * 2 - 18 * 2;
+      expect(editImageBlockHeight(imageWidth, 3)).toBeLessThan(imageWidth);
+    }
   });
 });
 
@@ -66,7 +83,7 @@ describe('添加图片按钮', () => {
 });
 
 describe('草稿里的图片', () => {
-  it('上移和下移交换顺序，顶和底再移没有效果', () => {
+  it('IMG-24 前移和后移交换顺序，顶和底再移没有效果', () => {
     expect(moveDraftImage(['a', 'b', 'c'], 1, -1)).toEqual(['b', 'a', 'c']);
     expect(moveDraftImage(['a', 'b', 'c'], 1, 1)).toEqual(['a', 'c', 'b']);
     expect(moveDraftImage(['a', 'b', 'c'], 0, -1)).toEqual(['a', 'b', 'c']);
@@ -78,11 +95,11 @@ describe('草稿里的图片', () => {
     expect(removeDraftImage(['a'], 0)).toEqual([]);
   });
 
-  it('只有一张时不给出上移下移，第一张没有上移，最后一张没有下移', () => {
-    expect(draftImageActions(0, 1)).toEqual({ up: false, down: false });
-    expect(draftImageActions(0, 3)).toEqual({ up: false, down: true });
-    expect(draftImageActions(1, 3)).toEqual({ up: true, down: true });
-    expect(draftImageActions(2, 3)).toEqual({ up: true, down: false });
+  it('Q-23 / Q-26 只有一张时不给出前移后移，第一张没有前移，最后一张没有后移', () => {
+    expect(draftImageActions(0, 1)).toEqual({ earlier: false, later: false });
+    expect(draftImageActions(0, 3)).toEqual({ earlier: false, later: true });
+    expect(draftImageActions(1, 3)).toEqual({ earlier: true, later: true });
+    expect(draftImageActions(2, 3)).toEqual({ earlier: true, later: false });
   });
 
   it('读不到和写不进去用不同提示', () => {

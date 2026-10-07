@@ -26,10 +26,10 @@ import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getWork } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
-import { IMAGE_ASPECT, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, addImageButtonState, coerceDraftImages, draftFromSaved, draftImageActions, imagePickFailureMessage, moveDraftImage, removeDraftImage, sameImageList, takeIncomingImages, type DraftImage } from '@/image';
+import { IMAGE_MAX_PER_RECORD, addImageButtonState, coerceDraftImages, draftFromSaved, imagePickFailureMessage, moveDraftImage, removeDraftImage, sameImageList, takeIncomingImages, type DraftImage } from '@/image';
 import { EntryImageCleanupError, commitEntryImages } from '@/images/commit';
-import { imageDisplayUri, removeImages } from '@/images/files';
-import { ImageFrame } from '@/images/frame';
+import { removeImages } from '@/images/files';
+import { DraftThumbs } from '@/screens/DraftThumbs';
 import { pickRecordImages } from '@/images/pick';
 import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
@@ -370,47 +370,15 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           <Text style={{ color: tooLong || over ? palette.danger : palette.text2, fontWeight: tooLong || over ? '600' : '400', fontSize: px(12) }}>{count} / 1000</Text>
         </View>
         <View onLayout={(event) => setImageWidth(event.nativeEvent.layout.width - 36)} style={{ paddingHorizontal: 18, paddingBottom: 16 }}>
-          {images.map((image, index) => {
-            const path = image.path;
-            const thumbWidth = imageWidth > 0 ? imageWidth : 0;
-            const thumbHeight = thumbWidth / IMAGE_ASPECT;
-            const actions = draftImageActions(index, images.length);
-            const moveInk = palette.accent;
-            return (
-              <View key={path} style={{ marginTop: 8 }}>
-                <View>
-                  {thumbWidth > 0 ? (
-                    <ImageFrame uri={imageDisplayUri(path)} width={thumbWidth} height={thumbHeight} radius={IMAGE_DISPLAY_RADIUS_DP} />
-                  ) : (
-                    <View style={{ width: '100%', height: thumbHeight, borderRadius: IMAGE_DISPLAY_RADIUS_DP, backgroundColor: palette.surface2 }} />
-                  )}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`删除第 ${index + 1} 张图片`}
-                    onPress={() => dropImage(index)}
-                    style={{ position: 'absolute', top: 0, right: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: palette.text, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ color: palette.card, fontSize: 16, lineHeight: 18, fontWeight: '700' }}>×</Text>
-                    </View>
-                  </Pressable>
-                </View>
-                {actions.up || actions.down ? (
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    {actions.up ? (
-                      <Pressable accessibilityRole="button" accessibilityLabel="上移" onPress={() => setImages((current) => moveDraftImage(current, index, -1))} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
-                        <Text style={{ color: moveInk, fontWeight: '600' }}>上移</Text>
-                      </Pressable>
-                    ) : null}
-                    {actions.down ? (
-                      <Pressable accessibilityRole="button" accessibilityLabel="下移" onPress={() => setImages((current) => moveDraftImage(current, index, 1))} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
-                        <Text style={{ color: moveInk, fontWeight: '600' }}>下移</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                ) : null}
-              </View>
-            );
-          })}
+          <DraftThumbs
+            images={images}
+            width={imageWidth}
+            ink={palette.accent}
+            text={palette.text}
+            card={palette.card}
+            onMove={(index, direction) => setImages((current) => moveDraftImage(current, index, direction))}
+            onRemove={dropImage}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={addButton.accessibilityLabel}

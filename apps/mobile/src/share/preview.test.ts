@@ -48,8 +48,9 @@ describe('分享预览文案', () => {
 
 describe('记录表单添加图片', () => {
   const source = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
+  const thumbs = readFileSync(join(process.cwd(), 'src/screens/DraftThumbs.tsx'), 'utf8');
 
-  it('按钮写添加图片，满 3 张仍可点并提示', () => {
+  it('IMG-17 按钮写添加图片，调顺序是前移和后移', () => {
     const start = source.indexOf('accessibilityLabel={addButton.accessibilityLabel}');
     const button = source.slice(start, source.indexOf('>添加图片</Text>', start));
     expect(source).toContain('addImageButtonState(images.length)');
@@ -60,18 +61,20 @@ describe('记录表单添加图片', () => {
     expect(button).not.toContain('disabled');
     expect(button).not.toContain('accessibilityState');
     expect(button).not.toContain('accessibilityHint');
-    expect(source).toContain('>上移</Text>');
-    expect(source).toContain('>下移</Text>');
-    expect(source).toContain('>×</Text>');
-    expect(source).toContain('accessibilityLabel={`删除第 ${index + 1} 张图片`}');
+    expect(thumbs).toContain('>前移</Text>');
+    expect(thumbs).toContain('>后移</Text>');
+    expect(thumbs).toContain('>×</Text>');
+    expect(thumbs).toContain('accessibilityLabel={`删除第 ${order} 张图片`}');
     expect(source).toContain('palette.surfacePressed');
     expect(source).toContain('imagePickFailureMessage');
     const failure = source.slice(source.indexOf('if (picked.failure)'), source.indexOf('leave(picking)'));
     expect(failure).toContain('imagePickFailureMessage');
     expect(failure).not.toContain('setNote');
     expect(failure).not.toContain('clearMemoryDraft');
-    expect(source).not.toContain('前移');
-    expect(source).not.toContain('后移');
+    expect(thumbs).toContain('第 ${order} 张图片前移');
+    expect(thumbs).toContain('第 ${order} 张图片后移');
+    expect(source + thumbs).not.toContain('>上移</Text>');
+    expect(source + thumbs).not.toContain('>下移</Text>');
     expect(source).toContain("message: '每条记录最多 3 张'");
     expect(source).toContain('>添加图片</Text>');
   });
