@@ -1,4 +1,5 @@
 import { SHARE_CANVAS_MIN_HEIGHT_PX } from '@/image';
+import { SHARE_OUTER_PX } from '@/share/outline';
 
 /** 左右页边。内容宽 936，与插图槽同宽。 */
 export const SHARE_MARGIN_PX = 72;
@@ -25,7 +26,7 @@ export interface ShareCanvasInput {
   stubHeight?: number;
 }
 
-/** 画布高 = max(内容底 + 64 + 存根高, 1440)。存根贴底，内容少时多出来的空白留在最后一块内容和撕线之间。 */
+/** 画布高 = max(内容底 + 64 + 存根高 + 外圈 32, 1440)。存根贴票根底边，底下再留 32 外圈。 */
 export function shareCanvasMetrics(input: ShareCanvasInput): { height: number; stubTop: number; contentBottom: number } {
   const titleLines = Math.max(1, input.titleLines);
   const stub = input.stubHeight ?? SHARE_STUB_HEIGHT_PX;
@@ -41,8 +42,8 @@ export function shareCanvasMetrics(input: ShareCanvasInput): { height: number; s
     y += stacked + Math.max(0, input.imageHeights.length - 1) * SHARE_IMAGE_GAP_PX;
   }
   const contentBottom = y;
-  const height = Math.max(contentBottom + SHARE_BEFORE_STUB_PX + stub, SHARE_CANVAS_MIN_HEIGHT_PX);
-  return { height, stubTop: height - stub, contentBottom };
+  const height = Math.max(contentBottom + SHARE_BEFORE_STUB_PX + stub + SHARE_OUTER_PX, SHARE_CANVAS_MIN_HEIGHT_PX);
+  return { height, stubTop: height - SHARE_OUTER_PX - stub, contentBottom };
 }
 
 /** accent 以 t 叠在 bg 上。波浪线用 0.45。 */

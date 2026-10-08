@@ -36,7 +36,7 @@ const LONG_NOTE =
   '小时候每天放学都守着电视等这部动画，最喜欢的道具一直是任意门。这次重新翻漫画，才发现大雄其实一直在学着长大，每一次哭着求助之后，最后总要自己去面对。哆啦A梦的口袋里什么都有，唯独没有让人不用长大的道具。读到他回未来那一话还是会鼻子发酸，想起那时候坐在小板凳上看电视，外婆在厨房做饭，窗外是夏天的蝉声。现在再看，好像又多懂了一点点。下次想把大长篇也补完，再去看看那几部剧场版。';
 
 function expectStubFlush(canvas: { props: { style: { height: number } } }, stub: { props: { style: { top: number; height: number } } }) {
-  expect(stub.props.style.top + stub.props.style.height).toBe(canvas.props.style.height);
+  expect(stub.props.style.top + stub.props.style.height).toBe(canvas.props.style.height - 32);
 }
 const { ShareTicket } = require('./ShareTicket');
 const { lightPalette } = require('@/theme/palette');
@@ -56,7 +56,7 @@ function renderTicket(props: Record<string, unknown>) {
 }
 
 describe('分享图 A 竖版票根', () => {
-  it('短内容按 16:9 槽高 527，画布是 1503，头部没有时间，存根有日期和时间', () => {
+  it('短内容按 16:9 槽高 527，画布是 1535，头部没有时间，存根有日期和时间', () => {
     const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 1, fullInApp: false, imageHeights: [527] });
     const tree = renderTicket({
       title: '哆啦',
@@ -66,8 +66,8 @@ describe('分享图 A 竖版票根', () => {
     });
     const canvas = tree.root.findByProps({ testID: 'share-canvas' });
     const stub = tree.root.findByProps({ testID: 'share-stub' });
-    expect(metrics.height).toBe(1503);
-    expect(canvas.props.style.height).toBe(1503);
+    expect(metrics.height).toBe(1535);
+    expect(canvas.props.style.height).toBe(1535);
     expect(metrics.stubTop - metrics.contentBottom).toBeGreaterThanOrEqual(SHARE_BEFORE_STUB_PX);
     expectStubFlush(canvas, stub);
     const header = textsUnder(tree.root.findByProps({ testID: 'share-header' }));
@@ -77,12 +77,12 @@ describe('分享图 A 竖版票根', () => {
     expect(stubText).toContain('哆啦 · 漫画');
   });
 
-  it('8 行截断加 3 张图高度是 3233，存根贴底', () => {
+  it('8 行截断加 3 张图高度是 3265，存根贴票根底边', () => {
     const lines = ['一', '二', '三', '四', '五', '六', '七', '八…'];
     const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 8, fullInApp: true, imageHeights: [527, 527, 527] });
-    expect(metrics.height).toBe(3233);
+    expect(metrics.height).toBe(3265);
     expect(metrics.stubTop - metrics.contentBottom).toBeGreaterThanOrEqual(SHARE_BEFORE_STUB_PX);
-    expect(metrics.stubTop + 220).toBe(metrics.height);
+    expect(metrics.stubTop + 220).toBe(metrics.height - 32);
     const tree = renderTicket({
       title: '哆啦',
       note: LONG_NOTE,
@@ -91,7 +91,7 @@ describe('分享图 A 竖版票根', () => {
     });
     const canvas = tree.root.findByProps({ testID: 'share-canvas' });
     const stub = tree.root.findByProps({ testID: 'share-stub' });
-    expect(canvas.props.style.height).toBe(3233);
+    expect(canvas.props.style.height).toBe(3265);
     expectStubFlush(canvas, stub);
     expect(textsUnder(canvas)).toContain('全文见 App');
     expect(LONG_NOTE.length).toBeGreaterThan(8);
@@ -126,7 +126,7 @@ describe('分享图 A 竖版票根', () => {
       layout: { lines: [], fullInApp: false },
       images: [],
     });
-    const wave = tree.root.findAll((node: any) => node.type === 'Svg' && node.props.width === 712)[0];
+    const wave = tree.root.findAll((node: any) => node.type === 'Svg' && node.props.width === 700)[0];
     const top = wave.props.style.top;
     const height = wave.props.height;
     const paths = wave.findAll((node: any) => node.type === 'Path');
@@ -144,5 +144,50 @@ describe('分享图 A 竖版票根', () => {
     });
     expect(locals[0] - amplitude - strokeWidth / 2).toBe(0);
     expect(locals[2] + amplitude + strokeWidth / 2).toBe(height);
+    expect(wave.props.style.left).toBe(308);
+  });
+
+  it('邮戳左上角在 (72, 72)，画布没有阴影', () => {
+    const tree = renderTicket({
+      title: '哆啦',
+      note: '',
+      layout: { lines: [], fullInApp: false },
+      images: [],
+    });
+    const canvas = tree.root.findByProps({ testID: 'share-canvas' });
+    expect(canvas.props.style.backgroundColor).toBe(lightPalette.shareMat);
+    expect(canvas.props.style.boxShadow).toBeUndefined();
+    const stamp = tree.root.findAll((node: any) => node.type === 'View' && node.props.style?.width === 216 && node.props.style?.height === 216)[0];
+    expect(stamp.props.style.left).toBe(72);
+    expect(stamp.props.style.top).toBe(72);
+  });
+
+  it('9:20 铺满，1:3 留边，0.4 边界、超宽和未知尺寸各走各的槽', () => {
+    const tree = renderTicket({
+      title: '哆啦',
+      note: '',
+      layout: { lines: [], fullInApp: false },
+      images: ['tall', 'thin', 'edge', 'just', 'wide', 'unknown'],
+      imageSizes: [
+        { width: 1080, height: 2400 },
+        { width: 640, height: 1920 },
+        { width: 800, height: 2000 },
+        { width: 799, height: 2000 },
+        { width: 1920, height: 96 },
+        undefined as unknown as { width: number; height: number },
+      ],
+    });
+    const frames = tree.root.findAll((node: any) => node.type === 'ImageFrame');
+    expect(frames.map((frame: any) => frame.props.height)).toEqual([2080, 2340, 2340, 2340, 47, 527]);
+    expect(frames.map((frame: any) => frame.props.resizeMode)).toEqual(['cover', 'contain', 'cover', 'contain', 'cover', 'cover']);
+    expect(frames[0].props.mat).toBeUndefined();
+    expect(frames[1].props.mat).toBe(lightPalette.imgMat);
+    expect(frames[2].props.mat).toBeUndefined();
+    expect(frames[3].props.mat).toBe(lightPalette.imgMat);
+    expect(frames[1].props.radius).toBe(32);
+    expect(frames[4].props.radius).toBeCloseTo(23.5);
+    expect(frames[5].props.radius).toBe(32);
+    const canvas = tree.root.findByProps({ testID: 'share-canvas' });
+    expect(canvas.props.style.height).toBeGreaterThanOrEqual(1440);
   });
 });

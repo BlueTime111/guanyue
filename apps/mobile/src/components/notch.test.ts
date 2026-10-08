@@ -40,8 +40,9 @@ const { DetailTicket, TimelineTicket } = require('@/components/rows');
 const { ShareTicket } = require('@/share/ShareTicket');
 const { ThemeProvider } = require('@/theme/Theme');
 const { darkPalette, lightPalette } = require('@/theme/palette');
-const { innerNotchArc, shareEdgeNotch, straightSegmentCrosses } = require('@/components/notch');
+const { innerNotchArc, straightSegmentCrosses } = require('@/components/notch');
 const { SHARE_CANVAS_WIDTH_PX } = require('@/image');
+const { SHARE_NOTCH_RADIUS, SHARE_OUTER_PX, shareTicketOutline } = require('@/share/outline');
 const { TEAR_RADIUS } = require('@guanyue/shared');
 const TR = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -109,16 +110,28 @@ function expectTicketNotch(root: any, palette: { bg: string; cardLine: string })
   }
 }
 
-function expectShareNotch(root: any, palette: { cardLine: string }) {
+function expectShareNotch(root: any, palette: { bg: string; cardLine: string; shareMat: string; shareEdge: string }) {
   const canvas = root.findByProps({ testID: 'share-canvas' });
-  expect(flat(canvas.props.style).borderWidth).toBeUndefined();
-  const notches = root.findAll((node: any) => node.type === 'Path' && node.props.fill === palette.cardLine);
-  expect(notches.map((node: any) => node.props.d).sort()).toEqual(
-    [shareEdgeNotch('left', 30, 30, SHARE_CANVAS_WIDTH_PX), shareEdgeNotch('right', 30, 30, SHARE_CANVAS_WIDTH_PX)].sort(),
-  );
-  for (const notch of notches) {
-    expect(notch.props.stroke == null || notch.props.stroke === 'none').toBe(true);
-  }
+  const canvasStyle = flat(canvas.props.style);
+  expect(canvasStyle.borderWidth).toBeUndefined();
+  expect(canvasStyle.boxShadow).toBeUndefined();
+  expect(canvasStyle.backgroundColor).toBe(palette.shareMat);
+  const stub = root.findByProps({ testID: 'share-stub' });
+  const tearY = flat(stub.props.style).top as number;
+  const height = canvasStyle.height as number;
+  expect(tearY).toBe(height - 252);
+  const outline = root.findByProps({ testID: 'share-outline' });
+  const notch = SHARE_NOTCH_RADIUS;
+  expect(outline.props.d).toBe(shareTicketOutline(height, tearY));
+  expect(outline.props.fill).toBe(palette.bg);
+  expect(outline.props.stroke).toBe(palette.shareEdge);
+  expect(outline.props.strokeWidth).toBe(2);
+  expect(outline.props.d).toContain(`A ${notch} ${notch} 0 0 0 ${SHARE_OUTER_PX} ${tearY - notch}`);
+  expect(outline.props.d).toContain(`A ${notch} ${notch} 0 0 0 ${SHARE_CANVAS_WIDTH_PX - SHARE_OUTER_PX} ${tearY + notch}`);
+  expect(straightSegmentCrosses(outline.props.d, tearY, SHARE_OUTER_PX, SHARE_OUTER_PX + notch)).toBe(false);
+  expect(straightSegmentCrosses(outline.props.d, tearY, SHARE_CANVAS_WIDTH_PX - SHARE_OUTER_PX - notch, SHARE_CANVAS_WIDTH_PX - SHARE_OUTER_PX)).toBe(false);
+  const solid = root.findAll((node: any) => node.type === 'Path' && node.props.fill === palette.cardLine);
+  expect(solid).toHaveLength(0);
   const edgeDiscs = root.findAll((node: any) => node.type === 'Circle' && (node.props.cx === 0 || node.props.cx === SHARE_CANVAS_WIDTH_PX));
   expect(edgeDiscs).toHaveLength(0);
 }

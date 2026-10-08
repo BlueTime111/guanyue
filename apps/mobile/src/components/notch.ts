@@ -11,12 +11,6 @@ export function innerNotchFill(cx: number, cy: number, radius: number, edge: 'to
   return `${innerNotchArc(cx, cy, radius, edge)} Z`;
 }
 
-/** 分享长图左右缺口：实心 card-line 半圆，直径贴在画布边上，不另描一条线。 */
-export function shareEdgeNotch(edge: 'left' | 'right', cy: number, radius: number, width: number): string {
-  if (edge === 'left') return `M 0 ${cy - radius} A ${radius} ${radius} 0 0 1 0 ${cy + radius} Z`;
-  return `M ${width} ${cy - radius} A ${radius} ${radius} 0 0 0 ${width} ${cy + radius} Z`;
-}
-
 /**
  * 描边路径有没有在 y 上横穿 (x0, x1)。弧不算。
  * 用来确认缺口直径没有被再描成一条直线。

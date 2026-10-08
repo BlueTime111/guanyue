@@ -3,9 +3,8 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { shareEdgeNotch } from '@/components/notch';
 import { SERIF } from '@/components/Ticket';
-import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, shareSlotHeight, type ImageSize } from '@/image';
+import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, frameCornerRadius, imageLetterboxed, shareSlotHeight, type ImageSize } from '@/image';
 import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
 import {
@@ -24,6 +23,7 @@ import {
   mixHex,
   shareCanvasMetrics,
 } from '@/share/canvas';
+import { shareTicketOutline } from '@/share/outline';
 import type { ShareBodyLayout } from '@/share/truncate';
 import type { Palette } from '@/theme/palette';
 
@@ -56,7 +56,7 @@ function SharePostmark({ palette, date }: { palette: Palette; date: string }) {
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ position: 'absolute', left: 60, top: 72, width: STAMP, height: STAMP, transform: [{ rotate: '-8deg' }], alignItems: 'center', justifyContent: 'center' }}>
+      style={{ position: 'absolute', left: SHARE_MARGIN_PX, top: 72, width: STAMP, height: STAMP, transform: [{ rotate: '-8deg' }], alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={STAMP} height={STAMP} style={{ position: 'absolute', left: 0, top: 0 }}>
         <Circle cx={center} cy={center} r={center - STAMP_SCALE} stroke={palette.accent} strokeWidth={1.5 * STAMP_SCALE} fill="none" />
         <Circle cx={center} cy={center} r={center - 4 * STAMP_SCALE} stroke={palette.accent} strokeWidth={STAMP_SCALE} strokeOpacity={0.75} fill="none" />
@@ -75,20 +75,21 @@ function SharePostmark({ palette, date }: { palette: Palette; date: string }) {
   );
 }
 
-const SHARE_NOTCH_RADIUS = 30;
+const WAVE_LEFT = 308;
+const WAVE_RIGHT = 1008;
 const WAVE_AMPLITUDE = 8;
 const WAVE_STROKE = 4;
 const WAVE_CENTERS = [162, 180, 198] as const;
 
 function ShareWaves({ palette }: { palette: Palette }) {
-  const width = 1008 - 296;
+  const width = WAVE_RIGHT - WAVE_LEFT;
   const color = mixHex(palette.bg, palette.accent, 0.45);
   // 盒子盖住整组波：中心跨度 + 振幅×2 + 线宽。上下各留半个线宽。
   const inset = WAVE_AMPLITUDE + WAVE_STROKE / 2;
   const top = WAVE_CENTERS[0] - inset;
   const height = WAVE_CENTERS[WAVE_CENTERS.length - 1] + inset - top;
   return (
-    <Svg accessibilityElementsHidden width={width} height={height} style={{ position: 'absolute', left: 296, top }}>
+    <Svg accessibilityElementsHidden width={width} height={height} style={{ position: 'absolute', left: WAVE_LEFT, top }}>
       {WAVE_CENTERS.map((canvasY) => (
         <Path key={canvasY} d={wavePath(canvasY - top, width)} stroke={color} strokeWidth={WAVE_STROKE} fill="none" />
       ))}
@@ -109,8 +110,6 @@ function ShareTear({ palette }: { palette: Palette }) {
       {dots.map((x) => (
         <Circle key={x} cx={x} cy={30} r={3.5} fill={palette.perf} />
       ))}
-      <Path d={shareEdgeNotch('left', 30, SHARE_NOTCH_RADIUS, SHARE_CANVAS_WIDTH_PX)} fill={palette.cardLine} />
-      <Path d={shareEdgeNotch('right', 30, SHARE_NOTCH_RADIUS, SHARE_CANVAS_WIDTH_PX)} fill={palette.cardLine} />
     </Svg>
   );
 }
@@ -168,7 +167,10 @@ export function ShareTicket({
   const typeLabel = WORK_TYPE_LABEL[type];
 
   return (
-    <View testID="share-canvas" style={{ width: SHARE_CANVAS_WIDTH_PX, height: metrics.height, backgroundColor: palette.bg }}>
+    <View testID="share-canvas" style={{ width: SHARE_CANVAS_WIDTH_PX, height: metrics.height, backgroundColor: palette.shareMat }}>
+      <Svg pointerEvents="none" width={SHARE_CANVAS_WIDTH_PX} height={metrics.height} style={{ position: 'absolute', left: 0, top: 0 }}>
+        <Path testID="share-outline" d={shareTicketOutline(metrics.height, metrics.stubTop)} fill={palette.bg} stroke={palette.shareEdge} strokeWidth={2} />
+      </Svg>
       <View testID="share-header" style={{ height: SHARE_TITLE_TOP_PX }}>
         <SharePostmark palette={palette} date={date} />
         <ShareWaves palette={palette} />
@@ -206,11 +208,25 @@ export function ShareTicket({
           ) : null}
         </View>
       ) : null}
-      {images.map((path, index) => (
-        <View key={path} style={{ marginTop: index === 0 ? SHARE_IMAGE_GAP_BEFORE_PX : SHARE_IMAGE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX }}>
-          <ImageFrame uri={imageDisplayUri(path)} width={SHARE_IMAGE_WIDTH_PX} height={imageHeights[index] ?? shareSlotHeight(16, 9)} radius={32} fadeDuration={0} onSettle={() => onImageLoad?.(`${path}-${index}`)} />
-        </View>
-      ))}
+      {images.map((path, index) => {
+        const size = imageSizes?.[index];
+        const slotHeight = imageHeights[index] ?? shareSlotHeight(16, 9);
+        const letterbox = imageLetterboxed(size?.width, size?.height);
+        return (
+          <View key={path} style={{ marginTop: index === 0 ? SHARE_IMAGE_GAP_BEFORE_PX : SHARE_IMAGE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX }}>
+            <ImageFrame
+              uri={imageDisplayUri(path)}
+              width={SHARE_IMAGE_WIDTH_PX}
+              height={slotHeight}
+              radius={frameCornerRadius(32, slotHeight)}
+              resizeMode={letterbox ? 'contain' : 'cover'}
+              mat={letterbox ? palette.imgMat : undefined}
+              fadeDuration={0}
+              onSettle={() => onImageLoad?.(`${path}-${index}`)}
+            />
+          </View>
+        );
+      })}
       <View testID="share-stub" style={{ position: 'absolute', left: 0, width: SHARE_CANVAS_WIDTH_PX, top: metrics.stubTop, height: stubHeight }}>
         <ShareTear palette={palette} />
         <Text {...locked} style={{ position: 'absolute', left: SHARE_MARGIN_PX, top: 54, color: palette.text, fontSize: 40, lineHeight: 48, fontWeight: '700' }}>{`${date}  ${clock}`}</Text>
