@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { SERIF } from '@/components/Ticket';
-import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, frameCornerRadius, imageLetterboxed, shareSlotHeight, type ImageSize } from '@/image';
+import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, frameCornerRadius, imageLetterboxed, shareSlotHeight } from '@/image';
 import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
 import {
@@ -148,7 +148,7 @@ export function ShareTicket({
   note: string;
   layout: ShareBodyLayout | null;
   images: readonly string[];
-  imageSizes?: readonly ImageSize[];
+  imageSizes?: readonly ({ width?: number | null; height?: number | null } | null)[];
   onMeasure?: (lines: readonly string[]) => void;
   onImageLoad?: (slotKey: string) => void;
 }) {
@@ -156,7 +156,7 @@ export function ShareTicket({
   const [stubHeight, setStubHeight] = useState(SHARE_STUB_HEIGHT_PX);
   const showNote = Boolean(note.trim());
   const bodyLines = showNote && layout ? layout.lines.length : 0;
-  const imageHeights = images.map((_, index) => shareSlotHeight(imageSizes?.[index]?.width ?? 16, imageSizes?.[index]?.height ?? 9));
+  const imageHeights = images.map((_, index) => shareSlotHeight(imageSizes?.[index]?.width, imageSizes?.[index]?.height));
   const metrics = shareCanvasMetrics({
     titleLines,
     bodyLines,
@@ -210,7 +210,7 @@ export function ShareTicket({
       ) : null}
       {images.map((path, index) => {
         const size = imageSizes?.[index];
-        const slotHeight = imageHeights[index] ?? shareSlotHeight(16, 9);
+        const slotHeight = imageHeights[index] ?? shareSlotHeight();
         const letterbox = imageLetterboxed(size?.width, size?.height);
         return (
           <View key={path} style={{ marginTop: index === 0 ? SHARE_IMAGE_GAP_BEFORE_PX : SHARE_IMAGE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX }}>

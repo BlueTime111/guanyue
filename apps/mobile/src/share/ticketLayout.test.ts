@@ -190,4 +190,22 @@ describe('分享图 A 竖版票根', () => {
     const canvas = tree.root.findByProps({ testID: 'share-canvas' });
     expect(canvas.props.style.height).toBeGreaterThanOrEqual(1440);
   });
+
+  it('分享图缺一边或一边不是正数时，槽高按 16:9', () => {
+    const tree = renderTicket({
+      title: '哆啦',
+      note: '',
+      layout: { lines: [], fullInApp: false },
+      images: ['only-w', 'only-h', 'zero-w', 'both'],
+      imageSizes: [
+        { width: 1920, height: null },
+        { width: null, height: 1080 },
+        { width: 0, height: 1080 },
+        { width: 1920, height: 1080 },
+      ],
+    });
+    const frames = tree.root.findAll((node: { type: string }) => node.type === 'ImageFrame');
+    expect(frames.map((frame: { props: { height: number; resizeMode: string } }) => frame.props.height)).toEqual([527, 527, 527, 527]);
+    expect(frames.map((frame: { props: { resizeMode: string } }) => frame.props.resizeMode)).toEqual(['cover', 'cover', 'cover', 'cover']);
+  });
 });

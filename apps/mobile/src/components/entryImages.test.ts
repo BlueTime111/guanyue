@@ -59,6 +59,27 @@ describe('正文插图', () => {
     renderer.act(() => tree.unmount());
   });
 
+  it('缺一边或一边不是正数时，时间线和详情按 16:9 cover', () => {
+    let tree: { root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number }; resizeMode?: string } }[] }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(
+        createElement(EntryImages, {
+          paths: ['images/e/w.jpg', 'images/e/h.jpg', 'images/e/z.jpg', 'images/e/ok.jpg'],
+          sizes: [
+            { width: 1920, height: null },
+            { width: null, height: 1080 },
+            { width: 0, height: 1080 },
+            { width: 1920, height: 1080 },
+          ],
+        }),
+      );
+    });
+    const frames = tree!.root.findAllByType('View').filter((node) => node.props.style?.aspectRatio != null);
+    expect(frames.map((node) => node.props.style?.aspectRatio)).toEqual([16 / 9, 16 / 9, 16 / 9, 1920 / 1080]);
+    expect(tree!.root.findAllByType('Image').map((node) => node.props.resizeMode)).toEqual(['cover', 'cover', 'cover', 'cover']);
+    renderer.act(() => tree.unmount());
+  });
+
   it('IMG-F05 首帧就是最终比例，没有高度 0 的占位', () => {
     const source = readFileSync(join(process.cwd(), 'src/components/EntryImages.tsx'), 'utf8');
     expect(source).toContain('aspectRatio={ratio}');

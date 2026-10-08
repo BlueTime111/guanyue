@@ -1,11 +1,11 @@
-import { ENTRY_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, entryImageAspect, entryImageStackHeight, imageLetterboxed, type ImageSize } from '@/image';
+import { ENTRY_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, entryImageAspect, entryImageStackHeight, imageLetterboxed } from '@/image';
 import { ImageFrame } from '@/images/frame';
 import { imageDisplayUri } from '@/images/files';
 import { useTheme } from '@/theme/Theme';
 import { View } from 'react-native';
 
 /** 正文区全宽。图框比例 = entryImageAspect，圆角在图框上。r < 0.4 时 contain 并留 img-mat。间距来自 entryImageStackHeight。 */
-export function EntryImages({ paths, sizes }: { paths: readonly string[]; sizes?: readonly ImageSize[] }) {
+export function EntryImages({ paths, sizes }: { paths: readonly string[]; sizes?: readonly ({ width?: number | null; height?: number | null } | null)[] }) {
   const { palette } = useTheme();
   if (paths.length === 0) return null;
   const frames = paths.map((path, index) => {

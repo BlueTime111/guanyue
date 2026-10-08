@@ -4,6 +4,7 @@ import {
   addImageButtonState,
   clampAspect,
   draftImageActions,
+  entryImageAspect,
   frameCornerRadius,
   imageLetterboxed,
   shareImageDrawWidth,
@@ -53,6 +54,17 @@ describe('显示比例', () => {
     expect(frameCornerRadius(32, 47)).toBeCloseTo(23.5);
     expect(shareSlotHeight(16, 9)).toBe(527);
     expect(imageLetterboxed(undefined, undefined)).toBe(false);
+  });
+
+  it('宽高缺一边或有一边不是正数时，整张按 16:9，不拿有值的那边去配 16 或 9', () => {
+    expect(entryImageAspect(1920, null)).toBeCloseTo(16 / 9);
+    expect(entryImageAspect(null, 1080)).toBeCloseTo(16 / 9);
+    expect(entryImageAspect(0, 1080)).toBeCloseTo(16 / 9);
+    expect(entryImageAspect(1920, 1080)).toBeCloseTo(1920 / 1080);
+    expect(shareSlotHeight(1920, null)).toBe(527);
+    expect(shareSlotHeight(null, 1080)).toBe(527);
+    expect(shareSlotHeight(0, 1080)).toBe(527);
+    expect(shareSlotHeight(1920, 1080)).toBe(527);
   });
 });
 

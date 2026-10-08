@@ -21,14 +21,22 @@ export interface DraftImage {
   height: number;
 }
 
-/** 分享槽高。r ≥ 0.4 时 round(936 / r)，横图不设下限；更瘦则 2340。宽高未知时 round(936×9/16)=527。 */
-export function shareSlotHeight(width: number, height: number): number {
-  return Math.round(SHARE_IMAGE_WIDTH_PX / clampAspect(width, height));
+/**
+ * 详情、时间线、分享图共用的图框比例。
+ * 宽高都是有效正数才用原图比例，否则整体按 16:9。
+ */
+export function entryImageAspect(width?: number | null, height?: number | null): number {
+  return clampAspect(width ?? 0, height ?? 0);
+}
+
+/** 分享槽高。r ≥ 0.4 时 round(936 / r)，横图不设下限；更瘦则 2340。宽高缺一边或都未知时 round(936×9/16)=527。 */
+export function shareSlotHeight(width?: number | null, height?: number | null): number {
+  return Math.round(SHARE_IMAGE_WIDTH_PX / entryImageAspect(width, height));
 }
 
 /** r < 0.4 时图框限高，图片 contain，左右留边。宽高未知先按 16:9 铺满。 */
-export function imageLetterboxed(width?: number, height?: number): boolean {
-  if (!(width && width > 0 && height && height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) return false;
+export function imageLetterboxed(width?: number | null, height?: number | null): boolean {
+  if (width == null || height == null || !(width > 0) || !(height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) return false;
   return width / height < ASPECT_MIN;
 }
 
@@ -42,11 +50,6 @@ export function shareImageDrawWidth(width: number, height: number): number {
 export function frameCornerRadius(specified: number, frameHeight: number): number {
   if (!(frameHeight > 0) || !Number.isFinite(frameHeight)) return 0;
   return Math.min(specified, frameHeight / 2);
-}
-
-/** 详情和时间线单张图框比例。宽高未知时按 16:9。 */
-export function entryImageAspect(width?: number, height?: number): number {
-  return clampAspect(width && width > 0 ? width : 16, height && height > 0 ? height : 9);
 }
 
 /** 详情和时间线多图竖排总高。第 1 张不加间距，之后每两张之间 8。渲染和测试共用。 */
