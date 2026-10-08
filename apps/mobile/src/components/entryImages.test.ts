@@ -1,4 +1,4 @@
-import { createElement } from 'react';
+import { Profiler, createElement } from 'react';
 
 jest.mock('react-native', () => {
   const { createElement: h } = require('react');
@@ -118,6 +118,81 @@ describe('正文插图', () => {
     expect(frames()[0]?.props.style?.borderRadius).toBe(10);
     expect(frames()[1]?.props.style?.borderRadius).toBe(12);
     expect(frames()[0]?.props.style?.height).toBeUndefined();
+    renderer.act(() => tree.unmount());
+  });
+
+  it('正常图 onLayout 不重渲染，超宽图圆角收到一半，框高回到 24 以上时圆角回到 12', () => {
+    const { frameCornerRadius } = require('@/image');
+    let updates = 0;
+    let tree: {
+      root: { findAllByType: (type: string) => { props: { style?: { borderRadius?: number }; onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void } }[] };
+      unmount: () => void;
+      update: (node: unknown) => void;
+    };
+    const mount = (paths: string[], sizes: { width: number; height: number }[]) => {
+      renderer.act(() => {
+        tree = renderer.create(
+          createElement(
+            Profiler,
+            {
+              id: 'entry-images',
+              onRender: (_id: string, phase: string) => {
+                if (phase === 'update') updates += 1;
+              },
+            },
+            createElement(EntryImages, { paths, sizes }),
+          ),
+        );
+      });
+    };
+    const frameStyle = () => tree.root.findAllByType('View').find((node) => node.props.style?.borderRadius != null)?.props.style;
+    const radius = () => frameStyle()?.borderRadius;
+    const layout = (height: number) => {
+      const slot = tree.root.findAllByType('View').find((node) => typeof node.props.onLayout === 'function');
+      renderer.act(() => {
+        slot?.props.onLayout?.({ nativeEvent: { layout: { height } } });
+      });
+    };
+
+    mount(['images/e/normal.jpg'], [{ width: 1600, height: 900 }]);
+    expect(radius()).toBe(12);
+    const normalStyle = frameStyle();
+    layout(180);
+    expect(updates).toBe(0);
+    expect(radius()).toBe(12);
+    expect(frameStyle()).toBe(normalStyle);
+    renderer.act(() => tree.unmount());
+
+    updates = 0;
+    mount(['images/e/wide.jpg'], [{ width: 2400, height: 100 }]);
+    layout(20);
+    expect(radius()).toBe(frameCornerRadius(12, 20));
+    expect(radius()).toBe(10);
+    const wideStyle = frameStyle();
+    layout(20);
+    expect(radius()).toBe(10);
+    expect(frameStyle()).toBe(wideStyle);
+    renderer.act(() => {
+      tree.update(
+        createElement(
+          Profiler,
+          {
+            id: 'entry-images',
+            onRender: (_id: string, phase: string) => {
+              if (phase === 'update') updates += 1;
+            },
+          },
+          createElement(EntryImages, { paths: ['images/e/shot.jpg'], sizes: [{ width: 1600, height: 900 }] }),
+        ),
+      );
+    });
+    expect(radius()).toBe(10);
+    layout(180);
+    expect(radius()).toBe(12);
+    const resetStyle = frameStyle();
+    layout(180);
+    expect(radius()).toBe(12);
+    expect(frameStyle()).toBe(resetStyle);
     renderer.act(() => tree.unmount());
   });
 

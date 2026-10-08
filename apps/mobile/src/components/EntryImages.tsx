@@ -30,9 +30,16 @@ export function EntryImages({ paths, sizes }: { paths: readonly string[]; sizes?
             onLayout={(event: LayoutChangeEvent) => {
               const next = event.nativeEvent.layout.height;
               setFrameHeights((current) => {
-                if (current[index] === next) return current;
+                const stored = current[index] ?? 0;
+                if (next > 0 && next < 24) {
+                  if (stored === next) return current;
+                  const copy = current.slice();
+                  copy[index] = next;
+                  return copy;
+                }
+                if (!(stored > 0 && stored < 24)) return current;
                 const copy = current.slice();
-                copy[index] = next;
+                copy[index] = 0;
                 return copy;
               });
             }}
