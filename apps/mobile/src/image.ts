@@ -52,12 +52,6 @@ export function frameCornerRadius(specified: number, frameHeight: number): numbe
   return Math.min(specified, frameHeight / 2);
 }
 
-/** 详情和时间线多图竖排总高。第 1 张不加间距，之后每两张之间 8。 */
-export function entryImageStackHeight(heights: readonly number[]): number {
-  const stacked = heights.reduce((sum, height) => sum + height, 0);
-  return stacked + Math.max(0, heights.length - 1) * ENTRY_IMAGE_GAP;
-}
-
 /**
  * 只把最长边收到 1920，不改比例，也不放大。
  * 宽高按像素取整。

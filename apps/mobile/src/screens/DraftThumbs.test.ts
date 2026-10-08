@@ -12,9 +12,23 @@ jest.mock('react-native', () => {
 jest.mock('@/theme/scale', () => ({
   useFontScale: () => mockFontScale.value,
 }));
-jest.mock('@/theme/Theme', () => ({
-  useTheme: () => ({ palette: { surface2: '#eee', text3: '#666', imageMissing: '#ddd' } }),
-}));
+jest.mock('@/theme/Theme', () => {
+  const state = {
+    palette: {
+      surface2: '#eee',
+      text3: '#666',
+      imageMissing: '#ddd',
+      text: '#232E28',
+      card: '#FFFEFA',
+    },
+  };
+  return {
+    useTheme: () => ({ palette: state.palette }),
+    __setThemePalette: (palette: typeof state.palette) => {
+      state.palette = palette;
+    },
+  };
+});
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => path }));
 jest.mock('@/images/frame', () => {
   const { createElement: h } = require('react');
@@ -24,7 +38,8 @@ jest.mock('@/images/frame', () => {
 const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { DraftThumbs } = require('./DraftThumbs');
-const { REMOVE_BADGE_BACKGROUND, REMOVE_MARK_COLOR } = require('@/theme/palette');
+const { REMOVE_BADGE_BACKGROUND, REMOVE_MARK_COLOR, darkPalette, lightPalette } = require('@/theme/palette');
+const theme = require('@/theme/Theme');
 const { EDIT_IMAGE_GAP, editMoveAxis, editMoveButtonStyle, editMoveSlotWidth, editThumbFrame } = require('@/image');
 
 const images = [{ path: 'images/e/a.jpg' }, { path: 'images/e/b.jpg' }, { path: 'images/e/c.jpg' }];
@@ -80,17 +95,24 @@ function childList(children: unknown): Styled[] {
 
 describe('编辑页缩略图', () => {
   it('删除按钮圆底和 × 在深色浅色下是同一套', () => {
-    const light = removeBadges(render());
-    const dark = removeBadges(render());
-    expect(light).toHaveLength(3);
-    expect(dark).toEqual(light);
+    const expected = [
+      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
+      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
+      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
+    ];
+    theme.__setThemePalette(lightPalette);
+    const lightTree = render();
+    const light = removeBadges(lightTree);
+    renderer.act(() => lightTree.unmount());
+    theme.__setThemePalette(darkPalette);
+    const darkTree = render();
+    const dark = removeBadges(darkTree);
+    renderer.act(() => darkTree.unmount());
+    expect(light).toEqual(expected);
+    expect(dark).toEqual(expected);
+    expect(lightPalette.text).not.toBe(darkPalette.text);
     expect(REMOVE_BADGE_BACKGROUND).toBe('rgba(35, 46, 40, 0.9)');
     expect(REMOVE_MARK_COLOR).toBe('#FFFFFF');
-    expect(light).toEqual([
-      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
-      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
-      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
-    ]);
   });
 
   it('IMG-A07 一行三格 1:1、圆角 12、间距 8，首张没有前移，末张没有后移', () => {

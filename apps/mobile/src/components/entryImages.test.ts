@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { createElement } from 'react';
 
 jest.mock('react-native', () => {
@@ -16,7 +14,6 @@ const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { EntryImages } = require('./EntryImages');
 const { ImageFrame } = require('@/images/frame');
-const { entryImageStackHeight } = require('@/image');
 const { SHARE_IMAGE_GAP_PX } = require('@/share/canvas');
 
 describe('正文插图', () => {
@@ -81,9 +78,6 @@ describe('正文插图', () => {
   });
 
   it('IMG-F05 首帧就是最终比例，没有高度 0 的占位', () => {
-    const source = readFileSync(join(process.cwd(), 'src/components/EntryImages.tsx'), 'utf8');
-    expect(source).toContain('aspectRatio={ratio}');
-    expect(source).not.toContain('height: 0');
     let tree: { root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number; height?: number } } }[] }; unmount: () => void };
     renderer.act(() => {
       tree = renderer.create(createElement(EntryImages, { paths: ['images/e/a.jpg'], sizes: [{ width: 1600, height: 900 }] }));
@@ -127,15 +121,7 @@ describe('正文插图', () => {
     renderer.act(() => tree.unmount());
   });
 
-  it('三张图竖排时，从第 2 张起 marginTop 8，总高等于各图高之和加 16', () => {
-    const heights = [120, 80, 40];
-    const gaps = heights.map((height, index) => {
-      const through = entryImageStackHeight(heights.slice(0, index + 1));
-      const before = entryImageStackHeight(heights.slice(0, index));
-      return through - before - height;
-    });
-    expect(entryImageStackHeight(heights)).toBe(heights.reduce((sum, height) => sum + height, 0) + 16);
-    expect(gaps).toEqual([0, 8, 8]);
+  it('三张图竖排时，从第 2 张起 marginTop 8，分享图间距仍是 28', () => {
     expect(SHARE_IMAGE_GAP_PX).toBe(28);
     let tree: {
       root: {
