@@ -66,6 +66,17 @@ describe('显示比例', () => {
     expect(shareSlotHeight(0, 1080)).toBe(527);
     expect(shareSlotHeight(1920, 1080)).toBe(527);
   });
+
+  it('宽高是 NaN 或 Infinity 时，整张按 16:9', () => {
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(clampAspect(value, 1080)).toBeCloseTo(16 / 9);
+      expect(clampAspect(1920, value)).toBeCloseTo(16 / 9);
+      expect(clampAspect(value, value)).toBeCloseTo(16 / 9);
+      expect(entryImageAspect(value, 1080)).toBeCloseTo(16 / 9);
+      expect(entryImageAspect(1920, value)).toBeCloseTo(16 / 9);
+      expect(entryImageAspect(value, value)).toBeCloseTo(16 / 9);
+    }
+  });
 });
 
 describe('编辑页高度', () => {
