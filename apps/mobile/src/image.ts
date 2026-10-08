@@ -52,7 +52,7 @@ export function frameCornerRadius(specified: number, frameHeight: number): numbe
   return Math.min(specified, frameHeight / 2);
 }
 
-/** 详情和时间线多图竖排总高。第 1 张不加间距，之后每两张之间 8。渲染和测试共用。 */
+/** 详情和时间线多图竖排总高。第 1 张不加间距，之后每两张之间 8。 */
 export function entryImageStackHeight(heights: readonly number[]): number {
   const stacked = heights.reduce((sum, height) => sum + height, 0);
   return stacked + Math.max(0, heights.length - 1) * ENTRY_IMAGE_GAP;

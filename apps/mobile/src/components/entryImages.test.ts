@@ -16,7 +16,7 @@ const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { EntryImages } = require('./EntryImages');
 const { ImageFrame } = require('@/images/frame');
-const { entryImageAspect, entryImageStackHeight } = require('@/image');
+const { entryImageStackHeight } = require('@/image');
 const { SHARE_IMAGE_GAP_PX } = require('@/share/canvas');
 
 describe('正文插图', () => {
@@ -128,8 +128,6 @@ describe('正文插图', () => {
   });
 
   it('三张图竖排时，从第 2 张起 marginTop 8，总高等于各图高之和加 16', () => {
-    const source = readFileSync(join(process.cwd(), 'src/components/EntryImages.tsx'), 'utf8');
-    expect(source).toContain('entryImageStackHeight(');
     const heights = [120, 80, 40];
     const gaps = heights.map((height, index) => {
       const through = entryImageStackHeight(heights.slice(0, index + 1));
@@ -162,17 +160,7 @@ describe('正文插图', () => {
     });
     const shots = tree!.root.findAllByType(ImageFrame);
     expect(shots).toHaveLength(3);
-    const shown = [
-      { width: 3, height: 4 },
-      { width: 1, height: 3 },
-      { width: 3, height: 1 },
-    ].map((size) => 1 / entryImageAspect(size.width, size.height));
-    const renderedGaps = shown.map((height, index) => {
-      const through = entryImageStackHeight(shown.slice(0, index + 1));
-      const before = entryImageStackHeight(shown.slice(0, index));
-      return through - before - height;
-    });
-    expect(shots.map((node) => node.parent?.props.style?.marginTop ?? 0)).toEqual(renderedGaps);
+    expect(shots.map((node) => node.parent?.props.style?.marginTop)).toEqual([0, 8, 8]);
     const stack = tree!.root.findAllByType('View').find((node) => node.props.style?.width === '100%');
     expect(stack?.props.style?.gap).toBeUndefined();
     renderer.act(() => tree.unmount());
