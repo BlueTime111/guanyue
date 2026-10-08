@@ -20,7 +20,7 @@ function pngIHDR(png: Buffer): { width: number; height: number } {
 }
 
 describe('分享槽高度', () => {
-  it('IMG-A05 每张夹在 936×468 到 936×1248，画布按实际高度累加', () => {
+  it('IMG-A05 横图不设下限，r≥0.4 时高为 round(936/r)，r<0.4 为 2340，未知按 16:9 为 527，画布按实际高度累加', () => {
     expect(shareSlotHeight(2000, 1000)).toBe(468);
     expect(shareSlotHeight(900, 1600)).toBe(1664);
     expect(shareSlotHeight(1600, 900)).toBe(527);
