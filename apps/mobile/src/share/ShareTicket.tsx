@@ -97,10 +97,10 @@ function ShareWaves({ palette }: { palette: Palette }) {
   );
 }
 
+/** 44 个点。第 i 个圆心 x = 72 + i×936/43，首尾落在 72 和 1008。 */
 function perforationDots(): number[] {
-  const dots: number[] = [];
-  for (let x = SHARE_MARGIN_PX; x <= 1008; x += 22) dots.push(x);
-  return dots;
+  const count = 44;
+  return Array.from({ length: count }, (_, index) => SHARE_MARGIN_PX + (index * SHARE_IMAGE_WIDTH_PX) / (count - 1));
 }
 
 function ShareTear({ palette }: { palette: Palette }) {

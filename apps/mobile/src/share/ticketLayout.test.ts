@@ -191,6 +191,28 @@ describe('分享图 A 竖版票根', () => {
     expect(canvas.props.style.height).toBeGreaterThanOrEqual(1440);
   });
 
+  it('撕线 44 个点，首尾圆心在 72 和 1008，等距', () => {
+    const tree = renderTicket({
+      title: '哆啦',
+      note: '',
+      layout: { lines: [], fullInApp: false },
+      images: [],
+    });
+    const xs = tree.root
+      .findAll((node: { type: string; props: { r?: number; cx: number } }) => node.type === 'Circle' && node.props.r === 3.5)
+      .map((node: { props: { cx: number } }) => node.props.cx);
+    expect(xs).toHaveLength(44);
+    expect(xs[0]).toBe(72);
+    expect(xs[43]).toBe(1008);
+    const step = 936 / 43;
+    xs.forEach((x: number, index: number) => {
+      expect(x).toBeCloseTo(72 + index * step);
+    });
+    for (let index = 1; index < xs.length; index += 1) {
+      expect(xs[index] - xs[index - 1]).toBeCloseTo(step);
+    }
+  });
+
   it('分享图缺一边或一边不是正数时，槽高按 16:9', () => {
     const tree = renderTicket({
       title: '哆啦',
