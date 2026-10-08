@@ -20,12 +20,17 @@ export interface DraftImage {
   height: number;
 }
 
-/** 分享槽高。最宽 2:1 是 468，最高 3:4 是 1248。 */
+/** 分享槽高。最宽 2:1 是 468，最高 3:4 是 1248。宽高未知时 round(936×9/16)=527。 */
 export function shareSlotHeight(width: number, height: number): number {
   return Math.round(SHARE_IMAGE_WIDTH_PX / clampAspect(width, height));
 }
 
-/** 详情和时间线多图竖排总高。第 1 张不加间距，之后每两张之间 8。 */
+/** 详情和时间线单张显示比例。宽高未知时按 16:9。 */
+export function entryImageAspect(width?: number, height?: number): number {
+  return clampAspect(width && width > 0 ? width : 16, height && height > 0 ? height : 9);
+}
+
+/** 详情和时间线多图竖排总高。第 1 张不加间距，之后每两张之间 8。渲染和测试共用。 */
 export function entryImageStackHeight(heights: readonly number[]): number {
   const stacked = heights.reduce((sum, height) => sum + height, 0);
   return stacked + Math.max(0, heights.length - 1) * ENTRY_IMAGE_GAP;
