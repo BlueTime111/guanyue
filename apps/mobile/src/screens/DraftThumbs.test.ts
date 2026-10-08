@@ -31,7 +31,7 @@ const images = [{ path: 'images/e/a.jpg' }, { path: 'images/e/b.jpg' }, { path: 
 /** 360 宽记录页图片区：屏宽 − 两侧卡片边距 − 两侧内边距。 */
 const CONTENT_WIDTH = 360 - 16 * 2 - 18 * 2;
 
-function render(fontScale = 1, width = CONTENT_WIDTH, colors: { text: string; card: string } = { text: '#222', card: '#fff' }) {
+function render(fontScale = 1, width = CONTENT_WIDTH) {
   mockFontScale.value = fontScale;
   let tree: { root: { findAllByType: (type: string) => Styled[] }; unmount: () => void };
   renderer.act(() => {
@@ -40,8 +40,6 @@ function render(fontScale = 1, width = CONTENT_WIDTH, colors: { text: string; ca
         images,
         width,
         ink: '#3d7a5a',
-        text: colors.text,
-        card: colors.card,
         onMove: () => {},
         onRemove: () => {},
       }),
@@ -82,8 +80,8 @@ function childList(children: unknown): Styled[] {
 
 describe('编辑页缩略图', () => {
   it('删除按钮圆底和 × 在深色浅色下是同一套', () => {
-    const light = removeBadges(render(1, CONTENT_WIDTH, { text: '#232E28', card: '#FFFEFA' }));
-    const dark = removeBadges(render(1, CONTENT_WIDTH, { text: '#F2F0EA', card: '#272E36' }));
+    const light = removeBadges(render());
+    const dark = removeBadges(render());
     expect(light).toHaveLength(3);
     expect(dark).toEqual(light);
     expect(REMOVE_BADGE_BACKGROUND).toBe('rgba(35, 46, 40, 0.9)');

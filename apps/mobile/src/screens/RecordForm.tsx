@@ -374,8 +374,6 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             images={images}
             width={imageWidth}
             ink={palette.accent}
-            text={palette.text}
-            card={palette.card}
             onMove={(index, direction) => setImages((current) => moveDraftImage(current, index, direction))}
             onRemove={dropImage}
           />

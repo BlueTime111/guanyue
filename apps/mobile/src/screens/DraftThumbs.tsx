@@ -17,8 +17,6 @@ export function DraftThumbs({
   images: readonly { path: string }[];
   width: number;
   ink: string;
-  text: string;
-  card: string;
   onMove: (index: number, direction: -1 | 1) => void;
   onRemove: (index: number) => void;
 }) {
