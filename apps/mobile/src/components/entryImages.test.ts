@@ -8,7 +8,7 @@ jest.mock('react-native', () => {
   return { Image: host('Image'), Text: host('Text'), View: host('View') };
 });
 jest.mock('@/theme/Theme', () => ({
-  useTheme: () => ({ palette: { surface2: '#eee', text3: '#666', imageMissing: '#ddd' } }),
+  useTheme: () => ({ palette: { surface2: '#eee', text3: '#666', imageMissing: '#ddd', imgMat: '#ECE8DE' } }),
 }));
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => `file:///${path}` }));
 
@@ -20,23 +20,42 @@ const { entryImageAspect, entryImageStackHeight } = require('@/image');
 const { SHARE_IMAGE_GAP_PX } = require('@/share/canvas');
 
 describe('正文插图', () => {
-  it('IMG-A01 超宽超高按夹紧后的比例 cover 居中', () => {
-    let tree: { root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number }; resizeMode?: string } }[] }; unmount: () => void };
+  it('IMG-A01 超宽整张铺满，超长竖图图框收到 0.4 并 contain', () => {
+    let tree: { root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number; backgroundColor?: string }; resizeMode?: string } }[] }; unmount: () => void };
     renderer.act(() => {
       tree = renderer.create(
         createElement(EntryImages, {
-          paths: ['images/e/wide.jpg', 'images/e/tall.jpg'],
+          paths: ['images/e/wide.jpg', 'images/e/tall.jpg', 'images/e/shot.jpg'],
           sizes: [
             { width: 3000, height: 1000 },
             { width: 1000, height: 3000 },
+            { width: 1080, height: 2400 },
           ],
         }),
       );
     });
     const frames = tree!.root.findAllByType('View').filter((node) => node.props.style?.aspectRatio != null);
-    expect(frames.map((node) => node.props.style?.aspectRatio)).toEqual([2, 0.75]);
+    expect(frames.map((node) => node.props.style?.aspectRatio)).toEqual([3, 0.4, 1080 / 2400]);
     const images = tree!.root.findAllByType('Image');
-    expect(images.every((node) => node.props.resizeMode === 'cover')).toBe(true);
+    expect(images.map((node) => node.props.resizeMode)).toEqual(['cover', 'contain', 'cover']);
+    expect(frames[1]?.props.style?.backgroundColor).toBe('#ECE8DE');
+    expect(frames[0]?.props.style?.backgroundColor).not.toBe('#ECE8DE');
+    renderer.act(() => tree.unmount());
+  });
+
+  it('IMG-A17 宽高未知先按 16:9 cover，补到真实宽高后换成真实比例', () => {
+    let tree: { root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number }; resizeMode?: string } }[] }; unmount: () => void; update: (node: unknown) => void };
+    renderer.act(() => {
+      tree = renderer.create(createElement(EntryImages, { paths: ['images/e/a.jpg'] }));
+    });
+    const frame = () => tree.root.findAllByType('View').filter((node) => node.props.style?.aspectRatio != null)[0];
+    expect(frame()?.props.style?.aspectRatio).toBeCloseTo(16 / 9);
+    expect(tree.root.findAllByType('Image')[0]?.props.resizeMode).toBe('cover');
+    renderer.act(() => {
+      tree.update(createElement(EntryImages, { paths: ['images/e/a.jpg'], sizes: [{ width: 1080, height: 2400 }] }));
+    });
+    expect(frame()?.props.style?.aspectRatio).toBeCloseTo(0.45);
+    expect(tree.root.findAllByType('Image')[0]?.props.resizeMode).toBe('cover');
     renderer.act(() => tree.unmount());
   });
 

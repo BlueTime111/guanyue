@@ -4,6 +4,9 @@ import {
   addImageButtonState,
   clampAspect,
   draftImageActions,
+  frameCornerRadius,
+  imageLetterboxed,
+  shareImageDrawWidth,
   imagePickFailureMessage,
   planLongEdge,
   preferImagePickFailure,
@@ -18,10 +21,11 @@ import {
 } from './image';
 
 describe('显示比例', () => {
-  it('IMG-A01 3:1 显示成 2:1，1:3 显示成 3:4，存盘仍是原比例', () => {
-    expect(clampAspect(3000, 1000)).toBe(2);
-    expect(clampAspect(1000, 3000)).toBe(0.75);
+  it('IMG-A01 横图不设下限，超长竖图图框收到 0.4，存盘仍是原比例', () => {
+    expect(clampAspect(3000, 1000)).toBe(3);
+    expect(clampAspect(1000, 3000)).toBe(0.4);
     expect(clampAspect(1000, 1000)).toBe(1);
+    expect(clampAspect(1080, 2400)).toBeCloseTo(0.45);
     const wide = planLongEdge(3000, 1000);
     const tall = planLongEdge(1000, 3000);
     expect(wide).toEqual({ width: 1920, height: 640 });
@@ -30,8 +34,25 @@ describe('显示比例', () => {
     expect(tall.height / tall.width).toBeCloseTo(3, 5);
     expect(Math.max(wide.width, wide.height)).toBeLessThanOrEqual(IMAGE_MASTER_MAX_EDGE);
     expect(planLongEdge(800, 600)).toEqual({ width: 800, height: 600 });
-    expect(shareSlotHeight(3000, 1000)).toBe(468);
-    expect(shareSlotHeight(1000, 3000)).toBe(1248);
+  });
+
+  it('IMG-A11 IMG-A12 IMG-A13 分享槽：9:20 为 2080，1:3 限高 2340，边界和 20:1 不溢出', () => {
+    expect(shareSlotHeight(1080, 2400)).toBe(2080);
+    expect(imageLetterboxed(1080, 2400)).toBe(false);
+    expect(shareImageDrawWidth(1080, 2400)).toBe(936);
+    expect(shareSlotHeight(640, 1920)).toBe(2340);
+    expect(shareImageDrawWidth(640, 1920)).toBe(780);
+    expect(imageLetterboxed(640, 1920)).toBe(true);
+    expect(shareSlotHeight(800, 2000)).toBe(2340);
+    expect(imageLetterboxed(800, 2000)).toBe(false);
+    expect(shareImageDrawWidth(800, 2000)).toBe(936);
+    expect(imageLetterboxed(799, 2000)).toBe(true);
+    expect(shareSlotHeight(799, 2000)).toBe(2340);
+    expect(shareImageDrawWidth(799, 2000)).toBeLessThan(936);
+    expect(shareSlotHeight(1920, 96)).toBe(47);
+    expect(frameCornerRadius(32, 47)).toBeCloseTo(23.5);
+    expect(shareSlotHeight(16, 9)).toBe(527);
+    expect(imageLetterboxed(undefined, undefined)).toBe(false);
   });
 });
 

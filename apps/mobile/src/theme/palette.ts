@@ -23,6 +23,12 @@ export interface Palette {
   surface2: string;
   /** 缺图占位底。只用于读不到的图片槽，不替代 surface2。 */
   imageMissing: string;
+  /** 超长竖图 contain 时左右留边。 */
+  imgMat: string;
+  /** 分享图外圈 32px。 */
+  shareMat: string;
+  /** 分享图票根轮廓 2px。 */
+  shareEdge: string;
   surface3: string;
   surfaceDisabled: string;
   lineRow: string;
@@ -69,6 +75,9 @@ export const lightPalette: Palette = {
   surface: '#FFFEFA',
   surface2: '#F1EEE6',
   imageMissing: '#E8E4DC',
+  imgMat: '#ECE8DE',
+  shareMat: '#E6E1D5',
+  shareEdge: '#D6D0C1',
   surface3: '#2B3530',
   surfaceDisabled: '#EEEBE3',
   lineRow: '#ECE8DE',
@@ -115,6 +124,9 @@ export const darkPalette: Palette = {
   surface: '#272E36',
   surface2: '#313840',
   imageMissing: '#3A3A3A',
+  imgMat: '#1E242B',
+  shareMat: '#0B0D10',
+  shareEdge: '#3B434D',
   surface3: '#363E47',
   surfaceDisabled: '#1F242A',
   lineRow: '#2F363E',

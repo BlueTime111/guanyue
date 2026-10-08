@@ -10,8 +10,9 @@ export const IMAGE_MAX_PER_RECORD = 3;
 export const ENTRY_IMAGE_GAP = 8;
 export const SHARE_CANVAS_WIDTH_PX = 1080;
 export const SHARE_CANVAS_MIN_HEIGHT_PX = 1440;
-/** 竖版票根正文宽，也是插图槽宽。高 = 936 / clampAspect。 */
+/** 竖版票根正文宽，也是插图槽宽。高 = round(936 / 图框比例)，最高 2340。 */
 export const SHARE_IMAGE_WIDTH_PX = 936;
+export const SHARE_SLOT_MAX_HEIGHT_PX = 2340;
 export const IMAGE_JPEG_QUALITY = 0.85;
 
 export interface DraftImage {
@@ -20,12 +21,30 @@ export interface DraftImage {
   height: number;
 }
 
-/** 分享槽高。最宽 2:1 是 468，最高 3:4 是 1248。宽高未知时 round(936×9/16)=527。 */
+/** 分享槽高。r ≥ 0.4 时 round(936 / r)，横图不设下限；更瘦则 2340。宽高未知时 round(936×9/16)=527。 */
 export function shareSlotHeight(width: number, height: number): number {
   return Math.round(SHARE_IMAGE_WIDTH_PX / clampAspect(width, height));
 }
 
-/** 详情和时间线单张显示比例。宽高未知时按 16:9。 */
+/** r < 0.4 时图框限高，图片 contain，左右留边。宽高未知先按 16:9 铺满。 */
+export function imageLetterboxed(width?: number, height?: number): boolean {
+  if (!(width && width > 0 && height && height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) return false;
+  return width / height < ASPECT_MIN;
+}
+
+/** 超长竖图在槽里的绘制宽。铺满时就是槽宽。 */
+export function shareImageDrawWidth(width: number, height: number): number {
+  if (!imageLetterboxed(width, height)) return SHARE_IMAGE_WIDTH_PX;
+  return Math.round(shareSlotHeight(width, height) * (width / height));
+}
+
+/** 圆角加在图框上。框很扁时不超过框高的一半。 */
+export function frameCornerRadius(specified: number, frameHeight: number): number {
+  if (!(frameHeight > 0) || !Number.isFinite(frameHeight)) return 0;
+  return Math.min(specified, frameHeight / 2);
+}
+
+/** 详情和时间线单张图框比例。宽高未知时按 16:9。 */
 export function entryImageAspect(width?: number, height?: number): number {
   return clampAspect(width && width > 0 ? width : 16, height && height > 0 ? height : 9);
 }

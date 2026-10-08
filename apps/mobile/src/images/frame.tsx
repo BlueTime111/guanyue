@@ -11,6 +11,8 @@ export function ImageFrame({
   height,
   radius,
   aspectRatio,
+  resizeMode = 'cover',
+  mat,
   onSettle,
   fadeDuration = 0,
 }: {
@@ -20,16 +22,21 @@ export function ImageFrame({
   radius: number;
   /** 有它时槽宽 100%，高由比例决定，不再量首帧高度。 */
   aspectRatio?: number;
+  /** 铺满用 cover。超长竖图 contain，圆角只在图框上。 */
+  resizeMode?: 'cover' | 'contain';
+  /** 留边底色。不传时用 surface2。 */
+  mat?: string;
   onSettle?: () => void;
   /** 默认 0。不传时安卓会把 file:// 淡入 300ms，截图会截到发灰的一帧。 */
   fadeDuration?: number;
 }) {
   const { palette } = useTheme();
   const [failed, setFailed] = useState(false);
+  const backgroundColor = mat ?? palette.surface2;
   const box =
     aspectRatio != null
-      ? { width: '100%' as const, aspectRatio, borderRadius: radius, overflow: 'hidden' as const, backgroundColor: palette.surface2 }
-      : { width, height, borderRadius: radius, overflow: 'hidden' as const, backgroundColor: palette.surface2 };
+      ? { width: '100%' as const, aspectRatio, borderRadius: radius, overflow: 'hidden' as const, backgroundColor }
+      : { width, height, borderRadius: radius, overflow: 'hidden' as const, backgroundColor };
   const imageStyle = aspectRatio != null ? { width: '100%' as const, height: '100%' as const } : { width, height };
   if (failed) {
     return (
@@ -46,7 +53,7 @@ export function ImageFrame({
         accessible={false}
         importantForAccessibility="no"
         source={{ uri }}
-        resizeMode="cover"
+        resizeMode={resizeMode}
         onError={() => {
           setFailed(true);
           onSettle?.();
