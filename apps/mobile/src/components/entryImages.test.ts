@@ -83,7 +83,6 @@ describe('正文插图', () => {
   it('IMG-F05 首帧就是最终比例，没有高度 0 的占位', () => {
     const source = readFileSync(join(process.cwd(), 'src/components/EntryImages.tsx'), 'utf8');
     expect(source).toContain('aspectRatio={ratio}');
-    expect(source).not.toContain('onLayout');
     expect(source).not.toContain('height: 0');
     let tree: { root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number; height?: number } } }[] }; unmount: () => void };
     renderer.act(() => {
@@ -93,6 +92,38 @@ describe('正文插图', () => {
     expect(frames).toHaveLength(1);
     expect(frames[0]?.props.style?.aspectRatio).toBeCloseTo(1600 / 900);
     expect(frames[0]?.props.style?.height).toBeUndefined();
+    renderer.act(() => tree.unmount());
+  });
+
+  it('超宽图框高小于 24 时圆角取框高的一半', () => {
+    const { frameCornerRadius } = require('@/image');
+    let tree: {
+      root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number; borderRadius?: number; height?: number }; onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void }; parent: { props: { onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void } } | null }[] };
+      unmount: () => void;
+    };
+    renderer.act(() => {
+      tree = renderer.create(
+        createElement(EntryImages, {
+          paths: ['images/e/wide.jpg', 'images/e/normal.jpg'],
+          sizes: [
+            { width: 2400, height: 100 },
+            { width: 1600, height: 900 },
+          ],
+        }),
+      );
+    });
+    const frames = () => tree.root.findAllByType('View').filter((node) => node.props.style?.aspectRatio != null);
+    const slots = () => tree.root.findAllByType('View').filter((node) => typeof node.props.onLayout === 'function');
+    expect(frames().map((node) => node.props.style?.borderRadius)).toEqual([12, 12]);
+    expect(slots()).toHaveLength(2);
+    renderer.act(() => {
+      slots()[0]?.props.onLayout?.({ nativeEvent: { layout: { height: 20 } } });
+      slots()[1]?.props.onLayout?.({ nativeEvent: { layout: { height: 180 } } });
+    });
+    expect(frames()[0]?.props.style?.borderRadius).toBe(frameCornerRadius(12, 20));
+    expect(frames()[0]?.props.style?.borderRadius).toBe(10);
+    expect(frames()[1]?.props.style?.borderRadius).toBe(12);
+    expect(frames()[0]?.props.style?.height).toBeUndefined();
     renderer.act(() => tree.unmount());
   });
 
