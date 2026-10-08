@@ -44,7 +44,7 @@ describe('正文插图', () => {
   });
 
   it('IMG-A17 宽高未知先按 16:9 cover，补到真实宽高后换成真实比例', () => {
-    let tree: { root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number }; resizeMode?: string } }[] }; unmount: () => void; update: (node: unknown) => void };
+    let tree!: { root: { findAllByType: (type: string) => { props: { style?: { aspectRatio?: number }; resizeMode?: string } }[] }; unmount: () => void; update: (node: unknown) => void };
     renderer.act(() => {
       tree = renderer.create(createElement(EntryImages, { paths: ['images/e/a.jpg'] }));
     });
