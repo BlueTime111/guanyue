@@ -114,7 +114,7 @@ export async function insertEntry(db: SQLiteDatabase, entry: Omit<Entry, 'images
       'INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES (?, ?, ?, ?, ?)',
       [entry.id, entry.workId, entry.note, entry.recordedAt, entry.updatedAt],
     );
-    await writeImages(db, entry.id, images, entry.imageSizes);
+    await writeImages(db, entry.id, images, sizesForInsert(images, entry.imageSizes));
   });
   notifyChanged();
 }
@@ -239,6 +239,20 @@ function positiveSize(width: number | null | undefined, height: number | null | 
   return null;
 }
 
+/** 显示层拿不到宽高时填的 16×9。这对数不落库。 */
+function isDisplayFallback(size: ImageSize): boolean {
+  return size.width === FALLBACK_IMAGE_WIDTH && size.height === FALLBACK_IMAGE_HEIGHT;
+}
+
+/** 新建记录没有旧行可保留。显示用的 16×9 写成 NULL，真实宽高照写。长度不够的位置也是 NULL。 */
+function sizesForInsert(images: readonly string[], next?: readonly ImageSize[]): (ImageSize | null)[] {
+  return images.map((_, index) => {
+    const size = positiveSize(next?.[index]?.width, next?.[index]?.height);
+    if (!size || isDisplayFallback(size)) return null;
+    return size;
+  });
+}
+
 /**
  * 写入用库里的原始宽高。显示层的 16×9 不落库。
  * 调用方带了尺寸时，只有正数才写。草稿传来的 16×9 是显示兜底，保留库里的值：已有真实宽高不覆盖，原来是 NULL 仍写 NULL。
@@ -257,8 +271,7 @@ async function sizesAligned(db: SQLiteDatabase, entryId: string, paths: readonly
     const fromDb = positiveSize(stored.get(path)?.width, stored.get(path)?.height);
     const size = proposed ? positiveSize(next[index]?.width, next[index]?.height) : fromDb;
     if (!size) return null;
-    const displayFallback = size.width === FALLBACK_IMAGE_WIDTH && size.height === FALLBACK_IMAGE_HEIGHT;
-    if (displayFallback) return fromDb;
+    if (isDisplayFallback(size)) return fromDb;
     return size;
   });
 }

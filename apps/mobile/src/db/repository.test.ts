@@ -261,6 +261,36 @@ describe('作品和记录', () => {
     sqlite.close();
   });
 
+  it('新建记录时显示用的 16×9 写成 NULL，真实宽高和真正的 16:9 照写', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, {
+      id: 'e1',
+      workId: 'w1',
+      note: '新',
+      recordedAt: 20,
+      updatedAt: 20,
+      images: ['images/e1/real.jpg', 'images/e1/unknown.jpg', 'images/e1/wide.jpg'],
+      imageSizes: [
+        { width: 800, height: 600 },
+        { width: 16, height: 9 },
+        { width: 1600, height: 900 },
+      ],
+    });
+    expect(sqlite.prepare('SELECT path, width, height FROM entry_images ORDER BY position').all()).toEqual([
+      { path: 'images/e1/real.jpg', width: 800, height: 600 },
+      { path: 'images/e1/unknown.jpg', width: null, height: null },
+      { path: 'images/e1/wide.jpg', width: 1600, height: 900 },
+    ]);
+    expect((await getEntry(db, 'e1'))?.imageSizes).toEqual([
+      { width: 800, height: 600 },
+      { width: 16, height: 9 },
+      { width: 1600, height: 900 },
+    ]);
+    sqlite.close();
+  });
+
   it('IMG-A03 显示用的 16×9 不覆盖库里的真实宽高，原来是 NULL 也仍然写 NULL', async () => {
     const { sqlite, db } = openMemoryDatabase();
     await initDatabase(db);
