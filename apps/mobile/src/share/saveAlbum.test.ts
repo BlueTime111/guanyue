@@ -1459,18 +1459,20 @@ describe('保存到相册', () => {
     expect(mockNativeSave).toHaveBeenCalledTimes(1);
   });
 
-  it('预览边框画在内容外面，阴影只留 boxShadow', async () => {
+  it('预览只裁外圈圆角 8，不再另画描边和阴影', async () => {
     const tree = renderPreview();
     await layoutReady(tree);
-    const card = tree.root.findAll((node: any) => typeof flatten(node.props.style).boxShadow === 'string')[0];
+    const card = tree.root.findByProps({ testID: 'share-preview-frame' });
     const style = flatten(card.props.style);
     const scale = (390 - 48) / 1080;
     expect(style.elevation).toBeUndefined();
-    expect(style.borderWidth).toBe(1);
-    expect(style.width).toBe(1080 * scale + 2);
-    expect(style.height).toBe(1440 * scale + 2);
-    const clip = card.findAll((node: any) => node.type === 'View' && flatten(node.props.style).overflow === 'hidden')[0];
-    expect(flatten(clip.props.style).borderWidth).toBeUndefined();
+    expect(style.boxShadow).toBeUndefined();
+    expect(style.borderWidth).toBeUndefined();
+    expect(style.borderColor).toBeUndefined();
+    expect(style.borderRadius).toBe(8);
+    expect(style.overflow).toBe('hidden');
+    expect(style.width).toBe(1080 * scale);
+    expect(style.height).toBe(1440 * scale);
   });
 
   it('Android 9 不渲染保存到相册，复制文字仍在', async () => {

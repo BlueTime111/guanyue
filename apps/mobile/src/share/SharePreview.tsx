@@ -495,18 +495,16 @@ function SharePreviewBody({
         <ScrollView contentContainerStyle={{ alignItems: 'center', paddingBottom: 12, flexGrow: 1, justifyContent: 'center' }}>
           {sized ? (
             <View
+              testID="share-preview-frame"
               accessible
               accessibilityLabel={previewLabel}
               style={{
-                width: previewWidth + 2,
-                height: previewHeight + 2,
+                width: previewWidth,
+                height: previewHeight,
                 borderRadius: 8,
-                borderWidth: 1,
-                borderColor: palette.cardLine,
-                backgroundColor: palette.bg,
-                boxShadow: scheme === 'dark' ? '0 2px 8px rgba(0, 0, 0, 0.45)' : '0 2px 8px rgba(0, 0, 0, 0.12)',
+                overflow: 'hidden',
+                backgroundColor: palette.shareMat,
               }}>
-              <View style={{ flex: 1, borderRadius: 7, overflow: 'hidden' }}>
               <View
                 style={{
                   width: SHARE_CANVAS_WIDTH_PX,
@@ -523,7 +521,6 @@ function SharePreviewBody({
                   <ActivityIndicator color={palette.accent} size="large" />
                 </View>
               ) : null}
-            </View>
             </View>
           ) : slowPreview ? (
             spinner
