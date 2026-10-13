@@ -18,7 +18,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Text, View, type TextStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { EMPTY_TICKET, ticketOutline } from '@/components/ticketOutline';
+import { EMPTY_TICKET, emptyTicketPerforation, ticketOutline } from '@/components/ticketOutline';
 
 import type { Palette } from '@/theme/palette';
 import { POSTMARK_LINE_TEXT } from '@/text/postmarkLine';
@@ -116,11 +116,9 @@ export function TicketCard({
 export function EmptyTicketSketch() {
   const { palette } = useTheme();
   const { width, height, stub, radius, corner, stroke } = EMPTY_TICKET;
-  const inset = radius + 3;
-  const dots = [];
-  for (let y = inset; y <= height - inset; y += PERFORATION_CENTER_SPACING) {
-    dots.push(<Circle key={y} cx={stub} cy={y} r={PERFORATION_DIAMETER / 2} fill={palette.stamp} />);
-  }
+  const dots = emptyTicketPerforation(PERFORATION_CENTER_SPACING).map((dot) => (
+    <Circle key={dot.y} cx={dot.x} cy={dot.y} r={PERFORATION_DIAMETER / 2} fill={palette.stamp} />
+  ));
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width, height, marginBottom: 18 }}>
       <Svg width={width} height={height} pointerEvents="none">

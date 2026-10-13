@@ -50,7 +50,8 @@ const { straightSegmentCrosses } = require('@/components/notch');
 const { SHARE_CANVAS_WIDTH_PX } = require('@/image');
 const { SHARE_NOTCH_RADIUS, SHARE_OUTER_PX, shareTicketOutline } = require('@/share/outline');
 const { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } = require('@guanyue/shared');
-const { EMPTY_TICKET, ticketOutline } = require('@/components/ticketOutline');
+const { EMPTY_TICKET, emptyTicketPerforation, ticketOutline } = require('@/components/ticketOutline');
+const { PERFORATION_CENTER_SPACING, PERFORATION_DIAMETER } = require('@guanyue/shared');
 const TR = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -217,8 +218,18 @@ describe('票根缺口', () => {
     expect(straightSegmentCrosses(sketch.props.d, 0, EMPTY_TICKET.stub - EMPTY_TICKET.radius, EMPTY_TICKET.stub + EMPTY_TICKET.radius)).toBe(false);
     expect(straightSegmentCrosses(sketch.props.d, EMPTY_TICKET.height, EMPTY_TICKET.stub - EMPTY_TICKET.radius, EMPTY_TICKET.stub + EMPTY_TICKET.radius)).toBe(false);
     const sketchDots = empty.root.findAll((node: any) => node.type === 'Circle');
-    expect(sketchDots.length).toBeGreaterThan(0);
-    for (const dot of sketchDots) expect(dot.props.fill).toBe(palette.stamp);
+    const perforation = emptyTicketPerforation(PERFORATION_CENTER_SPACING);
+    expect(sketchDots).toHaveLength(4);
+    expect(sketchDots.map((dot: any) => ({ x: dot.props.cx, y: dot.props.cy }))).toEqual(perforation);
+    for (const dot of sketchDots) {
+      expect(dot.props.cx).toBe(EMPTY_TICKET.stub);
+      expect(dot.props.r).toBe(PERFORATION_DIAMETER / 2);
+      expect(dot.props.fill).toBe(palette.stamp);
+    }
+    for (const dot of perforation) {
+      expect(dot.y).toBeGreaterThan(EMPTY_TICKET.radius);
+      expect(dot.y).toBeLessThan(EMPTY_TICKET.height - EMPTY_TICKET.radius);
+    }
     expect(empty.root.findAll((node: any) => node.type === 'Icon')).toHaveLength(0);
     expectShareNotch(share.root, palette);
   });

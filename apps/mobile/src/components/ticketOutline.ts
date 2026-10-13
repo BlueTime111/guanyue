@@ -5,6 +5,18 @@ export const ADMISSION_CORNER = 14;
 
 export const EMPTY_TICKET = { width: 96, height: 64, stub: 32, radius: 6, corner: 8, stroke: 1.5 };
 
+/** 空状态线描的打孔：存根分界线上竖排 4 个，间距与票根打孔相同。 */
+export const EMPTY_TICKET_DOTS = 4;
+
+export function emptyTicketPerforation(spacing = 5): { x: number; y: number }[] {
+  const span = (EMPTY_TICKET_DOTS - 1) * spacing;
+  const start = (EMPTY_TICKET.height - span) / 2;
+  return Array.from({ length: EMPTY_TICKET_DOTS }, (_, index) => ({
+    x: EMPTY_TICKET.stub,
+    y: start + index * spacing,
+  }));
+}
+
 export interface OutlineNotch {
   edge: 'top' | 'bottom' | 'left' | 'right';
   /** 顶边和底边是圆心 x，左边和右边是圆心 y。 */

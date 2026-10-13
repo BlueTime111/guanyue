@@ -6,6 +6,7 @@ import {
   ADMISSION_CORNER,
   ADMISSION_NOTCH_RADIUS,
   EMPTY_TICKET,
+  emptyTicketPerforation,
   outlineInk,
   semicircleMidpoint,
   sideNotchOutline,
@@ -249,7 +250,7 @@ describe('缺口圆心行像素', () => {
       fill: () => null,
       stroke: (palette) => palette.stamp,
       bg: (palette) => palette.bg,
-      dots: (palette) => [{ x: EMPTY_TICKET.stub, y: EMPTY_TICKET.radius + 3, color: palette.stamp }],
+      dots: (palette) => emptyTicketPerforation().map((dot) => ({ x: dot.x, y: dot.y, color: palette.stamp })),
     },
   ];
 
@@ -289,8 +290,12 @@ describe('缺口圆心行像素', () => {
           expect(straightSegmentCrosses(path, cy, cx, cx + (notch.edge === 'left' ? notch.radius : -notch.radius))).toBe(false);
         }
         record(`${place.place}`, scheme, notch.edge, gap, edgeRun);
-        const dot = place.dots?.(palette)[0];
-        if (dot) expect(painted(dot.x, dot.y).toLowerCase()).toBe(dot.color.toLowerCase());
+      }
+      const drawn = place.dots?.(palette) ?? [];
+      if (place.place === '空状态线描') expect(drawn).toHaveLength(4);
+      for (const dot of drawn) {
+        if (place.place === '空状态线描') expect(dot.x).toBe(EMPTY_TICKET.stub);
+        expect(painted(Math.round(dot.x), Math.round(dot.y)).toLowerCase()).toBe(dot.color.toLowerCase());
       }
       const file = `${place.place}-${scheme}.png`;
       writeFileSync(`${OUT}/${file}`, writeRgbPng(place.width, place.height, painted));
