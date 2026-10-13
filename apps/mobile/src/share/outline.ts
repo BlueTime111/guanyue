@@ -70,6 +70,13 @@ function insideNotch(x: number, y: number, originX: number, tearY: number, inwar
   return dx * dx + dy * dy <= SHARE_NOTCH_RADIUS * SHARE_NOTCH_RADIUS;
 }
 
+/** 缺口直径上被拿掉的直边，含描边伸到卡片外的那半像素。这里露外圈，不留横线。 */
+function onOpenChord(x: number, y: number, originX: number, tearY: number, inward: 1 | -1): boolean {
+  const dx = inward * (x - originX);
+  if (dx > STROKE_HALF || dx < -STROKE_HALF) return false;
+  return Math.abs(y - tearY) < SHARE_NOTCH_RADIUS;
+}
+
 /** 分享画布上这个点的不透明颜色。凹口里是外圈，描边在轮廓上，票根里是 bg。 */
 export function shareCanvasInk(
   x: number,
@@ -89,6 +96,7 @@ export function shareCanvasInk(
   const pick = (rgb: [number, number, number]) => ({ r: rgb[0], g: rgb[1], b: rgb[2], a: 255 });
   if (nearNotchArc(x, y, left, tearY, 1) || nearNotchArc(x, y, right, tearY, -1)) return pick(edge);
   if (insideNotch(x, y, left, tearY, 1) || insideNotch(x, y, right, tearY, -1)) return pick(mat);
+  if (onOpenChord(x, y, left, tearY, 1) || onOpenChord(x, y, right, tearY, -1)) return pick(mat);
   if (Math.abs(sd) <= STROKE_HALF) return pick(edge);
   if (sd < 0) return pick(bg);
   return pick(mat);

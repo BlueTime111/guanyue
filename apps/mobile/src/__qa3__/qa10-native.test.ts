@@ -316,17 +316,15 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(fn!({ pressed: true }).backgroundColor).toBe(P.surfacePressed);
   });
   function ticketCard(tree: any) {
-    const cards = hosts(tree, 'View').filter((n: any) => {
-      const s = flat(n.props.style);
-      return (s.borderRadius === 10 || s.borderRadius === 12) && s.borderWidth === 1 && s.overflow === 'hidden';
-    });
+    const cards = hosts(tree, 'View').filter((n: any) => n.props.testID === 'ticket-card');
     expect(cards).toHaveLength(1);
     return cards[0];
   }
-  function expectWholeTicket(card: any, palette: any, fill: string) {
+  function expectWholeTicket(card: any, palette: any, fill: string, variant: 'list' | 'mini' | 'record' = 'list') {
     const style = flat(card.props.style);
-    expect(style.backgroundColor).toBe(fill);
-    expect(style.borderColor).toBe(palette.cardLine);
+    expect(style.backgroundColor).toBeUndefined();
+    expect(style.borderWidth).toBeUndefined();
+    expect(style.borderColor).toBeUndefined();
     expect(style.elevation).toBe(palette === P ? 1 : 2);
     const columns = card.findAll((n: any) => {
       if (n.type !== 'View') return false;
@@ -335,34 +333,24 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     });
     expect(columns).toHaveLength(2);
     for (const column of columns) expect(flat(column.props.style).backgroundColor).toBeUndefined();
-    const shell = card.parent?.parent;
-    const overlays = (shell?.children ?? []).filter((child: any) => child.type?.name === 'NotchOverlay');
-    expect(overlays).toHaveLength(2);
-    expect(card.findAll((n: any) => n.props?.testID === 'ticket-notch')).toHaveLength(0);
-    const { straightSegmentCrosses } = require('@/components/notch');
-    for (const overlay of overlays) {
-      const svg = (() => {
-        const stack = [...(overlay.children ?? [])];
-        while (stack.length) {
-          const node = stack.shift();
-          if (node?.type === 'Svg') return node;
-          if (node?.children) stack.push(...node.children);
-        }
-        return undefined;
-      })();
-      expect(svg?.props.pointerEvents).toBe('none');
-      const paths = (svg?.children ?? []).filter((child: any) => typeof child.props?.d === 'string');
-      const cover = paths.find((path: any) => path.props.fill === palette.bg && path.props.stroke === 'none');
-      const arc = paths.find((path: any) => path.props.fill === 'none' && path.props.stroke === palette.cardLine);
-      expect(cover).toBeDefined();
-      expect(arc).toBeDefined();
-      const radius = svg.props.height;
-      expect(straightSegmentCrosses(arc.props.d, 0, 0, radius * 2)).toBe(false);
-      expect(straightSegmentCrosses(arc.props.d, radius, 0, radius * 2)).toBe(false);
-    }
     act(() => {
       card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
     });
+    const { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } = require('@guanyue/shared');
+    const { straightSegmentCrosses } = require('@/components/notch');
+    const { ticketOutline } = require('@/components/ticketOutline');
+    const spec = variant === 'mini'
+      ? { stub: recordStubWidth(1), radius: MINI_TEAR_RADIUS, corner: 10 }
+      : variant === 'record'
+        ? { stub: recordStubWidth(1), radius: TEAR_RADIUS, corner: 12 }
+        : { stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10 };
+    const outline = card.findByProps({ testID: 'ticket-outline' });
+    expect(outline.props.fill).toBe(fill);
+    expect(outline.props.stroke).toBe(palette.cardLine);
+    expect(outline.props.strokeWidth).toBe(1);
+    expect(outline.props.d).toBe(ticketOutline(320, 88, spec.stub, spec.radius, spec.corner));
+    expect(straightSegmentCrosses(outline.props.d, 0, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
+    expect(straightSegmentCrosses(outline.props.d, 88, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
     const dots = card.findAll((n: any) => n.type === 'Circle');
     expect(dots.length).toBeGreaterThan(0);
     for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);
@@ -407,17 +395,20 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(isNoBg(flat(miniRow.props.style).backgroundColor)).toBe(true);
     expect(isNoBg(flat(miniRow.props.stylePressed).backgroundColor)).toBe(true);
     expect(flat(miniRow.props.style).borderRadius).toBeUndefined();
-    expectWholeTicket(ticketCard(mini), P, P.card);
-    expectWholeTicket(ticketCard(miniPressed), P, P.surfacePressed);
+    expectWholeTicket(ticketCard(mini), P, P.card, 'mini');
+    expectWholeTicket(ticketCard(miniPressed), P, P.surfacePressed, 'mini');
     const record = render(createElement(TimelineTicket, {
       title: '葬送的芙莉莲', type: 'MANGA', recordedAt: 1759600000000, note: '看完了', timeZone: 'Asia/Shanghai', expanded: false, onToggle() {}, onOpen() {},
     }));
-    expect(flat(ticketCard(record).props.style).backgroundColor).toBe(P.card);
+    act(() => {
+      ticketCard(record).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
+    });
+    expect(ticketCard(record).findByProps({ testID: 'ticket-outline' }).props.fill).toBe(P.card);
     const name = hosts(record, 'Pressable').find((n: any) => n.props.accessibilityLabel === '打开作品 葬送的芙莉莲');
     act(() => { name.props.onPressIn(); });
-    expectWholeTicket(ticketCard(record), P, P.surfacePressed);
+    expectWholeTicket(ticketCard(record), P, P.surfacePressed, 'record');
     act(() => { name.props.onPressOut(); });
-    expect(flat(ticketCard(record).props.style).backgroundColor).toBe(P.card);
+    expect(ticketCard(record).findByProps({ testID: 'ticket-outline' }).props.fill).toBe(P.card);
   });
 });
 

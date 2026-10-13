@@ -1,16 +1,3 @@
-/** 缺口朝卡片内侧的半圆弧。上边顺时针往下，下边逆时针往上。不包含直径上的直线。 */
-export function innerNotchArc(cx: number, cy: number, radius: number, edge: 'top' | 'bottom'): string {
-  const left = cx - radius;
-  const right = cx + radius;
-  const sweep = edge === 'top' ? 0 : 1;
-  return `M ${left} ${cy} A ${radius} ${radius} 0 0 ${sweep} ${right} ${cy}`;
-}
-
-/** 用页面底色填满半圆，盖住卡片描边在缺口直径上的那一段。 */
-export function innerNotchFill(cx: number, cy: number, radius: number, edge: 'top' | 'bottom'): string {
-  return `${innerNotchArc(cx, cy, radius, edge)} Z`;
-}
-
 /**
  * 描边路径有没有在 y 上横穿 (x0, x1)。弧不算。
  * 用来确认缺口直径没有被再描成一条直线。

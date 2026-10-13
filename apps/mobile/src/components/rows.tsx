@@ -14,7 +14,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 
 import { EntryImages } from '@/components/EntryImages';
 import { Icon } from '@/components/Icon';
-import { Postmark, TicketCard, WaveRule } from '@/components/Ticket';
+import { EmptyTicketSketch, Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { foldingDisplay } from '@/list/foldYield';
 import { foldToggleBox, WORK_NAME_VISUAL_GAP, workNameHitRect } from '@/list/hitArea';
 import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
@@ -555,16 +555,20 @@ function MoreButton({
   );
 }
 
-export function EmptyMark({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
+export function EmptyMark({ title, body, action, ticket = false }: { title: string; body: string; action?: ReactNode; ticket?: boolean }) {
   const { palette } = useTheme();
   const titleType = useType(20, 28);
   const bodyType = useType(14, 21);
   return (
     <View style={{ alignItems: 'center', paddingHorizontal: 24, paddingTop: 72 }}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 1.5, borderColor: palette.stamp, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }], marginBottom: 18 }}>
-        <View style={{ position: 'absolute', width: 54, height: 54, borderRadius: 27, borderWidth: 1, borderColor: palette.stamp, opacity: 0.7 }} />
-        <Icon name="book" size={26} color={palette.stamp} />
-      </View>
+      {ticket ? (
+        <EmptyTicketSketch />
+      ) : (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 1.5, borderColor: palette.stamp, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }], marginBottom: 18 }}>
+          <View style={{ position: 'absolute', width: 54, height: 54, borderRadius: 27, borderWidth: 1, borderColor: palette.stamp, opacity: 0.7 }} />
+          <Icon name="book" size={26} color={palette.stamp} />
+        </View>
+      )}
       <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700', textAlign: 'center' }}>{title}</Text>
       <Text style={{ marginTop: 6, maxWidth: 290, textAlign: 'center', color: palette.text2, fontSize: bodyType.fontSize, lineHeight: bodyType.lineHeight }}>{body}</Text>
       {action ? <View style={{ marginTop: 22, alignSelf: 'stretch' }}>{action}</View> : null}

@@ -18,7 +18,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Text, View, type TextStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { innerNotchArc, innerNotchFill } from '@/components/notch';
+import { EMPTY_TICKET, ticketOutline } from '@/components/ticketOutline';
 
 import type { Palette } from '@/theme/palette';
 import { POSTMARK_LINE_TEXT } from '@/text/postmarkLine';
@@ -57,24 +57,6 @@ function Perforation({ height, inset, color }: { height: number; inset: number; 
   );
 }
 
-/** 画在卡片外侧，左缘再让开 1px 描边，圆心才落在存根边上。安卓 overflow:hidden 把子节点裁进边框内侧，里面的圆盖不住描边。容器不设背景和边框，避免 elevation 沿轮廓投影。 */
-function NotchOverlay({ radius, stub, edge, palette, elevation }: { radius: number; stub: number; edge: 'top' | 'bottom'; palette: Palette; elevation: number }) {
-  const cy = edge === 'top' ? 0 : radius;
-  return (
-    <View
-      testID="ticket-notch"
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ position: 'absolute', left: stub - radius + 1, top: edge === 'top' ? 0 : undefined, bottom: edge === 'bottom' ? 0 : undefined, elevation, zIndex: 1 }}>
-      <Svg width={radius * 2} height={radius} pointerEvents="none">
-        <Path d={innerNotchFill(radius, cy, radius, edge)} fill={palette.bg} stroke="none" />
-        <Path d={innerNotchArc(radius, cy, radius, edge)} fill="none" stroke={palette.cardLine} strokeWidth={1} />
-      </Svg>
-    </View>
-  );
-}
-
 export function TicketCard({
   variant,
   palette,
@@ -91,38 +73,60 @@ export function TicketCard({
   /** 按下时整张票根（存根和正文）换成 surface-pressed。缺口、描边、打孔、阴影不跟它走。 */
   backgroundColor?: string;
 }) {
-  const [height, setHeight] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const { scheme } = useTheme();
   const fontScale = useFontScale();
   const { stub: stubWidth, radius, corner, inset, minHeight } = metrics(variant, fontScale);
   const miniPad = 11 * ticketScale(fontScale);
+  const fill = backgroundColor ?? palette.card;
   return (
-    <View>
-      <View
-        accessibilityLabel={accessibilityLabel}
-        onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
-        style={{
-          backgroundColor: backgroundColor ?? palette.card,
-          borderRadius: corner,
-          borderWidth: 1,
-          borderColor: palette.cardLine,
-          overflow: 'hidden',
-          minHeight,
-          boxShadow: scheme === 'dark' ? '0 2px 6px rgba(0, 0, 0, 0.55)' : '0 1px 2px rgba(60, 50, 30, 0.06)',
-          elevation: ticketElevation(scheme),
-        }}>
-        <View style={{ flexDirection: 'row', minHeight }}>
-          <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>
-            {stub}
-          </View>
-          <View style={{ flex: 1, justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? miniPad : 10, paddingRight: 14, paddingBottom: variant === 'mini' ? miniPad : 11, paddingLeft: 12 }}>{body}</View>
+    <View
+      testID="ticket-card"
+      accessibilityLabel={accessibilityLabel}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setSize((current) => (current.width === width && current.height === height ? current : { width, height }));
+      }}
+      style={{
+        borderRadius: corner,
+        overflow: 'hidden',
+        minHeight,
+        boxShadow: scheme === 'dark' ? '0 2px 6px rgba(0, 0, 0, 0.55)' : '0 1px 2px rgba(60, 50, 30, 0.06)',
+        elevation: ticketElevation(scheme),
+      }}>
+      {size.width > 0 && size.height > 0 ? (
+        <Svg width={size.width} height={size.height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
+          <Path testID="ticket-outline" d={ticketOutline(size.width, size.height, stubWidth, radius, corner)} fill={fill} stroke={palette.cardLine} strokeWidth={1} />
+        </Svg>
+      ) : null}
+      <View style={{ flexDirection: 'row', minHeight }}>
+        <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>
+          {stub}
         </View>
-        <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {height > 0 ? <Perforation height={height} inset={inset} color={palette.perf} /> : null}
-        </View>
+        <View style={{ flex: 1, justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? miniPad : 10, paddingRight: 14, paddingBottom: variant === 'mini' ? miniPad : 11, paddingLeft: 12 }}>{body}</View>
       </View>
-      <NotchOverlay radius={radius} stub={stubWidth} edge="top" palette={palette} elevation={ticketElevation(scheme)} />
-      <NotchOverlay radius={radius} stub={stubWidth} edge="bottom" palette={palette} elevation={ticketElevation(scheme)} />
+      <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {size.height > 0 ? <Perforation height={size.height} inset={inset} color={palette.perf} /> : null}
+      </View>
+    </View>
+  );
+}
+
+/** 「我的作品」空状态的线描票根。只有 1.5px stamp 轮廓和打孔点，缺口是向内的半圆弧。 */
+export function EmptyTicketSketch() {
+  const { palette } = useTheme();
+  const { width, height, stub, radius, corner, stroke } = EMPTY_TICKET;
+  const inset = radius + 3;
+  const dots = [];
+  for (let y = inset; y <= height - inset; y += PERFORATION_CENTER_SPACING) {
+    dots.push(<Circle key={y} cx={stub} cy={y} r={PERFORATION_DIAMETER / 2} fill={palette.stamp} />);
+  }
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width, height, marginBottom: 18 }}>
+      <Svg width={width} height={height} pointerEvents="none">
+        <Path testID="empty-ticket-outline" d={ticketOutline(width, height, stub, radius, corner)} fill="none" stroke={palette.stamp} strokeWidth={stroke} />
+        {dots}
+      </Svg>
     </View>
   );
 }

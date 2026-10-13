@@ -553,4 +553,41 @@ describe('qa14 按钮跟着键盘', () => {
     expect(input().props.value).toBe('还没保存');
     mockBridge.windowWidth = 393;
   });
+
+  it.each(['light', 'dark'] as const)('入场券 %s 左右缺口是闭合轮廓，圆心那一行没有卡片直边', async (scheme) => {
+    const { ADMISSION_CORNER, ADMISSION_NOTCH_RADIUS, sideNotchOutline } = require('@/components/ticketOutline');
+    const { straightSegmentCrosses } = require('@/components/notch');
+    const { darkPalette, lightPalette } = require('@/theme/palette');
+    const palette = scheme === 'dark' ? darkPalette : lightPalette;
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(createElement(ThemeProvider, { forced: scheme }, createElement(FontScaleProvider, { forced: 1 }, createElement(RecordForm, { workId: 'w1' }))));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const card = tree.root.findByProps({ testID: 'admission-card' });
+    const cardStyle = flat(card.props.style);
+    expect(cardStyle.borderWidth).toBeUndefined();
+    expect(cardStyle.backgroundColor).toBeUndefined();
+    expect(cardStyle.overflow).toBe('hidden');
+    const row = tree.root.findAll((node: any) => node.type === 'View' && node.props.onLayout && flat(node.props.style).height === 16)[0];
+    act(() => {
+      row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 120, width: 358, height: 16 } } });
+      card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 400 } } });
+    });
+    const outline = card.findByProps({ testID: 'admission-outline' });
+    expect(outline.props.fill).toBe(palette.card);
+    expect(outline.props.stroke).toBe(palette.cardLine);
+    expect(outline.props.strokeWidth).toBe(1);
+    expect(outline.props.d).toBe(sideNotchOutline(358, 400, 128, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER));
+    expect(straightSegmentCrosses(outline.props.d, 128, 0, ADMISSION_NOTCH_RADIUS)).toBe(false);
+    expect(straightSegmentCrosses(outline.props.d, 128, 358 - ADMISSION_NOTCH_RADIUS, 358)).toBe(false);
+    const oldDiscs = card.findAll((node: any) => node.type === 'View' && flat(node.props.style).width === 16 && flat(node.props.style).borderRadius === 8);
+    expect(oldDiscs).toHaveLength(0);
+    const dots = card.findAll((node: any) => node.type === 'Circle' && node.props.r === 1);
+    expect(dots.length).toBeGreaterThan(0);
+    for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);
+  });
 });

@@ -15,10 +15,11 @@ import {
 } from '@guanyue/shared';
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { ADMISSION_CORNER, ADMISSION_NOTCH_RADIUS, sideNotchOutline } from '@/components/ticketOutline';
 
 import { Icon } from '@/components/Icon';
 import { StampLine } from '@/components/Ticket';
@@ -257,7 +258,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         <View style={{ width: 48 }} />
       </View>
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 16 }}>
-      <View style={{ marginHorizontal: 16, marginTop: 8, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.card, overflow: 'hidden' }}>
+      <AdmissionCard palette={palette}>
         <View style={{ paddingTop: 16, paddingRight: 16, paddingBottom: 14, paddingLeft: 18 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
@@ -279,7 +280,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             </View>
           )}
         </View>
-        <AdmissionPerforation color={palette.perf} edge={palette.bg} line={palette.cardLine} />
+        <AdmissionPerforation color={palette.perf} />
         <View style={{ paddingTop: 14, paddingHorizontal: 18, flexDirection: 'row', gap: 8 }}>
           <Text style={{ color: work.type === 'MOVIE' ? palette.movie : work.type === 'SERIES' ? palette.series : palette.manga, fontSize: px(12), fontWeight: '700' }}>{WORK_TYPE_LABEL[work.type]}</Text>
           <Text style={{ flex: 1, color: palette.text, fontFamily: serif, fontSize: px(17), lineHeight: px(24), includeFontPadding: false }}>{work.title}</Text>
@@ -407,7 +408,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             }}
           </Pressable>
         </View>
-      </View>
+      </AdmissionCard>
       </ScrollView>
       <View style={{ paddingHorizontal: 16, paddingBottom: dockedButtonGap(keyboardHeight, insets.bottom) }}>
         <PrimaryButton label="保存记录" icon="check" busy={busy} busyLabel="正在保存…" onPress={() => void save()} />
@@ -436,14 +437,43 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   );
 }
 
-function AdmissionPerforation({ color, edge, line }: { color: string; edge: string; line: string }) {
+function AdmissionCard({ palette, children }: { palette: { card: string; cardLine: string }; children: ReactNode }) {
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const [tearY, setTearY] = useState(0);
+  return (
+    <View
+      testID="admission-card"
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
+      }}
+      style={{ marginHorizontal: 16, marginTop: 8, borderRadius: ADMISSION_CORNER, overflow: 'hidden' }}>
+      {box.width > 0 && box.height > 0 && tearY > 0 ? (
+        <Svg width={box.width} height={box.height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
+          <Path testID="admission-outline" d={sideNotchOutline(box.width, box.height, tearY, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER)} fill={palette.card} stroke={palette.cardLine} strokeWidth={1} />
+        </Svg>
+      ) : null}
+      <AdmissionTearContext.Provider value={setTearY}>{children}</AdmissionTearContext.Provider>
+    </View>
+  );
+}
+
+const AdmissionTearContext = createContext<(y: number) => void>(() => {});
+
+function AdmissionPerforation({ color }: { color: string }) {
+  const setTearY = useContext(AdmissionTearContext);
   const [width, setWidth] = useState(0);
   const inner = Math.max(0, width - 32);
   const dots = inner > 0 ? Math.floor(inner / 5) : 0;
   return (
-    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ height: 16, justifyContent: 'center' }}>
-      <View style={{ position: 'absolute', left: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: edge, borderWidth: 1, borderColor: line }} />
-      <View style={{ position: 'absolute', right: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: edge, borderWidth: 1, borderColor: line }} />
+    <View
+      onLayout={(event) => {
+        const { y, height, width: nextWidth } = event.nativeEvent.layout;
+        setWidth(nextWidth);
+        const center = y + height / 2;
+        setTearY(center);
+      }}
+      style={{ height: 16, justifyContent: 'center' }}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ marginHorizontal: 16, height: 2 }}>
         <Svg width={inner} height={2}>
           {Array.from({ length: dots }, (_, index) => (

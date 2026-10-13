@@ -10,11 +10,17 @@ jest.mock('react-native', () => {
     return C;
   };
   const listeners = { remove() {} };
+  const Pressable = React.forwardRef((props: any, ref: any) => {
+    const style = typeof props.style === 'function' ? props.style({ pressed: false }) : props.style;
+    const children = typeof props.children === 'function' ? props.children({ pressed: false }) : props.children;
+    return h('Pressable', { ...props, style, ref }, children);
+  });
+  Pressable.displayName = 'Pressable';
   return {
     View: host('View'),
     Text: host('Text'),
     Image: host('Image'),
-    Pressable: host('Pressable'),
+    Pressable,
     Platform: { OS: 'android', select: (options: any) => options.android ?? options.default },
     StyleSheet: { create: (styles: any) => styles, flatten: (style: any) => style ?? {}, hairlineWidth: 1 },
     PixelRatio: { get: () => 2, getFontScale: () => 1, roundToNearestPixel: (n: number) => n },
@@ -36,14 +42,15 @@ jest.mock('@/components/Icon', () => {
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => path }));
 jest.mock('@/theme/font', () => ({ useSerif: () => 'serif' }));
 
-const { DetailTicket, TimelineTicket } = require('@/components/rows');
+const { DetailTicket, EmptyMark, ListWorkRow, TimelineTicket } = require('@/components/rows');
 const { ShareTicket } = require('@/share/ShareTicket');
 const { ThemeProvider } = require('@/theme/Theme');
 const { darkPalette, lightPalette } = require('@/theme/palette');
-const { innerNotchArc, straightSegmentCrosses } = require('@/components/notch');
+const { straightSegmentCrosses } = require('@/components/notch');
 const { SHARE_CANVAS_WIDTH_PX } = require('@/image');
 const { SHARE_NOTCH_RADIUS, SHARE_OUTER_PX, shareTicketOutline } = require('@/share/outline');
-const { TEAR_RADIUS } = require('@guanyue/shared');
+const { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } = require('@guanyue/shared');
+const { EMPTY_TICKET, ticketOutline } = require('@/components/ticketOutline');
 const TR = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -61,53 +68,31 @@ function renderIn(scheme: 'light' | 'dark', node: ReactNode) {
   return tree!;
 }
 
-function borderedCard(root: any) {
-  return root.findAll((node: any) => {
-    if (node.type !== 'View') return false;
-    const style = flat(node.props.style);
-    return style.borderWidth === 1 && style.overflow === 'hidden' && (style.borderRadius === 12 || style.borderRadius === 10);
-  })[0];
-}
-
-function inside(node: any, ancestor: any): boolean {
-  let current = node.parent;
-  while (current) {
-    if (current === ancestor) return true;
-    current = current.parent;
-  }
-  return false;
-}
-
-function expectTicketNotch(root: any, palette: { bg: string; cardLine: string }) {
-  const card = borderedCard(root);
-  expect(card).toBeDefined();
-  const strokes = root.findAll((node: any) => node.type === 'Path' && node.props.fill === 'none' && node.props.stroke === palette.cardLine);
-  const fills = root.findAll((node: any) => node.type === 'Path' && node.props.fill === palette.bg && node.props.stroke === 'none');
-  expect(strokes).toHaveLength(2);
-  expect(fills).toHaveLength(2);
-  const radius = TEAR_RADIUS;
-  expect(strokes.map((node: any) => node.props.d).sort()).toEqual(
-    [innerNotchArc(radius, 0, radius, 'top'), innerNotchArc(radius, radius, radius, 'bottom')].sort(),
-  );
-  for (const stroke of strokes) {
-    expect(inside(stroke, card)).toBe(false);
-    expect(straightSegmentCrosses(stroke.props.d, 0, 0, radius * 2)).toBe(false);
-    expect(straightSegmentCrosses(stroke.props.d, radius, 0, radius * 2)).toBe(false);
-  }
-  const overlays = root.findAll((node: any) => node.type === 'View' && node.props.testID === 'ticket-notch');
-  expect(overlays).toHaveLength(2);
-  const cardElevation = flat(card.props.style).elevation;
-  for (const overlay of overlays) {
-    const style = flat(overlay.props.style);
-    expect(style.left).toBe(56 - radius + 1);
-    expect(overlay.props.pointerEvents).toBe('none');
-    expect(style.elevation).toBeGreaterThanOrEqual(cardElevation as number);
-    expect(style.zIndex).toBeGreaterThanOrEqual(1);
-    expect(style.backgroundColor).toBeUndefined();
-    expect(style.borderWidth).toBeUndefined();
-    expect(style.borderColor).toBeUndefined();
-    expect(style.borderRadius).toBeUndefined();
-  }
+function expectClosedTicket(
+  root: any,
+  palette: { card: string; cardLine: string; perf: string },
+  spec: { width: number; height: number; stub: number; radius: number; corner: number },
+) {
+  const card = root.findByProps({ testID: 'ticket-card' });
+  const style = flat(card.props.style);
+  expect(style.backgroundColor).toBeUndefined();
+  expect(style.borderWidth).toBeUndefined();
+  expect(style.borderColor).toBeUndefined();
+  expect(style.overflow).toBe('hidden');
+  expect(root.findAll((node: any) => node.props?.testID === 'ticket-notch')).toHaveLength(0);
+  TR.act(() => {
+    card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: spec.width, height: spec.height } } });
+  });
+  const outline = card.findByProps({ testID: 'ticket-outline' });
+  expect(outline.props.fill).toBe(palette.card);
+  expect(outline.props.stroke).toBe(palette.cardLine);
+  expect(outline.props.strokeWidth).toBe(1);
+  expect(outline.props.d).toBe(ticketOutline(spec.width, spec.height, spec.stub, spec.radius, spec.corner));
+  expect(straightSegmentCrosses(outline.props.d, 0, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
+  expect(straightSegmentCrosses(outline.props.d, spec.height, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
+  const dots = card.findAll((node: any) => node.type === 'Circle');
+  expect(dots.length).toBeGreaterThan(0);
+  for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);
 }
 
 function expectShareNotch(root: any, palette: { bg: string; cardLine: string; shareMat: string; shareEdge: string }) {
@@ -139,8 +124,10 @@ function expectShareNotch(root: any, palette: { bg: string; cardLine: string; sh
 const when = 1_759_600_000_000;
 
 describe('票根缺口', () => {
-  it.each(['light', 'dark'] as const)('TKT-01 %s 时间线、详情和分享图的描边都不穿过缺口', (scheme) => {
+  it.each(['light', 'dark'] as const)('TKT-01 %s 列表、记录、迷你、详情、空状态和分享图的描边都不穿过缺口', (scheme) => {
     const palette = scheme === 'dark' ? darkPalette : lightPalette;
+    const recordSpec = { width: 358, height: 120, stub: recordStubWidth(1), radius: TEAR_RADIUS, corner: 12 };
+    const miniSpec = { width: 358, height: 48, stub: recordStubWidth(1), radius: MINI_TEAR_RADIUS, corner: 10 };
     const timeline = renderIn(
       scheme,
       createElement(TimelineTicket, {
@@ -148,6 +135,19 @@ describe('票根缺口', () => {
         type: 'MANGA',
         recordedAt: when,
         note: '快来',
+        timeZone: 'Asia/Shanghai',
+        expanded: false,
+        onToggle() {},
+        onOpen() {},
+      }),
+    );
+    const mini = renderIn(
+      scheme,
+      createElement(TimelineTicket, {
+        title: '无职转生',
+        type: 'MANGA',
+        recordedAt: when,
+        note: '',
         timeZone: 'Asia/Shanghai',
         expanded: false,
         onToggle() {},
@@ -167,6 +167,30 @@ describe('票根缺口', () => {
         onMore() {},
       }),
     );
+    const detailMini = renderIn(
+      scheme,
+      createElement(DetailTicket, {
+        recordedAt: when,
+        updatedAt: when,
+        note: '',
+        now: when,
+        timeZone: 'Asia/Shanghai',
+        expanded: false,
+        onToggle() {},
+        onMore() {},
+      }),
+    );
+    const list = renderIn(
+      scheme,
+      createElement(ListWorkRow, {
+        work: { id: 'w1', title: '无职转生', type: 'MANGA', createdAt: when, entryCount: 0, latestRecordedAt: null, latestNote: null },
+        sortAdded: false,
+        now: when,
+        timeZone: 'Asia/Shanghai',
+        onPress() {},
+      }),
+    );
+    const empty = renderIn(scheme, createElement(EmptyMark, { ticket: true, title: '添加你的第一部作品', body: '漫画、电影、剧集都可以。' }));
     const share = renderIn(
       scheme,
       createElement(ShareTicket, {
@@ -180,8 +204,22 @@ describe('票根缺口', () => {
         images: ['images/e1/photo.jpg'],
       }),
     );
-    expectTicketNotch(timeline.root, palette);
-    expectTicketNotch(detail.root, palette);
+    expectClosedTicket(timeline.root, palette, recordSpec);
+    expectClosedTicket(mini.root, palette, miniSpec);
+    expectClosedTicket(detail.root, palette, { ...recordSpec, width: 342 });
+    expectClosedTicket(detailMini.root, palette, { ...miniSpec, width: 342 });
+    expectClosedTicket(list.root, palette, { width: 358, height: 76, stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10 });
+    const sketch = empty.root.findByProps({ testID: 'empty-ticket-outline' });
+    expect(sketch.props.fill).toBe('none');
+    expect(sketch.props.stroke).toBe(palette.stamp);
+    expect(sketch.props.strokeWidth).toBe(EMPTY_TICKET.stroke);
+    expect(sketch.props.d).toBe(ticketOutline(EMPTY_TICKET.width, EMPTY_TICKET.height, EMPTY_TICKET.stub, EMPTY_TICKET.radius, EMPTY_TICKET.corner));
+    expect(straightSegmentCrosses(sketch.props.d, 0, EMPTY_TICKET.stub - EMPTY_TICKET.radius, EMPTY_TICKET.stub + EMPTY_TICKET.radius)).toBe(false);
+    expect(straightSegmentCrosses(sketch.props.d, EMPTY_TICKET.height, EMPTY_TICKET.stub - EMPTY_TICKET.radius, EMPTY_TICKET.stub + EMPTY_TICKET.radius)).toBe(false);
+    const sketchDots = empty.root.findAll((node: any) => node.type === 'Circle');
+    expect(sketchDots.length).toBeGreaterThan(0);
+    for (const dot of sketchDots) expect(dot.props.fill).toBe(palette.stamp);
+    expect(empty.root.findAll((node: any) => node.type === 'Icon')).toHaveLength(0);
     expectShareNotch(share.root, palette);
   });
 });
