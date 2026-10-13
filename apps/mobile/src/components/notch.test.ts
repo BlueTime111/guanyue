@@ -50,7 +50,7 @@ const { straightSegmentCrosses } = require('@/components/notch');
 const { SHARE_CANVAS_WIDTH_PX } = require('@/image');
 const { SHARE_NOTCH_RADIUS, SHARE_OUTER_PX, shareTicketOutline } = require('@/share/outline');
 const { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } = require('@guanyue/shared');
-const { ticketOutline } = require('@/components/ticketOutline');
+const { bottomShadowNotch, ticketOutline } = require('@/components/ticketOutline');
 const { ticketElevation } = require('@/theme/elevation');
 const TR = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,7 +71,7 @@ function renderIn(scheme: 'light' | 'dark', node: ReactNode) {
 
 function expectClosedTicket(
   root: any,
-  palette: { card: string; cardLine: string; perf: string; ticketShadow: string },
+  palette: { bg: string; card: string; cardLine: string; perf: string; ticketShadow: string },
   spec: { width: number; height: number; stub: number; radius: number; corner: number },
 ) {
   const card = root.findByProps({ testID: 'ticket-card' });
@@ -100,10 +100,15 @@ function expectClosedTicket(
   expect(outline.props.d).toBe(ticketOutline(spec.width, spec.height, spec.stub, spec.radius, spec.corner));
   expect(straightSegmentCrosses(outline.props.d, 0, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
   expect(straightSegmentCrosses(outline.props.d, spec.height, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
+  const dy = ticketElevation(palette === darkPalette ? 'dark' : 'light');
   const shadow = card.parent.findByProps({ testID: 'ticket-shadow' });
   expect(shadow.props.d).toBe(outline.props.d);
   expect(shadow.props.fill).toBe(palette.ticketShadow);
-  expect(shadow.props.transform).toBe(`translate(0 ${ticketElevation(palette === darkPalette ? 'dark' : 'light')})`);
+  expect(shadow.props.transform).toBe(`translate(0 ${dy})`);
+  const cover = card.parent.findByProps({ testID: 'ticket-shadow-notch' });
+  expect(cover.props.d).toBe(bottomShadowNotch(spec.stub, spec.height, spec.radius + dy));
+  expect(cover.props.fill).toBe(palette.bg);
+  expect(cover.props.transform).toBeUndefined();
   const dots = card.findAll((node: any) => node.type === 'Circle');
   expect(dots.length).toBeGreaterThan(0);
   for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);

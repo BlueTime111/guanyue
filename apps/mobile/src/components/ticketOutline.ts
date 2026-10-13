@@ -44,6 +44,14 @@ export function ticketOutline(width: number, height: number, notchX: number, rad
   ].join(' ');
 }
 
+/**
+ * 底边缺口上的半圆。投影仍用原来的轮廓下移 dy，半径取 r+dy。
+ * 半圆停在底边上，只清掉底缺口里的影子，不把投影底边再挖宽。
+ */
+export function bottomShadowNotch(notchX: number, edgeY: number, radius: number): string {
+  return `M ${fmt(notchX - radius)} ${fmt(edgeY)} A ${fmt(radius)} ${fmt(radius)} 0 0 1 ${fmt(notchX + radius)} ${fmt(edgeY)} Z`;
+}
+
 /** 左右缺口。圆心在左右边上的 notchY。入场券横向打孔用这个。 */
 export function sideNotchOutline(width: number, height: number, notchY: number, radius: number, corner: number, strokeWidth = 1): string {
   const inset = strokeWidth / 2;

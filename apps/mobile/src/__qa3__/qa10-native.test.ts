@@ -345,7 +345,7 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     }
     const { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } = require('@guanyue/shared');
     const { straightSegmentCrosses } = require('@/components/notch');
-    const { ticketOutline } = require('@/components/ticketOutline');
+    const { bottomShadowNotch, ticketOutline } = require('@/components/ticketOutline');
     const spec = variant === 'mini'
       ? { stub: recordStubWidth(1), radius: MINI_TEAR_RADIUS, corner: 10 }
       : variant === 'record'
@@ -370,7 +370,17 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(shadow).toBeDefined();
     expect(shadow.props.fill).toBe(palette.ticketShadow);
     expect(shadow.props.d).toBe(outline.props.d);
-    expect(shadow.props.transform).toBe(`translate(0 ${palette === P ? 1 : 2})`);
+    const dy = palette === P ? 1 : 2;
+    expect(shadow.props.transform).toBe(`translate(0 ${dy})`);
+    let coverHost = card.parent;
+    let cover: any;
+    while (coverHost && !cover) {
+      cover = coverHost.findAll((n: any) => n.props?.testID === 'ticket-shadow-notch')[0];
+      coverHost = cover ? coverHost : coverHost.parent;
+    }
+    expect(cover).toBeDefined();
+    expect(cover.props.d).toBe(bottomShadowNotch(spec.stub, 88, spec.radius + dy));
+    expect(cover.props.fill).toBe(palette.bg);
     expect(straightSegmentCrosses(outline.props.d, 0, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
     expect(straightSegmentCrosses(outline.props.d, 88, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
     const dots = card.findAll((n: any) => n.type === 'Circle');

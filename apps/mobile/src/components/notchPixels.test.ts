@@ -12,6 +12,7 @@ import {
   MINI_PERFORATION_INSET,
   RECORD_PERFORATION_INSET,
   admissionPerforationXs,
+  bottomShadowNotch,
   perforationYs,
   sideNotchOutline,
   ticketOutline,
@@ -258,7 +259,10 @@ describe('缺口真栅格', () => {
 
     for (const card of cards) {
       const circles = card.dots.map((dot) => `<circle cx="${dot.x}" cy="${dot.y}" r="1" fill="${palette.perf}"/>`).join('');
-      const shadow = card.shadow ? `<path d="${card.d}" fill="${palette.ticketShadow}" transform="translate(0 ${dy})"/>` : '';
+      const notch = card.chords[0]!;
+      const shadow = card.shadow
+        ? `<path d="${card.d}" fill="${palette.ticketShadow}" transform="translate(0 ${dy})"/><path d="${bottomShadowNotch(notch.center, card.height, notch.radius + dy)}" fill="${palette.bg}"/>`
+        : '';
       const img = render(
         svgDoc(
           card.width,
@@ -291,6 +295,86 @@ describe('缺口真栅格', () => {
         const y = Math.round(dot.y * SCALE);
         expect(dist(pixel(img, x, y), rgb(palette.perf))).toBeLessThan(8);
       }
+    }
+  });
+
+  it.each(['light', 'dark'] as const)('%s 底缺口整片半圆没有影子，顶缺口和其余位置与修前投影相同', (scheme) => {
+    const palette = scheme === 'dark' ? darkPalette : lightPalette;
+    const bg = rgb(palette.bg);
+    const dy = ticketElevation(scheme);
+    const cards = [
+      { name: '列表票根', width: 358, height: 76, stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10 },
+      { name: '记录票根', width: 358, height: 120, stub: recordStubWidth(1), radius: TEAR_RADIUS, corner: 12 },
+      { name: '迷你票根', width: 358, height: 48, stub: recordStubWidth(1), radius: MINI_TEAR_RADIUS, corner: 10 },
+      { name: '详情记录票根', width: 342, height: 120, stub: recordStubWidth(1), radius: TEAR_RADIUS, corner: 12 },
+      { name: '详情迷你票根', width: 342, height: 48, stub: recordStubWidth(1), radius: MINI_TEAR_RADIUS, corner: 10 },
+    ];
+    for (const card of cards) {
+      const d = ticketOutline(card.width, card.height, card.stub, card.radius, card.corner);
+      const canvasH = card.height + dy;
+      const beforeShadow = `<path d="${d}" fill="${palette.ticketShadow}" transform="translate(0 ${dy})"/>`;
+      const afterShadow = `${beforeShadow}<path d="${bottomShadowNotch(card.stub, card.height, card.radius + dy)}" fill="${palette.bg}"/>`;
+      const ticket = `<path d="${d}" fill="${palette.card}" stroke="${palette.cardLine}" stroke-width="1"/>`;
+      const beforeLayer = render(svgDoc(card.width, canvasH, `<rect width="${card.width}" height="${canvasH}" fill="${palette.bg}"/>${beforeShadow}`));
+      const afterLayer = render(svgDoc(card.width, canvasH, `<rect width="${card.width}" height="${canvasH}" fill="${palette.bg}"/>${afterShadow}`));
+      const beforeCard = render(svgDoc(card.width, canvasH, `<rect width="${card.width}" height="${canvasH}" fill="${palette.bg}"/>${beforeShadow}${ticket}`));
+      const afterCard = render(svgDoc(card.width, canvasH, `<rect width="${card.width}" height="${canvasH}" fill="${palette.bg}"/>${afterShadow}${ticket}`));
+      let disc = 0;
+      let shadowIn = 0;
+      let shadowBefore = 0;
+      let differ = 0;
+      let top = 0;
+      let layerDiffer = 0;
+      const leaks: string[] = [];
+      for (let py = 0; py < afterLayer.height; py += 1) {
+        for (let px = 0; px < afterLayer.width; px += 1) {
+          const sx = (px + 0.5) / SCALE;
+          const sy = (py + 0.5) / SCALE;
+          const bottom = (sx - card.stub) ** 2 + (sy - card.height) ** 2 <= card.radius ** 2 && sy <= card.height;
+          const index = (py * afterLayer.width + px) * 4;
+          if (bottom) {
+            disc += 1;
+            const color = pixel(afterLayer, px, py);
+            if (color[0] !== bg[0] || color[1] !== bg[1] || color[2] !== bg[2]) {
+              shadowIn += 1;
+              if (leaks.length < 4) leaks.push(`${sx.toFixed(2)},${sy.toFixed(2)}`);
+            }
+            const previous = pixel(beforeLayer, px, py);
+            if (previous[0] !== bg[0] || previous[1] !== bg[1] || previous[2] !== bg[2]) shadowBefore += 1;
+            continue;
+          }
+          const topNotch = (sx - card.stub) ** 2 + sy ** 2 <= card.radius ** 2 && sy >= 0;
+          if (topNotch) top += 1;
+          // 顶缺口和卡片下方的投影条不在票面底下，直接比修前那条投影路径。
+          if (topNotch || sy > card.height) {
+            const layerSame =
+              beforeLayer.data[index] === afterLayer.data[index] &&
+              beforeLayer.data[index + 1] === afterLayer.data[index + 1] &&
+              beforeLayer.data[index + 2] === afterLayer.data[index + 2] &&
+              beforeLayer.data[index + 3] === afterLayer.data[index + 3];
+            if (!layerSame) layerDiffer += 1;
+          }
+          const same =
+            beforeCard.data[index] === afterCard.data[index] &&
+            beforeCard.data[index + 1] === afterCard.data[index + 1] &&
+            beforeCard.data[index + 2] === afterCard.data[index + 2] &&
+            beforeCard.data[index + 3] === afterCard.data[index + 3];
+          if (!same) differ += 1;
+        }
+      }
+      const diameter = Math.floor(card.radius * 2 * SCALE);
+      expect({ name: card.name, disc, shadowIn, leaks, differ, layerDiffer, top }).toEqual({
+        name: card.name,
+        disc: expect.any(Number),
+        shadowIn: 0,
+        leaks: [],
+        differ: 0,
+        layerDiffer: 0,
+        top: expect.any(Number),
+      });
+      expect(disc).toBeGreaterThan(diameter);
+      expect(shadowBefore).toBeGreaterThan(0);
+      expect(top).toBeGreaterThan(diameter);
     }
   });
 

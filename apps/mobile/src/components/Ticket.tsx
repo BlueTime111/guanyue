@@ -23,6 +23,7 @@ import {
   LIST_PERFORATION_INSET,
   MINI_PERFORATION_INSET,
   RECORD_PERFORATION_INSET,
+  bottomShadowNotch,
   perforationYs,
   ticketOutline,
 } from '@/components/ticketOutline';
@@ -86,11 +87,13 @@ export function TicketCard({
   const ready = size.width > 0 && size.height > 0;
   const dy = ticketElevation(scheme);
   const outline = ready ? ticketOutline(size.width, size.height, stubWidth, radius, corner) : '';
+  const shadowNotch = ready ? bottomShadowNotch(stubWidth, size.height, radius + dy) : '';
   return (
     <View style={{ minHeight }}>
       {ready ? (
         <Svg width={size.width} height={size.height + dy} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
           <Path testID="ticket-shadow" d={outline} fill={palette.ticketShadow} transform={`translate(0 ${dy})`} />
+          <Path testID="ticket-shadow-notch" d={shadowNotch} fill={palette.bg} />
         </Svg>
       ) : null}
       <View
