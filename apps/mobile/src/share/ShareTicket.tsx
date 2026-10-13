@@ -23,7 +23,7 @@ import {
   mixHex,
   shareCanvasMetrics,
 } from '@/share/canvas';
-import { shareTicketOutline } from '@/share/outline';
+import { sharePerforationXs, shareTicketOutline } from '@/share/outline';
 import type { ShareBodyLayout } from '@/share/truncate';
 import type { Palette } from '@/theme/palette';
 
@@ -97,10 +97,8 @@ function ShareWaves({ palette }: { palette: Palette }) {
   );
 }
 
-/** 44 个点。第 i 个圆心 x = 72 + i×936/43，首尾落在 72 和 1008。 */
 function perforationDots(): number[] {
-  const count = 44;
-  return Array.from({ length: count }, (_, index) => SHARE_MARGIN_PX + (index * SHARE_IMAGE_WIDTH_PX) / (count - 1));
+  return sharePerforationXs(SHARE_MARGIN_PX);
 }
 
 function ShareTear({ palette }: { palette: Palette }) {

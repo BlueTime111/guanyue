@@ -71,7 +71,6 @@ describe('qa9 主题单一来源 / 无写死颜色（静态）', () => {
     for (const f of files) {
       if (isDev(f) || rel(f) === 'theme/palette.ts') continue;
       readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-        if (/boxShadow/.test(line)) return; // Ticket 阴影（web）
         if (/['"`]#[0-9A-Fa-f]{3,8}\b|['"`](white|black)['"`]|rgba?\(/.test(line)) hits.push(`${rel(f)}:${i + 1}`);
       });
     }

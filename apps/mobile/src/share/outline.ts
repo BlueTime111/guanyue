@@ -1,9 +1,14 @@
-import { SHARE_CANVAS_WIDTH_PX } from '@/image';
+import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX } from '@/image';
 
 /** 分享图四周外圈。票根画在里面，凹口露出这层颜色。 */
 export const SHARE_OUTER_PX = 32;
 export const SHARE_TICKET_RADIUS = 24;
 export const SHARE_NOTCH_RADIUS = 30;
+
+/** 撕线上的 44 个点。第 i 个圆心 x = margin + i×936/43，默认 margin 72 时首尾是 72 和 1008。 */
+export function sharePerforationXs(margin: number, count = 44): number[] {
+  return Array.from({ length: count }, (_, index) => margin + (index * SHARE_IMAGE_WIDTH_PX) / (count - 1));
+}
 
 /** 2px 描边居中，半宽 1。 */
 const STROKE_HALF = 1;

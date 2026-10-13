@@ -1,360 +1,387 @@
-import { mkdirSync, writeFileSync } from 'fs';
-import { crc32, deflateSync } from 'node:zlib';
+import { Resvg } from '@resvg/resvg-js';
+
+import { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } from '@guanyue/shared';
 
 import { straightSegmentCrosses } from '@/components/notch';
 import {
   ADMISSION_CORNER,
+  ADMISSION_DOT_MARGIN,
   ADMISSION_NOTCH_RADIUS,
-  EMPTY_TICKET,
-  emptyTicketPerforation,
-  outlineInk,
-  semicircleMidpoint,
+  EMPTY_SKETCH,
+  LIST_PERFORATION_INSET,
+  MINI_PERFORATION_INSET,
+  RECORD_PERFORATION_INSET,
+  admissionPerforationXs,
+  emptyStarPath,
+  perforationYs,
   sideNotchOutline,
   ticketOutline,
-  type OutlineInk,
-  type OutlineNotch,
 } from '@/components/ticketOutline';
 import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX } from '@/image';
 import { SHARE_MARGIN_PX, shareCanvasMetrics } from '@/share/canvas';
-import { SHARE_NOTCH_RADIUS, SHARE_OUTER_PX, shareCanvasInk, shareTicketOutline } from '@/share/outline';
+import { SHARE_NOTCH_RADIUS, SHARE_OUTER_PX, sharePerforationXs, shareTicketOutline } from '@/share/outline';
+import { ticketElevation } from '@/theme/elevation';
 import { darkPalette, lightPalette, type Palette } from '@/theme/palette';
 
-const OUT = '/tmp/notch-shots';
+const SCALE = 3;
+/** 与描边色的欧氏距离小于这个值，算描边。 */
+const STROKE_DISTANCE = 30;
 
-function pngChunk(type: string, data: Buffer): Buffer {
-  const typeBytes = Buffer.from(type, 'ascii');
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(Buffer.concat([typeBytes, data])) >>> 0, 0);
-  return Buffer.concat([length, typeBytes, data, crc]);
+jest.setTimeout(60_000);
+
+interface Raster {
+  data: Uint8Array;
+  width: number;
+  height: number;
 }
 
-function rgb(hex: string): { r: number; g: number; b: number } {
+function rgb(hex: string): [number, number, number] {
   const h = hex.replace('#', '');
-  return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16) };
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
-function writeRgbPng(width: number, height: number, colorAt: (x: number, y: number) => string): Buffer {
-  const stride = width * 3;
-  const raw = Buffer.alloc(height * (stride + 1));
-  for (let y = 0; y < height; y += 1) {
-    raw[y * (stride + 1)] = 0;
-    for (let x = 0; x < width; x += 1) {
-      const pixel = rgb(colorAt(x, y));
-      const offset = y * (stride + 1) + 1 + x * 3;
-      raw[offset] = pixel.r;
-      raw[offset + 1] = pixel.g;
-      raw[offset + 2] = pixel.b;
+function dist(a: [number, number, number], b: [number, number, number]): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+function render(svg: string): Raster {
+  const png = new Resvg(svg).render();
+  return { data: png.pixels, width: png.width, height: png.height };
+}
+
+function pixel(img: Raster, x: number, y: number): [number, number, number] {
+  const index = (y * img.width + x) * 4;
+  return [img.data[index] ?? 0, img.data[index + 1] ?? 0, img.data[index + 2] ?? 0];
+}
+
+function isStroke(img: Raster, x: number, y: number, stroke: [number, number, number]): boolean {
+  return dist(pixel(img, x, y), stroke) < STROKE_DISTANCE;
+}
+
+function verticalRuns(img: Raster, x: number, stroke: [number, number, number]): number[] {
+  const runs: number[] = [];
+  let run = 0;
+  for (let y = 0; y <= img.height; y += 1) {
+    const on = y < img.height && isStroke(img, x, y, stroke);
+    if (on) run += 1;
+    else if (run > 0) {
+      runs.push(run);
+      run = 0;
     }
   }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  return Buffer.concat([signature, pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', Buffer.alloc(0))]);
+  return runs;
 }
 
-function scaleNearest(width: number, height: number, colorAt: (x: number, y: number) => string, factor: number): Buffer {
-  return writeRgbPng(width * factor, height * factor, (x, y) => colorAt(Math.floor(x / factor), Math.floor(y / factor)));
-}
-
-interface GapResult {
-  total: number;
-  bg: number;
-  border: number;
-  other: number;
-}
-
-function measureGap(cx: number, cy: number, radius: number, sample: (x: number, y: number) => string, bg: string, border: string): GapResult {
-  const span = radius - 2;
-  const result = { total: 0, bg: 0, border: 0, other: 0 };
-  for (let x = Math.round(cx - span); x <= Math.round(cx + span); x += 1) {
-    const color = sample(x, cy);
-    result.total += 1;
-    if (color.toLowerCase() === bg.toLowerCase()) result.bg += 1;
-    else if (color.toLowerCase() === border.toLowerCase()) result.border += 1;
-    else result.other += 1;
+function horizontalRuns(img: Raster, y: number, stroke: [number, number, number]): number[] {
+  const runs: number[] = [];
+  let run = 0;
+  for (let x = 0; x <= img.width; x += 1) {
+    const on = x < img.width && isStroke(img, x, y, stroke);
+    if (on) run += 1;
+    else if (run > 0) {
+      runs.push(run);
+      run = 0;
+    }
   }
-  return result;
+  return runs;
 }
 
-function measureEdge(xs: number[], y: number, sample: (x: number, y: number) => string, border: string): { total: number; border: number } {
-  let borderCount = 0;
-  for (const x of xs) if (sample(x, y).toLowerCase() === border.toLowerCase()) borderCount += 1;
-  return { total: xs.length, border: borderCount };
+/**
+ * 从外缘数进来的第一段描边。打孔点在票面里面，不参与线宽。
+ * 弧底在像素网格上不一定正好压在圆心那一列，取圆心附近最薄的那一段外缘描边。
+ */
+function leadingRun(runs: number[]): number {
+  const width = runs[0];
+  if (width == null) throw new Error('没有描边');
+  return width;
 }
 
-function edgeXs(from: number, to: number): number[] {
-  const xs: number[] = [];
-  for (let x = from; x <= to; x += 1) xs.push(x);
-  return xs;
-}
-
-function expectGap(result: GapResult) {
-  expect(result.total).toBeGreaterThan(0);
-  expect(result.border).toBe(0);
-  expect(result.other).toBe(0);
-  expect(result.bg).toBe(result.total);
-}
-
-const results: Record<string, unknown>[] = [];
-
-function record(place: string, scheme: string, side: string, gap: GapResult, borderRun: { total: number; border: number }) {
-  results.push({ place, scheme, side, gap, border: borderRun });
-  expectGap(gap);
-  expect(borderRun.total).toBeGreaterThan(0);
-  expect(borderRun.border).toBe(borderRun.total);
-}
-
-function expectArcInside(edge: OutlineNotch['edge'], width: number, height: number, at: number, radius: number, d: string, edgeAt?: number) {
-  if (edge === 'top' || edge === 'bottom') {
-    const y = edgeAt ?? (edge === 'top' ? 0 : height);
-    const fromX = edge === 'top' ? at - radius : at + radius;
-    const toX = edge === 'top' ? at + radius : at - radius;
-    const mid = semicircleMidpoint(fromX, y, toX, y, 0);
-    expect(d).toContain(`A ${radius} ${radius} 0 0 0 ${toX} ${y}`);
-    expect(mid.x).toBeCloseTo(at);
-    expect(mid.y).toBeCloseTo(edge === 'top' ? y + radius : y - radius);
-    return;
+function thinnestLeading(centerSvg: number, span: number, measure: (index: number) => number[]): number {
+  const center = centerSvg * SCALE;
+  let best = Number.POSITIVE_INFINITY;
+  for (let index = Math.floor(center - span); index <= Math.ceil(center + span); index += 1) {
+    const runs = measure(index);
+    if (runs.length === 0) continue;
+    best = Math.min(best, leadingRun(runs));
   }
-  const x = edgeAt ?? (edge === 'left' ? 0 : width);
-  const fromY = edge === 'left' ? at + radius : at - radius;
-  const toY = edge === 'left' ? at - radius : at + radius;
-  const mid = semicircleMidpoint(x, fromY, x, toY, 0);
-  expect(d).toContain(`A ${radius} ${radius} 0 0 0 ${x} ${toY}`);
-  expect(mid.y).toBeCloseTo(at);
-  expect(mid.x).toBeCloseTo(edge === 'left' ? x + radius : x - radius);
+  if (!Number.isFinite(best)) throw new Error(`圆心 ${centerSvg} 附近没有描边`);
+  return best;
 }
 
-describe('缺口圆心行像素', () => {
-  afterAll(() => {
-    mkdirSync(OUT, { recursive: true });
-    writeFileSync(`${OUT}/measurements.json`, JSON.stringify(results, null, 2));
-  });
+function svgDoc(width: number, height: number, body: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width * SCALE}" height="${height * SCALE}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
+}
 
-  const places: {
-    place: string;
-    width: number;
-    height: number;
-    corner: number;
-    notches: OutlineNotch[];
-    strokeWidth: number;
-    fill: (palette: Palette) => string | null;
-    stroke: (palette: Palette) => string;
-    bg: (palette: Palette) => string;
-    dots?: (palette: Palette) => { x: number; y: number; color: string }[];
-  }[] = [
-    {
-      place: '列表票根',
-      width: 358,
-      height: 76,
-      corner: 10,
-      notches: [
-        { edge: 'top', at: 60, radius: 6 },
-        { edge: 'bottom', at: 60, radius: 6 },
-      ],
-      strokeWidth: 1,
-      fill: (palette) => palette.card,
-      stroke: (palette) => palette.cardLine,
-      bg: (palette) => palette.bg,
-      dots: (palette) => [{ x: 60, y: 9, color: palette.perf }],
-    },
-    {
-      place: '记录票根',
-      width: 358,
-      height: 120,
-      corner: 12,
-      notches: [
-        { edge: 'top', at: 56, radius: 7 },
-        { edge: 'bottom', at: 56, radius: 7 },
-      ],
-      strokeWidth: 1,
-      fill: (palette) => palette.card,
-      stroke: (palette) => palette.cardLine,
-      bg: (palette) => palette.bg,
-      dots: (palette) => [{ x: 56, y: 10, color: palette.perf }],
-    },
-    {
-      place: '迷你票根',
-      width: 358,
-      height: 48,
-      corner: 10,
-      notches: [
-        { edge: 'top', at: 56, radius: 5 },
-        { edge: 'bottom', at: 56, radius: 5 },
-      ],
-      strokeWidth: 1,
-      fill: (palette) => palette.card,
-      stroke: (palette) => palette.cardLine,
-      bg: (palette) => palette.bg,
-      dots: (palette) => [{ x: 56, y: 7, color: palette.perf }],
-    },
-    {
-      place: '详情记录票根',
-      width: 342,
-      height: 120,
-      corner: 12,
-      notches: [
-        { edge: 'top', at: 56, radius: 7 },
-        { edge: 'bottom', at: 56, radius: 7 },
-      ],
-      strokeWidth: 1,
-      fill: (palette) => palette.card,
-      stroke: (palette) => palette.cardLine,
-      bg: (palette) => palette.bg,
-      dots: (palette) => [{ x: 56, y: 10, color: palette.perf }],
-    },
-    {
-      place: '详情迷你票根',
-      width: 342,
-      height: 48,
-      corner: 10,
-      notches: [
-        { edge: 'top', at: 56, radius: 5 },
-        { edge: 'bottom', at: 56, radius: 5 },
-      ],
-      strokeWidth: 1,
-      fill: (palette) => palette.card,
-      stroke: (palette) => palette.cardLine,
-      bg: (palette) => palette.bg,
-      dots: (palette) => [{ x: 56, y: 7, color: palette.perf }],
-    },
-    {
-      place: '入场券',
-      width: 358,
-      height: 220,
-      corner: ADMISSION_CORNER,
-      notches: [
-        { edge: 'left', at: 88, radius: ADMISSION_NOTCH_RADIUS },
-        { edge: 'right', at: 88, radius: ADMISSION_NOTCH_RADIUS },
-      ],
-      strokeWidth: 1,
-      fill: (palette) => palette.card,
-      stroke: (palette) => palette.cardLine,
-      bg: (palette) => palette.bg,
-      dots: (palette) => [{ x: 17, y: 88, color: palette.perf }],
-    },
-    {
-      place: '空状态线描',
-      width: EMPTY_TICKET.width,
-      height: EMPTY_TICKET.height,
-      corner: EMPTY_TICKET.corner,
-      notches: [
-        { edge: 'top', at: EMPTY_TICKET.stub, radius: EMPTY_TICKET.radius },
-        { edge: 'bottom', at: EMPTY_TICKET.stub, radius: EMPTY_TICKET.radius },
-      ],
-      strokeWidth: EMPTY_TICKET.stroke,
-      fill: () => null,
-      stroke: (palette) => palette.stamp,
-      bg: (palette) => palette.bg,
-      dots: (palette) => emptyTicketPerforation().map((dot) => ({ x: dot.x, y: dot.y, color: palette.stamp })),
-    },
-  ];
+/** 缺口直径上，圆心左右（或上下）各 r−2 的设备像素里，描边色有几个。底边和右边取网格内最后一行/列。 */
+function strokeOnChord(img: Raster, axis: 'row' | 'col', fixed: number, centerSvg: number, radius: number, stroke: [number, number, number]): number {
+  const span = (radius - 2) * SCALE;
+  const center = centerSvg * SCALE;
+  const limit = axis === 'row' ? img.width : img.height;
+  let count = 0;
+  let seen = 0;
+  for (let index = 0; index < limit; index += 1) {
+    if (Math.abs(index + 0.5 - center) > span) continue;
+    seen += 1;
+    const x = axis === 'row' ? index : fixed;
+    const y = axis === 'row' ? fixed : index;
+    if (isStroke(img, x, y, stroke)) count += 1;
+  }
+  expect(seen).toBeGreaterThan(0);
+  return count;
+}
 
-  it.each(['light', 'dark'] as const)('%s 缺口直径是页面底色，缺口外的边框不断，打孔点还在', (scheme) => {
+function expectOpenChord(img: Raster, axis: 'row' | 'col', fixed: number, centerSvg: number, radius: number, stroke: [number, number, number], bg: [number, number, number]) {
+  const span = (radius - 2) * SCALE;
+  const center = centerSvg * SCALE;
+  const limit = axis === 'row' ? img.width : img.height;
+  let seen = 0;
+  for (let index = 0; index < limit; index += 1) {
+    if (Math.abs(index + 0.5 - center) > span) continue;
+    seen += 1;
+    const x = axis === 'row' ? index : fixed;
+    const y = axis === 'row' ? fixed : index;
+    const color = pixel(img, x, y);
+    expect(dist(color, stroke)).toBeGreaterThanOrEqual(STROKE_DISTANCE);
+    expect(dist(color, bg)).toBeLessThan(8);
+  }
+  expect(seen).toBeGreaterThan(0);
+}
+
+describe('缺口真栅格', () => {
+  it.each(['light', 'dark'] as const)('%s 直边和弧底一样厚，直径上没有描边，影子不进缺口', (scheme) => {
     const palette = scheme === 'dark' ? darkPalette : lightPalette;
-    mkdirSync(OUT, { recursive: true });
-    for (const place of places) {
-      const ink: OutlineInk = { bg: place.bg(palette), fill: place.fill(palette), stroke: place.stroke(palette), strokeWidth: place.strokeWidth };
-      const sample = (x: number, y: number) => outlineInk(x, y, place.width, place.height, place.corner, place.notches, ink);
-      const painted = (x: number, y: number) => {
-        const dot = place.dots?.(palette).find((item) => Math.hypot(x - item.x, y - item.y) <= 1);
-        return dot ? dot.color : sample(x, y);
-      };
-      for (const notch of place.notches) {
-        const cx = notch.edge === 'left' ? 0 : notch.edge === 'right' ? place.width : notch.at;
-        const cy = notch.edge === 'top' ? 0 : notch.edge === 'bottom' ? place.height : notch.at;
-        const gap = measureGap(cx, cy, notch.radius, painted, ink.bg, ink.stroke);
-        let edgeRun = { total: 0, border: 0 };
-        const path = notch.edge === 'top' || notch.edge === 'bottom'
-          ? ticketOutline(place.width, place.height, notch.at, notch.radius, place.corner)
-          : sideNotchOutline(place.width, place.height, notch.at, notch.radius, place.corner);
-        expectArcInside(notch.edge, place.width, place.height, notch.at, notch.radius, path);
-        if (notch.edge === 'top' || notch.edge === 'bottom') {
-          const y = cy;
-          const left = edgeXs(place.corner + 1, notch.at - notch.radius - 2);
-          const right = edgeXs(notch.at + notch.radius + 2, place.width - place.corner - 1);
-          edgeRun = measureEdge([...left, ...right], y, painted, ink.stroke);
-          expect(straightSegmentCrosses(path, y, notch.at - notch.radius, notch.at + notch.radius)).toBe(false);
-        } else {
-          const above = edgeXs(place.corner + 1, notch.at - notch.radius - 2);
-          const below = edgeXs(notch.at + notch.radius + 2, place.height - place.corner - 1);
-          const x = cx;
-          let border = 0;
-          const ys = [...above, ...below];
-          for (const y of ys) if (painted(x, y).toLowerCase() === ink.stroke.toLowerCase()) border += 1;
-          edgeRun = { total: ys.length, border };
-          expect(straightSegmentCrosses(path, cy, cx, cx + (notch.edge === 'left' ? notch.radius : -notch.radius))).toBe(false);
+    const stroke = rgb(palette.cardLine);
+    const bg = rgb(palette.bg);
+    const dy = ticketElevation(scheme);
+    const cards: {
+      name: string;
+      width: number;
+      height: number;
+      corner: number;
+      d: string;
+      chords: { axis: 'row' | 'col'; fixed: 'start' | 'end'; center: number; radius: number }[];
+      straight: { axis: 'x' | 'y'; at: number };
+      arcAt: number;
+      dots: { x: number; y: number }[];
+      shadow: boolean;
+    }[] = [
+      {
+        name: '列表票根',
+        width: 358,
+        height: 76,
+        corner: 10,
+        d: ticketOutline(358, 76, LIST_STUB_WIDTH, LIST_TEAR_RADIUS, 10),
+        chords: [
+          { axis: 'row', fixed: 'start', center: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS },
+          { axis: 'row', fixed: 'end', center: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS },
+        ],
+        straight: { axis: 'x', at: 24 },
+        arcAt: LIST_STUB_WIDTH,
+        dots: perforationYs(76, LIST_PERFORATION_INSET).map((y) => ({ x: LIST_STUB_WIDTH, y })),
+        shadow: true,
+      },
+      {
+        name: '记录票根',
+        width: 358,
+        height: 120,
+        corner: 12,
+        d: ticketOutline(358, 120, recordStubWidth(1), TEAR_RADIUS, 12),
+        chords: [
+          { axis: 'row', fixed: 'start', center: recordStubWidth(1), radius: TEAR_RADIUS },
+          { axis: 'row', fixed: 'end', center: recordStubWidth(1), radius: TEAR_RADIUS },
+        ],
+        straight: { axis: 'x', at: 26 },
+        arcAt: recordStubWidth(1),
+        dots: perforationYs(120, RECORD_PERFORATION_INSET).map((y) => ({ x: recordStubWidth(1), y })),
+        shadow: true,
+      },
+      {
+        name: '迷你票根',
+        width: 358,
+        height: 48,
+        corner: 10,
+        d: ticketOutline(358, 48, recordStubWidth(1), MINI_TEAR_RADIUS, 10),
+        chords: [
+          { axis: 'row', fixed: 'start', center: recordStubWidth(1), radius: MINI_TEAR_RADIUS },
+          { axis: 'row', fixed: 'end', center: recordStubWidth(1), radius: MINI_TEAR_RADIUS },
+        ],
+        straight: { axis: 'x', at: 24 },
+        arcAt: recordStubWidth(1),
+        dots: perforationYs(48, MINI_PERFORATION_INSET).map((y) => ({ x: recordStubWidth(1), y })),
+        shadow: true,
+      },
+      {
+        name: '详情记录票根',
+        width: 342,
+        height: 120,
+        corner: 12,
+        d: ticketOutline(342, 120, recordStubWidth(1), TEAR_RADIUS, 12),
+        chords: [
+          { axis: 'row', fixed: 'start', center: recordStubWidth(1), radius: TEAR_RADIUS },
+          { axis: 'row', fixed: 'end', center: recordStubWidth(1), radius: TEAR_RADIUS },
+        ],
+        straight: { axis: 'x', at: 26 },
+        arcAt: recordStubWidth(1),
+        dots: perforationYs(120, RECORD_PERFORATION_INSET).map((y) => ({ x: recordStubWidth(1), y })),
+        shadow: true,
+      },
+      {
+        name: '详情迷你票根',
+        width: 342,
+        height: 48,
+        corner: 10,
+        d: ticketOutline(342, 48, recordStubWidth(1), MINI_TEAR_RADIUS, 10),
+        chords: [
+          { axis: 'row', fixed: 'start', center: recordStubWidth(1), radius: MINI_TEAR_RADIUS },
+          { axis: 'row', fixed: 'end', center: recordStubWidth(1), radius: MINI_TEAR_RADIUS },
+        ],
+        straight: { axis: 'x', at: 24 },
+        arcAt: recordStubWidth(1),
+        dots: perforationYs(48, MINI_PERFORATION_INSET).map((y) => ({ x: recordStubWidth(1), y })),
+        shadow: true,
+      },
+      {
+        name: '入场券',
+        width: 358,
+        height: 220,
+        corner: ADMISSION_CORNER,
+        d: sideNotchOutline(358, 220, 88, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER),
+        chords: [
+          { axis: 'col', fixed: 'start', center: 88, radius: ADMISSION_NOTCH_RADIUS },
+          { axis: 'col', fixed: 'end', center: 88, radius: ADMISSION_NOTCH_RADIUS },
+        ],
+        straight: { axis: 'y', at: 40 },
+        arcAt: 88,
+        dots: admissionPerforationXs(358 - 2).map((x) => ({ x: 1 + ADMISSION_DOT_MARGIN + x, y: 88 })),
+        shadow: false,
+      },
+    ];
+
+    for (const card of cards) {
+      const circles = card.dots.map((dot) => `<circle cx="${dot.x}" cy="${dot.y}" r="1" fill="${palette.perf}"/>`).join('');
+      const shadow = card.shadow ? `<path d="${card.d}" fill="${palette.ticketShadow}" transform="translate(0 ${dy})"/>` : '';
+      const img = render(
+        svgDoc(
+          card.width,
+          card.height,
+          `<rect width="${card.width}" height="${card.height}" fill="${palette.bg}"/>${shadow}<path d="${card.d}" fill="${palette.card}" stroke="${palette.cardLine}" stroke-width="1"/>${circles}`,
+        ),
+      );
+      expect(img.width).toBe(card.width * SCALE);
+      expect(img.height).toBe(card.height * SCALE);
+      const straight =
+        card.straight.axis === 'x'
+          ? leadingRun(verticalRuns(img, Math.round(card.straight.at * SCALE), stroke))
+          : leadingRun(horizontalRuns(img, Math.round(card.straight.at * SCALE), stroke));
+      const arc =
+        card.straight.axis === 'x'
+          ? thinnestLeading(card.arcAt, SCALE, (index) => verticalRuns(img, index, stroke))
+          : thinnestLeading(card.arcAt, SCALE, (index) => horizontalRuns(img, index, stroke));
+      expect({ name: card.name, straight, arc }).toEqual({ name: card.name, straight: SCALE, arc: SCALE });
+      for (const chord of card.chords) {
+        const fixed = chord.fixed === 'start' ? 0 : chord.axis === 'row' ? img.height - 1 : img.width - 1;
+        expect(strokeOnChord(img, chord.axis, fixed, chord.center, chord.radius, stroke)).toBe(0);
+        expectOpenChord(img, chord.axis, fixed, chord.center, chord.radius, stroke, bg);
+        const edgeY = chord.axis === 'row' ? (chord.fixed === 'start' ? 0 : card.height) : chord.center;
+        if (chord.axis === 'row') {
+          expect(straightSegmentCrosses(card.d, edgeY, chord.center - chord.radius, chord.center + chord.radius)).toBe(false);
         }
-        record(`${place.place}`, scheme, notch.edge, gap, edgeRun);
       }
-      const drawn = place.dots?.(palette) ?? [];
-      if (place.place === '空状态线描') expect(drawn).toHaveLength(4);
-      for (const dot of drawn) {
-        if (place.place === '空状态线描') expect(dot.x).toBe(EMPTY_TICKET.stub);
-        expect(painted(Math.round(dot.x), Math.round(dot.y)).toLowerCase()).toBe(dot.color.toLowerCase());
-      }
-      const file = `${place.place}-${scheme}.png`;
-      writeFileSync(`${OUT}/${file}`, writeRgbPng(place.width, place.height, painted));
-      for (const notch of place.notches) {
-        const cx = notch.edge === 'left' ? 0 : notch.edge === 'right' ? place.width : notch.at;
-        const cy = notch.edge === 'top' ? 0 : notch.edge === 'bottom' ? place.height : notch.at;
-        const pad = notch.radius + 6;
-        const x0 = Math.max(0, Math.floor(cx - pad));
-        const y0 = Math.max(0, Math.floor(cy - pad));
-        const x1 = Math.min(place.width - 1, Math.ceil(cx + pad));
-        const y1 = Math.min(place.height - 1, Math.ceil(cy + pad));
-        writeFileSync(
-          `${OUT}/${place.place}-${scheme}-${notch.edge}.png`,
-          scaleNearest(x1 - x0 + 1, y1 - y0 + 1, (x, y) => painted(x + x0, y + y0), 4),
-        );
+      for (const dot of card.dots) {
+        const x = Math.round(dot.x * SCALE);
+        const y = Math.round(dot.y * SCALE);
+        expect(dist(pixel(img, x, y), rgb(palette.perf))).toBeLessThan(8);
       }
     }
   });
 
-  it.each(['light', 'dark'] as const)('分享图 %s 撕线两端缺口直径是外圈色，不是描边色', (scheme) => {
+  it.each(['light', 'dark'] as const)('分享图 %s 撕口直径是外圈色，直边和弧底一样厚', (scheme) => {
     const palette = scheme === 'dark' ? darkPalette : lightPalette;
     const metrics = shareCanvasMetrics({ titleLines: 1, bodyLines: 1, fullInApp: false, imageHeights: [527] });
     const tearY = metrics.stubTop;
-    const ink = { mat: palette.shareMat, edge: palette.shareEdge, bg: palette.bg };
-    const outline = shareCanvasInk;
-    const dots = Array.from({ length: 44 }, (_, index) => SHARE_MARGIN_PX + (index * SHARE_IMAGE_WIDTH_PX) / 43);
-    const sample = (x: number, y: number) => {
-      if (dots.some((dotX) => (x - dotX) * (x - dotX) + (y - tearY) * (y - tearY) <= 3.5 * 3.5)) return palette.perf;
-      const pixel = outline(x, y, metrics.height, tearY, ink);
-      const hex = (n: number) => n.toString(16).padStart(2, '0');
-      return `#${hex(pixel.r)}${hex(pixel.g)}${hex(pixel.b)}`;
-    };
-    const path = shareTicketOutline(metrics.height, tearY);
-    for (const cx of [SHARE_OUTER_PX, SHARE_CANVAS_WIDTH_PX - SHARE_OUTER_PX]) {
-      const side = cx === SHARE_OUTER_PX ? 'left' : 'right';
-      expectArcInside(side, SHARE_CANVAS_WIDTH_PX, metrics.height, tearY, SHARE_NOTCH_RADIUS, path, cx);
-      const gap = measureGap(cx, tearY, SHARE_NOTCH_RADIUS, sample, palette.shareMat, palette.shareEdge);
-      const ys = [...edgeXs(SHARE_OUTER_PX + 24 + 1, tearY - SHARE_NOTCH_RADIUS - 2), ...edgeXs(tearY + SHARE_NOTCH_RADIUS + 2, metrics.height - SHARE_OUTER_PX - 24 - 1)];
-      let border = 0;
-      for (const y of ys) if (sample(cx, y).toLowerCase() === palette.shareEdge.toLowerCase()) border += 1;
-      record('分享图', scheme, side, gap, { total: ys.length, border });
-    }
-    expect(sample(dots[0]!, tearY).toLowerCase()).toBe(palette.perf.toLowerCase());
-    expect(sample(dots[dots.length - 1]!, tearY).toLowerCase()).toBe(palette.perf.toLowerCase());
-    mkdirSync(OUT, { recursive: true });
-    const band = SHARE_NOTCH_RADIUS + 16;
-    const bandTop = tearY - band;
-    writeFileSync(
-      `${OUT}/分享图-${scheme}.png`,
-      writeRgbPng(SHARE_CANVAS_WIDTH_PX, band * 2 + 1, (x, y) => sample(x, y + bandTop)),
+    const d = shareTicketOutline(metrics.height, tearY);
+    const dots = sharePerforationXs(SHARE_MARGIN_PX)
+      .map((x) => `<circle cx="${x}" cy="${tearY}" r="3.5" fill="${palette.perf}"/>`)
+      .join('');
+    const img = render(
+      svgDoc(
+        SHARE_CANVAS_WIDTH_PX,
+        metrics.height,
+        `<rect width="${SHARE_CANVAS_WIDTH_PX}" height="${metrics.height}" fill="${palette.shareMat}"/><path d="${d}" fill="${palette.bg}" stroke="${palette.shareEdge}" stroke-width="2"/>${dots}`,
+      ),
     );
-    for (const side of ['left', 'right'] as const) {
-      const cx = side === 'left' ? SHARE_OUTER_PX : SHARE_CANVAS_WIDTH_PX - SHARE_OUTER_PX;
-      const pad = SHARE_NOTCH_RADIUS + 8;
-      const x0 = Math.max(0, cx - pad);
-      const y0 = Math.max(0, tearY - pad);
-      const x1 = Math.min(SHARE_CANVAS_WIDTH_PX - 1, cx + pad);
-      const y1 = Math.min(metrics.height - 1, tearY + pad);
-      writeFileSync(`${OUT}/分享图-${scheme}-${side}.png`, scaleNearest(x1 - x0 + 1, y1 - y0 + 1, (x, y) => sample(x + x0, y + y0), 4));
+    const stroke = rgb(palette.shareEdge);
+    const mat = rgb(palette.shareMat);
+    for (const center of [SHARE_OUTER_PX, SHARE_CANVAS_WIDTH_PX - SHARE_OUTER_PX]) {
+      const straight = leadingRun(horizontalRuns(img, Math.round((tearY - SHARE_NOTCH_RADIUS - 20) * SCALE), stroke));
+      const arc = thinnestLeading(tearY, SCALE, (index) => horizontalRuns(img, index, stroke));
+      expect(straight).toBe(arc);
+      expect(straight).toBeGreaterThanOrEqual(SCALE * 2 - 1);
+      // 分享图凹口圆心在外圈内侧，不在画布边上。沿直径取点。
+      expect(strokeOnChord(img, 'col', Math.round(center * SCALE), tearY, SHARE_NOTCH_RADIUS, stroke)).toBe(0);
+      expectOpenChord(img, 'col', Math.round(center * SCALE), tearY, SHARE_NOTCH_RADIUS, stroke, mat);
+      expect(straightSegmentCrosses(d, tearY, center, center + (center === SHARE_OUTER_PX ? SHARE_NOTCH_RADIUS : -SHARE_NOTCH_RADIUS))).toBe(false);
+    }
+    const xs = sharePerforationXs(SHARE_MARGIN_PX);
+    for (const x of [xs[0]!, xs[xs.length - 1]!]) {
+      expect(dist(pixel(img, Math.round(x * SCALE), Math.round(tearY * SCALE)), rgb(palette.perf))).toBeLessThan(8);
+    }
+    expect(SHARE_IMAGE_WIDTH_PX).toBe(936);
+  });
+
+  it.each(['light', 'dark'] as const)('空状态 %s 旋转后描边不碰画布边，左右凹口直径是底色', (scheme) => {
+    const palette = scheme === 'dark' ? darkPalette : lightPalette;
+    const sketch = EMPTY_SKETCH;
+    const stamp = rgb(palette.stamp);
+    const bg = rgb(palette.bg);
+    const img = render(
+      svgDoc(
+        sketch.width,
+        sketch.height,
+        `<rect width="${sketch.width}" height="${sketch.height}" fill="${palette.bg}"/>
+        <g transform="rotate(${sketch.rotation} ${sketch.originX} ${sketch.originY})">
+          <path d="${sketch.outline}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}"/>
+          <path d="${sketch.stub}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}" stroke-dasharray="${sketch.stubDash}"/>
+          <path d="${emptyStarPath()}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}"/>
+          <circle cx="${sketch.ring.x}" cy="${sketch.ring.y}" r="${sketch.ring.outer}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}"/>
+          <circle cx="${sketch.ring.x}" cy="${sketch.ring.y}" r="${sketch.ring.inner}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}"/>
+          <path d="${sketch.mark}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}" stroke-dasharray="${sketch.markDash}"/>
+        </g>`,
+      ),
+    );
+    expect(img.width).toBe(sketch.width * SCALE);
+    expect(img.height).toBe(sketch.height * SCALE);
+    for (let x = 0; x < img.width; x += 1) {
+      expect(dist(pixel(img, x, 0), bg)).toBeLessThan(2);
+      expect(dist(pixel(img, x, img.height - 1), bg)).toBeLessThan(2);
+    }
+    for (let y = 0; y < img.height; y += 1) {
+      expect(dist(pixel(img, 0, y), bg)).toBeLessThan(2);
+      expect(dist(pixel(img, img.width - 1, y), bg)).toBeLessThan(2);
+    }
+    const theta = (sketch.rotation * Math.PI) / 180;
+    const cos = Math.cos(theta);
+    const sin = Math.sin(theta);
+    const rotate = (x: number, y: number) => ({
+      x: sketch.originX + (x - sketch.originX) * cos - (y - sketch.originY) * sin,
+      y: sketch.originY + (x - sketch.originX) * sin + (y - sketch.originY) * cos,
+    });
+    for (const notch of [sketch.notches.left, sketch.notches.right]) {
+      let seen = 0;
+      for (let t = -(sketch.notchRadius - 2); t <= sketch.notchRadius - 2; t += 1 / SCALE) {
+        const point = rotate(notch.x, notch.y + t);
+        const x = Math.floor(point.x * SCALE);
+        const y = Math.floor(point.y * SCALE);
+        expect(x).toBeGreaterThan(0);
+        expect(y).toBeGreaterThan(0);
+        expect(x).toBeLessThan(img.width - 1);
+        expect(y).toBeLessThan(img.height - 1);
+        const color = pixel(img, x, y);
+        expect(dist(color, stamp)).toBeGreaterThanOrEqual(STROKE_DISTANCE);
+        expect(dist(color, bg)).toBeLessThan(8);
+        seen += 1;
+      }
+      expect(seen).toBeGreaterThan(0);
     }
   });
 });

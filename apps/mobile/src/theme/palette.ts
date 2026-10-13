@@ -29,6 +29,8 @@ export interface Palette {
   shareMat: string;
   /** 分享图票根轮廓 2px。 */
   shareEdge: string;
+  /** 票根投影。浅色沿用 1px 软影，深色沿用 2px 重影。 */
+  ticketShadow: string;
   surface3: string;
   surfaceDisabled: string;
   lineRow: string;
@@ -78,6 +80,7 @@ export const lightPalette: Palette = {
   imgMat: '#ECE8DE',
   shareMat: '#E6E1D5',
   shareEdge: '#D6D0C1',
+  ticketShadow: 'rgba(60, 50, 30, 0.06)',
   surface3: '#2B3530',
   surfaceDisabled: '#EEEBE3',
   lineRow: '#ECE8DE',
@@ -127,6 +130,7 @@ export const darkPalette: Palette = {
   imgMat: '#1E242B',
   shareMat: '#0B0D10',
   shareEdge: '#3B434D',
+  ticketShadow: 'rgba(0, 0, 0, 0.55)',
   surface3: '#363E47',
   surfaceDisabled: '#1F242A',
   lineRow: '#2F363E',

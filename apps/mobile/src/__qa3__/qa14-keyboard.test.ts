@@ -140,7 +140,7 @@ jest.mock('@/db/repository', () => ({
 jest.mock('react-native-svg', () => {
   const { createElement: h } = require('react');
   const host = (name: string) => (props: any) => h(name, props, props.children);
-  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path') };
+  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path'), G: host('G') };
 });
 
 const { createElement } = require('react');
@@ -569,14 +569,19 @@ describe('qa14 按钮跟着键盘', () => {
     });
     const card = tree.root.findByProps({ testID: 'admission-card' });
     const cardStyle = flat(card.props.style);
-    expect(cardStyle.borderWidth).toBeUndefined();
-    expect(cardStyle.backgroundColor).toBeUndefined();
+    expect(cardStyle.borderWidth).toBe(1);
+    expect(cardStyle.backgroundColor).toBe(palette.card);
+    expect(cardStyle.borderColor).toBe(palette.cardLine);
     expect(cardStyle.overflow).toBe('hidden');
+    expect(flat(card.findByProps({ testID: 'admission-body' }).props.style).padding).toBe(0);
     const row = tree.root.findAll((node: any) => node.type === 'View' && node.props.onLayout && flat(node.props.style).height === 16)[0];
     act(() => {
       row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 120, width: 358, height: 16 } } });
       card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 400 } } });
     });
+    expect(flat(card.props.style).borderWidth).toBeUndefined();
+    expect(flat(card.props.style).backgroundColor).toBeUndefined();
+    expect(flat(card.findByProps({ testID: 'admission-body' }).props.style).padding).toBe(1);
     const outline = card.findByProps({ testID: 'admission-outline' });
     expect(outline.props.fill).toBe(palette.card);
     expect(outline.props.stroke).toBe(palette.cardLine);

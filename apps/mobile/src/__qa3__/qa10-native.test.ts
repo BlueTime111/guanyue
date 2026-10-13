@@ -117,7 +117,7 @@ jest.mock('expo-file-system', () => {
 jest.mock('react-native-svg', () => {
   const { createElement: h } = require('react');
   const host = (n: string) => (p: any) => h(n, p, p.children);
-  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path') };
+  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path'), G: host('G') };
 });
 
 const { createElement } = require('react');
@@ -321,11 +321,16 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     return cards[0];
   }
   function expectWholeTicket(card: any, palette: any, fill: string, variant: 'list' | 'mini' | 'record' = 'list') {
-    const style = flat(card.props.style);
-    expect(style.backgroundColor).toBeUndefined();
-    expect(style.borderWidth).toBeUndefined();
-    expect(style.borderColor).toBeUndefined();
-    expect(style.elevation).toBe(palette === P ? 1 : 2);
+    const already = card.findAll((n: any) => n.props?.testID === 'ticket-outline').length > 0;
+    if (!already) {
+      const style = flat(card.props.style);
+      expect(style.backgroundColor).toBe(fill);
+      expect(style.borderWidth).toBe(1);
+      expect(style.borderColor).toBe(palette.cardLine);
+      expect(style.elevation).toBeUndefined();
+      expect(style.boxShadow).toBeUndefined();
+      expect(flat(card.findByProps({ testID: 'ticket-body' }).props.style).padding).toBe(0);
+    }
     const columns = card.findAll((n: any) => {
       if (n.type !== 'View') return false;
       const column = flat(n.props.style);
@@ -333,9 +338,11 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     });
     expect(columns).toHaveLength(2);
     for (const column of columns) expect(flat(column.props.style).backgroundColor).toBeUndefined();
-    act(() => {
-      card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
-    });
+    if (!already) {
+      act(() => {
+        card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
+      });
+    }
     const { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } = require('@guanyue/shared');
     const { straightSegmentCrosses } = require('@/components/notch');
     const { ticketOutline } = require('@/components/ticketOutline');
@@ -344,11 +351,26 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
       : variant === 'record'
         ? { stub: recordStubWidth(1), radius: TEAR_RADIUS, corner: 12 }
         : { stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10 };
+    expect(flat(card.props.style).backgroundColor).toBeUndefined();
+    expect(flat(card.props.style).borderWidth).toBeUndefined();
+    expect(flat(card.props.style).elevation).toBeUndefined();
+    expect(flat(card.props.style).boxShadow).toBeUndefined();
+    expect(flat(card.findByProps({ testID: 'ticket-body' }).props.style).padding).toBe(1);
     const outline = card.findByProps({ testID: 'ticket-outline' });
     expect(outline.props.fill).toBe(fill);
     expect(outline.props.stroke).toBe(palette.cardLine);
     expect(outline.props.strokeWidth).toBe(1);
     expect(outline.props.d).toBe(ticketOutline(320, 88, spec.stub, spec.radius, spec.corner));
+    let shadowHost = card.parent;
+    let shadow: any;
+    while (shadowHost && !shadow) {
+      shadow = shadowHost.findAll((n: any) => n.props?.testID === 'ticket-shadow')[0];
+      shadowHost = shadow ? shadowHost : shadowHost.parent;
+    }
+    expect(shadow).toBeDefined();
+    expect(shadow.props.fill).toBe(palette.ticketShadow);
+    expect(shadow.props.d).toBe(outline.props.d);
+    expect(shadow.props.transform).toBe(`translate(0 ${palette === P ? 1 : 2})`);
     expect(straightSegmentCrosses(outline.props.d, 0, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
     expect(straightSegmentCrosses(outline.props.d, 88, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
     const dots = card.findAll((n: any) => n.type === 'Circle');

@@ -19,7 +19,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { ADMISSION_CORNER, ADMISSION_NOTCH_RADIUS, sideNotchOutline } from '@/components/ticketOutline';
+import { ADMISSION_CORNER, ADMISSION_DOT_MARGIN, ADMISSION_NOTCH_RADIUS, admissionPerforationXs, sideNotchOutline } from '@/components/ticketOutline';
 
 import { Icon } from '@/components/Icon';
 import { StampLine } from '@/components/Ticket';
@@ -440,6 +440,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
 function AdmissionCard({ palette, children }: { palette: { card: string; cardLine: string }; children: ReactNode }) {
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [tearY, setTearY] = useState(0);
+  const ready = box.width > 0 && box.height > 0 && tearY > 0;
   return (
     <View
       testID="admission-card"
@@ -447,13 +448,21 @@ function AdmissionCard({ palette, children }: { palette: { card: string; cardLin
         const { width, height } = event.nativeEvent.layout;
         setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
       }}
-      style={{ marginHorizontal: 16, marginTop: 8, borderRadius: ADMISSION_CORNER, overflow: 'hidden' }}>
-      {box.width > 0 && box.height > 0 && tearY > 0 ? (
+      style={{
+        marginHorizontal: 16,
+        marginTop: 8,
+        borderRadius: ADMISSION_CORNER,
+        overflow: 'hidden',
+        ...(ready ? {} : { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.cardLine }),
+      }}>
+      {ready ? (
         <Svg width={box.width} height={box.height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
           <Path testID="admission-outline" d={sideNotchOutline(box.width, box.height, tearY, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER)} fill={palette.card} stroke={palette.cardLine} strokeWidth={1} />
         </Svg>
       ) : null}
-      <AdmissionTearContext.Provider value={setTearY}>{children}</AdmissionTearContext.Provider>
+      <View testID="admission-body" style={{ padding: ready ? 1 : 0 }}>
+        <AdmissionTearContext.Provider value={setTearY}>{children}</AdmissionTearContext.Provider>
+      </View>
     </View>
   );
 }
@@ -463,8 +472,8 @@ const AdmissionTearContext = createContext<(y: number) => void>(() => {});
 function AdmissionPerforation({ color }: { color: string }) {
   const setTearY = useContext(AdmissionTearContext);
   const [width, setWidth] = useState(0);
-  const inner = Math.max(0, width - 32);
-  const dots = inner > 0 ? Math.floor(inner / 5) : 0;
+  const dots = admissionPerforationXs(width, ADMISSION_DOT_MARGIN);
+  const inner = Math.max(0, width - ADMISSION_DOT_MARGIN * 2);
   return (
     <View
       onLayout={(event) => {
@@ -474,10 +483,10 @@ function AdmissionPerforation({ color }: { color: string }) {
         setTearY(center);
       }}
       style={{ height: 16, justifyContent: 'center' }}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ marginHorizontal: 16, height: 2 }}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ marginHorizontal: ADMISSION_DOT_MARGIN, height: 2 }}>
         <Svg width={inner} height={2}>
-          {Array.from({ length: dots }, (_, index) => (
-            <Circle key={index} cx={1 + index * 5} cy={1} r={1} fill={color} />
+          {dots.map((cx) => (
+            <Circle key={cx} cx={cx} cy={1} r={1} fill={color} />
           ))}
         </Svg>
       </View>

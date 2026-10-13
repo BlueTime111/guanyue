@@ -1,161 +1,139 @@
-/** 票根闭合轮廓。直边在缺口处断开，描边顺着半圆弧走进卡片，不补直径上的弦。 */
+import { LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, PERFORATION_CENTER_SPACING, TEAR_RADIUS } from '@guanyue/shared';
+
+/**
+ * 票根闭合轮廓。描边居中，所以矩形和圆角向内收半个线宽，否则视口会裁掉外面半条。
+ * 缺口圆心仍放在外缘上，弧端点是这条内缩直线和圆的交点。弧向卡片内（sweep 0）。
+ */
 
 export const ADMISSION_NOTCH_RADIUS = 8;
 export const ADMISSION_CORNER = 14;
+export const ADMISSION_DOT_MARGIN = 16;
 
-export const EMPTY_TICKET = { width: 96, height: 64, stub: 32, radius: 6, corner: 8, stroke: 1.5 };
+export const LIST_PERFORATION_INSET = LIST_TEAR_RADIUS + 3;
+export const RECORD_PERFORATION_INSET = TEAR_RADIUS + 3;
+export const MINI_PERFORATION_INSET = MINI_TEAR_RADIUS + 2;
 
-/** 空状态线描的打孔：存根分界线上竖排 4 个，间距与票根打孔相同。 */
-export const EMPTY_TICKET_DOTS = 4;
-
-export function emptyTicketPerforation(spacing = 5): { x: number; y: number }[] {
-  const span = (EMPTY_TICKET_DOTS - 1) * spacing;
-  const start = (EMPTY_TICKET.height - span) / 2;
-  return Array.from({ length: EMPTY_TICKET_DOTS }, (_, index) => ({
-    x: EMPTY_TICKET.stub,
-    y: start + index * spacing,
-  }));
+function fmt(value: number): string {
+  return String(Math.round(value * 1000) / 1000);
 }
 
-export interface OutlineNotch {
-  edge: 'top' | 'bottom' | 'left' | 'right';
-  /** 顶边和底边是圆心 x，左边和右边是圆心 y。 */
-  at: number;
-  radius: number;
-}
-
-export interface OutlineInk {
-  bg: string;
-  fill: string | null;
-  stroke: string;
-  strokeWidth: number;
-}
-
-function sdRoundedBox(px: number, py: number, halfW: number, halfH: number, radius: number): number {
-  const qx = Math.abs(px) - halfW + radius;
-  const qy = Math.abs(py) - halfH + radius;
-  return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - radius;
-}
-
-/** 上下缺口。圆心在顶边和底边的 notchX 上，弧向卡片内。 */
-export function ticketOutline(width: number, height: number, notchX: number, radius: number, corner: number): string {
-  const r = radius;
-  const c = corner;
+/** 上下缺口。圆心在顶边和底边的 notchX 上。 */
+export function ticketOutline(width: number, height: number, notchX: number, radius: number, corner: number, strokeWidth = 1): string {
+  const inset = strokeWidth / 2;
+  const c = corner - inset;
+  const dx = Math.sqrt(Math.max(0, radius * radius - inset * inset));
+  const top = inset;
+  const bottom = height - inset;
+  const left = inset;
+  const right = width - inset;
   return [
-    `M ${c} 0`,
-    `L ${notchX - r} 0`,
-    `A ${r} ${r} 0 0 0 ${notchX + r} 0`,
-    `L ${width - c} 0`,
-    `A ${c} ${c} 0 0 1 ${width} ${c}`,
-    `L ${width} ${height - c}`,
-    `A ${c} ${c} 0 0 1 ${width - c} ${height}`,
-    `L ${notchX + r} ${height}`,
-    `A ${r} ${r} 0 0 0 ${notchX - r} ${height}`,
-    `L ${c} ${height}`,
-    `A ${c} ${c} 0 0 1 0 ${height - c}`,
-    `L 0 ${c}`,
-    `A ${c} ${c} 0 0 1 ${c} 0`,
+    `M ${fmt(left + c)} ${fmt(top)}`,
+    `L ${fmt(notchX - dx)} ${fmt(top)}`,
+    `A ${fmt(radius)} ${fmt(radius)} 0 0 0 ${fmt(notchX + dx)} ${fmt(top)}`,
+    `L ${fmt(right - c)} ${fmt(top)}`,
+    `A ${fmt(c)} ${fmt(c)} 0 0 1 ${fmt(right)} ${fmt(top + c)}`,
+    `L ${fmt(right)} ${fmt(bottom - c)}`,
+    `A ${fmt(c)} ${fmt(c)} 0 0 1 ${fmt(right - c)} ${fmt(bottom)}`,
+    `L ${fmt(notchX + dx)} ${fmt(bottom)}`,
+    `A ${fmt(radius)} ${fmt(radius)} 0 0 0 ${fmt(notchX - dx)} ${fmt(bottom)}`,
+    `L ${fmt(left + c)} ${fmt(bottom)}`,
+    `A ${fmt(c)} ${fmt(c)} 0 0 1 ${fmt(left)} ${fmt(bottom - c)}`,
+    `L ${fmt(left)} ${fmt(top + c)}`,
+    `A ${fmt(c)} ${fmt(c)} 0 0 1 ${fmt(left + c)} ${fmt(top)}`,
     'Z',
   ].join(' ');
 }
 
-/** 左右缺口。圆心在左右边上的 notchY，弧向卡片内。入场券横向打孔用这个。 */
-export function sideNotchOutline(width: number, height: number, notchY: number, radius: number, corner: number): string {
-  const r = radius;
-  const c = corner;
+/** 左右缺口。圆心在左右边上的 notchY。入场券横向打孔用这个。 */
+export function sideNotchOutline(width: number, height: number, notchY: number, radius: number, corner: number, strokeWidth = 1): string {
+  const inset = strokeWidth / 2;
+  const c = corner - inset;
+  const dy = Math.sqrt(Math.max(0, radius * radius - inset * inset));
+  const top = inset;
+  const bottom = height - inset;
+  const left = inset;
+  const right = width - inset;
   return [
-    `M ${c} 0`,
-    `L ${width - c} 0`,
-    `A ${c} ${c} 0 0 1 ${width} ${c}`,
-    `L ${width} ${notchY - r}`,
-    `A ${r} ${r} 0 0 0 ${width} ${notchY + r}`,
-    `L ${width} ${height - c}`,
-    `A ${c} ${c} 0 0 1 ${width - c} ${height}`,
-    `L ${c} ${height}`,
-    `A ${c} ${c} 0 0 1 0 ${height - c}`,
-    `L 0 ${notchY + r}`,
-    `A ${r} ${r} 0 0 0 0 ${notchY - r}`,
-    `L 0 ${c}`,
-    `A ${c} ${c} 0 0 1 ${c} 0`,
+    `M ${fmt(left + c)} ${fmt(top)}`,
+    `L ${fmt(right - c)} ${fmt(top)}`,
+    `A ${fmt(c)} ${fmt(c)} 0 0 1 ${fmt(right)} ${fmt(top + c)}`,
+    `L ${fmt(right)} ${fmt(notchY - dy)}`,
+    `A ${fmt(radius)} ${fmt(radius)} 0 0 0 ${fmt(right)} ${fmt(notchY + dy)}`,
+    `L ${fmt(right)} ${fmt(bottom - c)}`,
+    `A ${fmt(c)} ${fmt(c)} 0 0 1 ${fmt(right - c)} ${fmt(bottom)}`,
+    `L ${fmt(left + c)} ${fmt(bottom)}`,
+    `A ${fmt(c)} ${fmt(c)} 0 0 1 ${fmt(left)} ${fmt(bottom - c)}`,
+    `L ${fmt(left)} ${fmt(notchY + dy)}`,
+    `A ${fmt(radius)} ${fmt(radius)} 0 0 0 ${fmt(left)} ${fmt(notchY - dy)}`,
+    `L ${fmt(left)} ${fmt(top + c)}`,
+    `A ${fmt(c)} ${fmt(c)} 0 0 1 ${fmt(left + c)} ${fmt(top)}`,
     'Z',
   ].join(' ');
 }
 
-function inNotch(x: number, y: number, notch: OutlineNotch, width: number, height: number): boolean {
-  const r = notch.radius;
-  if (notch.edge === 'top' || notch.edge === 'bottom') {
-    const cy = notch.edge === 'top' ? 0 : height;
-    const dx = x - notch.at;
-    const dy = y - cy;
-    if (dx * dx + dy * dy > r * r) return false;
-    return notch.edge === 'top' ? dy >= 0 : dy <= 0;
-  }
-  const cx = notch.edge === 'left' ? 0 : width;
-  const dx = x - cx;
-  const dy = y - notch.at;
-  if (dx * dx + dy * dy > r * r) return false;
-  return notch.edge === 'left' ? dx >= 0 : dx <= 0;
-}
-
-function nearNotchArc(x: number, y: number, notch: OutlineNotch, width: number, height: number, half: number): boolean {
-  const r = notch.radius;
-  const cx = notch.edge === 'left' ? 0 : notch.edge === 'right' ? width : notch.at;
-  const cy = notch.edge === 'top' ? 0 : notch.edge === 'bottom' ? height : notch.at;
-  const dx = x - cx;
-  const dy = y - cy;
-  if (Math.abs(Math.hypot(dx, dy) - r) > half) return false;
-  if (notch.edge === 'top') return dy >= -half;
-  if (notch.edge === 'bottom') return dy <= half;
-  if (notch.edge === 'left') return dx >= -half;
-  return dx <= half;
-}
-
-function onRemovedChord(x: number, y: number, notch: OutlineNotch, width: number, height: number, half: number): boolean {
-  const r = notch.radius;
-  if (notch.edge === 'top') return y <= half && Math.abs(x - notch.at) < r - half;
-  if (notch.edge === 'bottom') return y >= height - half && Math.abs(x - notch.at) < r - half;
-  if (notch.edge === 'left') return x <= half && Math.abs(y - notch.at) < r - half;
-  return x >= width - half && Math.abs(y - notch.at) < r - half;
-}
-
-/** 这个点是页面底、卡片填色，还是描边。描边盖住填色。线描插画 fill 为 null，内部也是页面底。 */
-export function outlineInk(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  corner: number,
-  notches: readonly OutlineNotch[],
-  ink: OutlineInk,
-): string {
-  const half = ink.strokeWidth / 2;
-  if (notches.some((notch) => nearNotchArc(x, y, notch, width, height, half))) return ink.stroke;
-  if (notches.some((notch) => inNotch(x, y, notch, width, height))) return ink.bg;
-  const sd = sdRoundedBox(x - width / 2, y - height / 2, width / 2, height / 2, corner);
-  const chord = notches.some((notch) => onRemovedChord(x, y, notch, width, height, half));
-  if (!chord && Math.abs(sd) <= half) return ink.stroke;
-  if (sd < -half && ink.fill != null) return ink.fill;
-  return ink.bg;
+/** 竖排打孔的圆心 y。组件和像素测试共用，避免测试自己排点。 */
+export function perforationYs(height: number, inset: number, spacing = PERFORATION_CENTER_SPACING): number[] {
+  const ys: number[] = [];
+  const end = height - inset;
+  for (let y = inset; y <= end + 1e-6; y += spacing) ys.push(Math.round(y * 1000) / 1000);
+  return ys;
 }
 
 /**
- * 半圆弧的中点。两端距离必须正好是直径。
- * sweep 0 的中点在行进方向的逆时针一侧（屏幕坐标 y 向下）。
+ * 入场券横排打孔，返回相对打孔行左缘的圆心 x（行内再留 margin）。
+ * rowWidth 是打孔那一行量到的宽度。
  */
-export function semicircleMidpoint(x1: number, y1: number, x2: number, y2: number, sweep: 0 | 1): { x: number; y: number } {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy);
-  const radius = len / 2;
-  const clockwiseX = dy / len;
-  const clockwiseY = -dx / len;
-  const sign = sweep === 1 ? 1 : -1;
-  return { x: (x1 + x2) / 2 + sign * clockwiseX * radius, y: (y1 + y2) / 2 + sign * clockwiseY * radius };
+export function admissionPerforationXs(rowWidth: number, margin = ADMISSION_DOT_MARGIN, spacing = PERFORATION_CENTER_SPACING): number[] {
+  const inner = Math.max(0, rowWidth - margin * 2);
+  const count = inner > 0 ? Math.floor(inner / spacing) : 0;
+  return Array.from({ length: count }, (_, index) => 1 + index * spacing);
 }
 
-export function notchCenter(notch: OutlineNotch, width: number, height: number): { x: number; y: number } {
-  if (notch.edge === 'top') return { x: notch.at, y: 0 };
-  if (notch.edge === 'bottom') return { x: notch.at, y: height };
-  if (notch.edge === 'left') return { x: 0, y: notch.at };
-  return { x: width, y: notch.at };
+/**
+ * 「我的作品」空状态线描。
+ * 仓库里没有设计稿 build.py（全库搜过，路径字符串也不在）。
+ * 外轮廓用指定路径；虚线、星、同心圆放在票面里，旋转后仍离画布边一截。
+ * 票面 x=30..138、y=34..78，绕 (84,56) 转 −6°。左右凹口圆心 (30,56)、(138,56)，半径 8。
+ */
+export const EMPTY_SKETCH = {
+  width: 168,
+  height: 120,
+  stroke: 1.5,
+  rotation: -6,
+  originX: 84,
+  originY: 56,
+  outline: 'M30 34h108v14a8 8 0 0 0 0 16v14H30V64a8 8 0 0 0 0-16z',
+  /** 存根分界，x=62，从 y=40 到 y=72。 */
+  stub: 'M62 40V72',
+  stubDash: '2 3',
+  /** 票面星心。朝上，外半径 8，内半径 3.2。 */
+  star: { x: 102, y: 52, outer: 8, inner: 3.2 },
+  /** 右下两个同心圆。 */
+  ring: { x: 116, y: 64, outer: 10, inner: 3 },
+  /** 左下虚线。 */
+  mark: 'M40 68H54',
+  markDash: '2 5',
+  notchRadius: 8,
+  notches: {
+    left: { x: 30, y: 56 },
+    right: { x: 138, y: 56 },
+  },
+} as const;
+
+/** 五角星折线。顶点从正上方开始，外、内半径交替。 */
+export function emptyStarPath(
+  cx = EMPTY_SKETCH.star.x,
+  cy = EMPTY_SKETCH.star.y,
+  outer = EMPTY_SKETCH.star.outer,
+  inner = EMPTY_SKETCH.star.inner,
+): string {
+  const parts: string[] = [];
+  for (let index = 0; index < 10; index += 1) {
+    const radius = index % 2 === 0 ? outer : inner;
+    const angle = -Math.PI / 2 + (index * Math.PI) / 5;
+    const x = Math.round((cx + radius * Math.cos(angle)) * 1000) / 1000;
+    const y = Math.round((cy + radius * Math.sin(angle)) * 1000) / 1000;
+    parts.push(`${index === 0 ? 'M' : 'L'} ${x} ${y}`);
+  }
+  return `${parts.join(' ')} Z`;
 }

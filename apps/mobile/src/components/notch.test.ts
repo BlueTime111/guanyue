@@ -33,7 +33,7 @@ jest.mock('react-native-svg', () => {
   const React = require('react');
   const h = React.createElement;
   const host = (name: string) => (props: any) => h(name, props, props.children);
-  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path') };
+  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), G: host('G'), Circle: host('Circle'), Path: host('Path') };
 });
 jest.mock('@/components/Icon', () => {
   const { createElement: h } = require('react');
@@ -50,8 +50,8 @@ const { straightSegmentCrosses } = require('@/components/notch');
 const { SHARE_CANVAS_WIDTH_PX } = require('@/image');
 const { SHARE_NOTCH_RADIUS, SHARE_OUTER_PX, shareTicketOutline } = require('@/share/outline');
 const { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } = require('@guanyue/shared');
-const { EMPTY_TICKET, emptyTicketPerforation, ticketOutline } = require('@/components/ticketOutline');
-const { PERFORATION_CENTER_SPACING, PERFORATION_DIAMETER } = require('@guanyue/shared');
+const { EMPTY_SKETCH, emptyStarPath, ticketOutline } = require('@/components/ticketOutline');
+const { ticketElevation } = require('@/theme/elevation');
 const TR = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -71,19 +71,28 @@ function renderIn(scheme: 'light' | 'dark', node: ReactNode) {
 
 function expectClosedTicket(
   root: any,
-  palette: { card: string; cardLine: string; perf: string },
+  palette: { card: string; cardLine: string; perf: string; ticketShadow: string },
   spec: { width: number; height: number; stub: number; radius: number; corner: number },
 ) {
   const card = root.findByProps({ testID: 'ticket-card' });
-  const style = flat(card.props.style);
-  expect(style.backgroundColor).toBeUndefined();
-  expect(style.borderWidth).toBeUndefined();
-  expect(style.borderColor).toBeUndefined();
-  expect(style.overflow).toBe('hidden');
+  const before = flat(card.props.style);
+  expect(before.backgroundColor).toBe(palette.card);
+  expect(before.borderWidth).toBe(1);
+  expect(before.borderColor).toBe(palette.cardLine);
+  expect(before.overflow).toBe('hidden');
+  expect(before.elevation).toBeUndefined();
+  expect(before.boxShadow).toBeUndefined();
+  expect(flat(card.findByProps({ testID: 'ticket-body' }).props.style).padding).toBe(0);
   expect(root.findAll((node: any) => node.props?.testID === 'ticket-notch')).toHaveLength(0);
   TR.act(() => {
     card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: spec.width, height: spec.height } } });
   });
+  const after = flat(card.props.style);
+  expect(after.backgroundColor).toBeUndefined();
+  expect(after.borderWidth).toBeUndefined();
+  expect(after.elevation).toBeUndefined();
+  expect(after.boxShadow).toBeUndefined();
+  expect(flat(card.findByProps({ testID: 'ticket-body' }).props.style).padding).toBe(1);
   const outline = card.findByProps({ testID: 'ticket-outline' });
   expect(outline.props.fill).toBe(palette.card);
   expect(outline.props.stroke).toBe(palette.cardLine);
@@ -91,6 +100,10 @@ function expectClosedTicket(
   expect(outline.props.d).toBe(ticketOutline(spec.width, spec.height, spec.stub, spec.radius, spec.corner));
   expect(straightSegmentCrosses(outline.props.d, 0, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
   expect(straightSegmentCrosses(outline.props.d, spec.height, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
+  const shadow = card.parent.findByProps({ testID: 'ticket-shadow' });
+  expect(shadow.props.d).toBe(outline.props.d);
+  expect(shadow.props.fill).toBe(palette.ticketShadow);
+  expect(shadow.props.transform).toBe(`translate(0 ${ticketElevation(palette === darkPalette ? 'dark' : 'light')})`);
   const dots = card.findAll((node: any) => node.type === 'Circle');
   expect(dots.length).toBeGreaterThan(0);
   for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);
@@ -210,26 +223,33 @@ describe('票根缺口', () => {
     expectClosedTicket(detail.root, palette, { ...recordSpec, width: 342 });
     expectClosedTicket(detailMini.root, palette, { ...miniSpec, width: 342 });
     expectClosedTicket(list.root, palette, { width: 358, height: 76, stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10 });
+    const frame = empty.root.findByProps({ testID: 'empty-ticket-sketch' });
+    expect(frame.props.width).toBe(EMPTY_SKETCH.width);
+    expect(frame.props.height).toBe(EMPTY_SKETCH.height);
+    expect(empty.root.findByProps({ testID: 'empty-ticket-rotate' }).props.transform).toBe(
+      `rotate(${EMPTY_SKETCH.rotation} ${EMPTY_SKETCH.originX} ${EMPTY_SKETCH.originY})`,
+    );
     const sketch = empty.root.findByProps({ testID: 'empty-ticket-outline' });
     expect(sketch.props.fill).toBe('none');
     expect(sketch.props.stroke).toBe(palette.stamp);
-    expect(sketch.props.strokeWidth).toBe(EMPTY_TICKET.stroke);
-    expect(sketch.props.d).toBe(ticketOutline(EMPTY_TICKET.width, EMPTY_TICKET.height, EMPTY_TICKET.stub, EMPTY_TICKET.radius, EMPTY_TICKET.corner));
-    expect(straightSegmentCrosses(sketch.props.d, 0, EMPTY_TICKET.stub - EMPTY_TICKET.radius, EMPTY_TICKET.stub + EMPTY_TICKET.radius)).toBe(false);
-    expect(straightSegmentCrosses(sketch.props.d, EMPTY_TICKET.height, EMPTY_TICKET.stub - EMPTY_TICKET.radius, EMPTY_TICKET.stub + EMPTY_TICKET.radius)).toBe(false);
-    const sketchDots = empty.root.findAll((node: any) => node.type === 'Circle');
-    const perforation = emptyTicketPerforation(PERFORATION_CENTER_SPACING);
-    expect(sketchDots).toHaveLength(4);
-    expect(sketchDots.map((dot: any) => ({ x: dot.props.cx, y: dot.props.cy }))).toEqual(perforation);
-    for (const dot of sketchDots) {
-      expect(dot.props.cx).toBe(EMPTY_TICKET.stub);
-      expect(dot.props.r).toBe(PERFORATION_DIAMETER / 2);
-      expect(dot.props.fill).toBe(palette.stamp);
-    }
-    for (const dot of perforation) {
-      expect(dot.y).toBeGreaterThan(EMPTY_TICKET.radius);
-      expect(dot.y).toBeLessThan(EMPTY_TICKET.height - EMPTY_TICKET.radius);
-    }
+    expect(sketch.props.strokeWidth).toBe(EMPTY_SKETCH.stroke);
+    expect(sketch.props.d).toBe(EMPTY_SKETCH.outline);
+    const stubLine = empty.root.findByProps({ testID: 'empty-ticket-stub' });
+    expect(stubLine.props.d).toBe(EMPTY_SKETCH.stub);
+    expect(stubLine.props.strokeDasharray).toBe(EMPTY_SKETCH.stubDash);
+    expect(stubLine.props.stroke).toBe(palette.stamp);
+    const star = empty.root.findByProps({ testID: 'empty-ticket-star' });
+    expect(star.props.d).toBe(emptyStarPath());
+    expect(star.props.strokeWidth).toBe(EMPTY_SKETCH.stroke);
+    const rings = empty.root.findAll((node: any) => node.type === 'Circle');
+    expect(rings.map((ring: any) => ({ cx: ring.props.cx, cy: ring.props.cy, r: ring.props.r, fill: ring.props.fill, id: ring.props.testID }))).toEqual([
+      { cx: EMPTY_SKETCH.ring.x, cy: EMPTY_SKETCH.ring.y, r: EMPTY_SKETCH.ring.outer, fill: 'none', id: 'empty-ticket-ring' },
+      { cx: EMPTY_SKETCH.ring.x, cy: EMPTY_SKETCH.ring.y, r: EMPTY_SKETCH.ring.inner, fill: 'none', id: 'empty-ticket-ring' },
+    ]);
+    const mark = empty.root.findByProps({ testID: 'empty-ticket-mark' });
+    expect(mark.props.d).toBe(EMPTY_SKETCH.mark);
+    expect(mark.props.strokeDasharray).toBe(EMPTY_SKETCH.markDash);
+    expect(empty.root.findAll((node: any) => node.type === 'Circle' && node.props.r === 1)).toHaveLength(0);
     expect(empty.root.findAll((node: any) => node.type === 'Icon')).toHaveLength(0);
     expectShareNotch(share.root, palette);
   });
