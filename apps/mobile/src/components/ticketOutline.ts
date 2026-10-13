@@ -90,28 +90,28 @@ export function admissionPerforationXs(rowWidth: number, margin = ADMISSION_DOT_
 }
 
 /**
- * 「我的作品」空状态线描。
- * 仓库里没有设计稿 build.py（全库搜过，路径字符串也不在）。
- * 外轮廓用指定路径；虚线、星、同心圆放在票面里，旋转后仍离画布边一截。
- * 票面 x=30..138、y=34..78，绕 (84,56) 转 −6°。左右凹口圆心 (30,56)、(138,56)，半径 8。
+ * 「我的作品」空状态线描，路径与设计稿 build.py 一致。
+ * 轮廓、分界虚线和星在旋转组里。两个同心圆和底部虚线不旋转。
+ * 票面 y=34..78，分界虚线 M62 30v52 落到 y=30..82，上下各伸出 4。
+ * 左右凹口圆心 (30,56)、(138,56)，半径 8。
  */
 export const EMPTY_SKETCH = {
   width: 168,
   height: 120,
   stroke: 1.5,
+  lineCap: 'round',
+  lineJoin: 'round',
   rotation: -6,
   originX: 84,
   originY: 56,
   outline: 'M30 34h108v14a8 8 0 0 0 0 16v14H30V64a8 8 0 0 0 0-16z',
-  /** 存根分界，x=62，从 y=40 到 y=72。 */
-  stub: 'M62 40V72',
+  stub: 'M62 30v52',
   stubDash: '2 3',
-  /** 票面星心。朝上，外半径 8，内半径 3.2。 */
-  star: { x: 102, y: 52, outer: 8, inner: 3.2 },
-  /** 右下两个同心圆。 */
-  ring: { x: 116, y: 64, outer: 10, inner: 3 },
-  /** 左下虚线。 */
-  mark: 'M40 68H54',
+  star: 'M96 46l3.5 7 7.7 1.1-5.6 5.4 1.3 7.6-6.9-3.6-6.9 3.6 1.3-7.6-5.6-5.4 7.7-1.1z',
+  /** 在旋转组外。 */
+  ring: { x: 132, y: 96, outer: 10, inner: 3 },
+  /** 在旋转组外。 */
+  mark: 'M40 98h60',
   markDash: '2 5',
   notchRadius: 8,
   notches: {
@@ -119,21 +119,3 @@ export const EMPTY_SKETCH = {
     right: { x: 138, y: 56 },
   },
 } as const;
-
-/** 五角星折线。顶点从正上方开始，外、内半径交替。 */
-export function emptyStarPath(
-  cx = EMPTY_SKETCH.star.x,
-  cy = EMPTY_SKETCH.star.y,
-  outer = EMPTY_SKETCH.star.outer,
-  inner = EMPTY_SKETCH.star.inner,
-): string {
-  const parts: string[] = [];
-  for (let index = 0; index < 10; index += 1) {
-    const radius = index % 2 === 0 ? outer : inner;
-    const angle = -Math.PI / 2 + (index * Math.PI) / 5;
-    const x = Math.round((cx + radius * Math.cos(angle)) * 1000) / 1000;
-    const y = Math.round((cy + radius * Math.sin(angle)) * 1000) / 1000;
-    parts.push(`${index === 0 ? 'M' : 'L'} ${x} ${y}`);
-  }
-  return `${parts.join(' ')} Z`;
-}

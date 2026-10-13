@@ -23,7 +23,6 @@ import {
   LIST_PERFORATION_INSET,
   MINI_PERFORATION_INSET,
   RECORD_PERFORATION_INSET,
-  emptyStarPath,
   perforationYs,
   ticketOutline,
 } from '@/components/ticketOutline';
@@ -126,22 +125,28 @@ export function TicketCard({
   );
 }
 
-/** 「我的作品」空状态的线描票根。整张绕中心转 −6°，左右凹口写在轮廓路径里。 */
+/** 「我的作品」空状态的线描票根。轮廓、分界和星绕中心转 −6°；同心圆和底部虚线不转。 */
 export function EmptyTicketSketch() {
   const { palette } = useTheme();
   const sketch = EMPTY_SKETCH;
-  const ink = { fill: 'none' as const, stroke: palette.stamp, strokeWidth: sketch.stroke };
+  const ink = {
+    fill: 'none' as const,
+    stroke: palette.stamp,
+    strokeWidth: sketch.stroke,
+    strokeLinecap: sketch.lineCap,
+    strokeLinejoin: sketch.lineJoin,
+  };
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: sketch.width, height: sketch.height, marginBottom: 18 }}>
       <Svg testID="empty-ticket-sketch" width={sketch.width} height={sketch.height} pointerEvents="none">
         <G testID="empty-ticket-rotate" transform={`rotate(${sketch.rotation} ${sketch.originX} ${sketch.originY})`}>
           <Path testID="empty-ticket-outline" d={sketch.outline} {...ink} />
           <Path testID="empty-ticket-stub" d={sketch.stub} strokeDasharray={sketch.stubDash} {...ink} />
-          <Path testID="empty-ticket-star" d={emptyStarPath()} {...ink} />
-          <Circle testID="empty-ticket-ring" cx={sketch.ring.x} cy={sketch.ring.y} r={sketch.ring.outer} {...ink} />
-          <Circle testID="empty-ticket-ring" cx={sketch.ring.x} cy={sketch.ring.y} r={sketch.ring.inner} {...ink} />
-          <Path testID="empty-ticket-mark" d={sketch.mark} strokeDasharray={sketch.markDash} {...ink} />
+          <Path testID="empty-ticket-star" d={sketch.star} {...ink} />
         </G>
+        <Circle testID="empty-ticket-ring" cx={sketch.ring.x} cy={sketch.ring.y} r={sketch.ring.outer} {...ink} />
+        <Circle testID="empty-ticket-ring" cx={sketch.ring.x} cy={sketch.ring.y} r={sketch.ring.inner} {...ink} />
+        <Path testID="empty-ticket-mark" d={sketch.mark} strokeDasharray={sketch.markDash} {...ink} />
       </Svg>
     </View>
   );

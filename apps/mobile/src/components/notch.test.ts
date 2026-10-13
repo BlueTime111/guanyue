@@ -50,7 +50,7 @@ const { straightSegmentCrosses } = require('@/components/notch');
 const { SHARE_CANVAS_WIDTH_PX } = require('@/image');
 const { SHARE_NOTCH_RADIUS, SHARE_OUTER_PX, shareTicketOutline } = require('@/share/outline');
 const { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } = require('@guanyue/shared');
-const { EMPTY_SKETCH, emptyStarPath, ticketOutline } = require('@/components/ticketOutline');
+const { ticketOutline } = require('@/components/ticketOutline');
 const { ticketElevation } = require('@/theme/elevation');
 const TR = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -224,31 +224,39 @@ describe('票根缺口', () => {
     expectClosedTicket(detailMini.root, palette, { ...miniSpec, width: 342 });
     expectClosedTicket(list.root, palette, { width: 358, height: 76, stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10 });
     const frame = empty.root.findByProps({ testID: 'empty-ticket-sketch' });
-    expect(frame.props.width).toBe(EMPTY_SKETCH.width);
-    expect(frame.props.height).toBe(EMPTY_SKETCH.height);
-    expect(empty.root.findByProps({ testID: 'empty-ticket-rotate' }).props.transform).toBe(
-      `rotate(${EMPTY_SKETCH.rotation} ${EMPTY_SKETCH.originX} ${EMPTY_SKETCH.originY})`,
-    );
-    const sketch = empty.root.findByProps({ testID: 'empty-ticket-outline' });
-    expect(sketch.props.fill).toBe('none');
-    expect(sketch.props.stroke).toBe(palette.stamp);
-    expect(sketch.props.strokeWidth).toBe(EMPTY_SKETCH.stroke);
-    expect(sketch.props.d).toBe(EMPTY_SKETCH.outline);
-    const stubLine = empty.root.findByProps({ testID: 'empty-ticket-stub' });
-    expect(stubLine.props.d).toBe(EMPTY_SKETCH.stub);
-    expect(stubLine.props.strokeDasharray).toBe(EMPTY_SKETCH.stubDash);
-    expect(stubLine.props.stroke).toBe(palette.stamp);
-    const star = empty.root.findByProps({ testID: 'empty-ticket-star' });
-    expect(star.props.d).toBe(emptyStarPath());
-    expect(star.props.strokeWidth).toBe(EMPTY_SKETCH.stroke);
+    expect(frame.props.width).toBe(168);
+    expect(frame.props.height).toBe(120);
+    const rotate = empty.root.findByProps({ testID: 'empty-ticket-rotate' });
+    expect(rotate.props.transform).toBe('rotate(-6 84 56)');
+    const inkOf = (node: any) => ({
+      fill: node.props.fill,
+      stroke: node.props.stroke,
+      strokeWidth: node.props.strokeWidth,
+      strokeLinecap: node.props.strokeLinecap,
+      strokeLinejoin: node.props.strokeLinejoin,
+    });
+    const stampInk = { fill: 'none', stroke: palette.stamp, strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' };
+    const sketch = rotate.findByProps({ testID: 'empty-ticket-outline' });
+    expect(inkOf(sketch)).toEqual(stampInk);
+    expect(sketch.props.d).toBe('M30 34h108v14a8 8 0 0 0 0 16v14H30V64a8 8 0 0 0 0-16z');
+    const stubLine = rotate.findByProps({ testID: 'empty-ticket-stub' });
+    expect(stubLine.props.d).toBe('M62 30v52');
+    expect(stubLine.props.strokeDasharray).toBe('2 3');
+    expect(inkOf(stubLine)).toEqual(stampInk);
+    const star = rotate.findByProps({ testID: 'empty-ticket-star' });
+    expect(star.props.d).toBe('M96 46l3.5 7 7.7 1.1-5.6 5.4 1.3 7.6-6.9-3.6-6.9 3.6 1.3-7.6-5.6-5.4 7.7-1.1z');
+    expect(inkOf(star)).toEqual(stampInk);
+    expect(rotate.findAll((node: any) => node.props?.testID === 'empty-ticket-ring')).toHaveLength(0);
+    expect(rotate.findAll((node: any) => node.props?.testID === 'empty-ticket-mark')).toHaveLength(0);
     const rings = empty.root.findAll((node: any) => node.type === 'Circle');
-    expect(rings.map((ring: any) => ({ cx: ring.props.cx, cy: ring.props.cy, r: ring.props.r, fill: ring.props.fill, id: ring.props.testID }))).toEqual([
-      { cx: EMPTY_SKETCH.ring.x, cy: EMPTY_SKETCH.ring.y, r: EMPTY_SKETCH.ring.outer, fill: 'none', id: 'empty-ticket-ring' },
-      { cx: EMPTY_SKETCH.ring.x, cy: EMPTY_SKETCH.ring.y, r: EMPTY_SKETCH.ring.inner, fill: 'none', id: 'empty-ticket-ring' },
+    expect(rings.map((ring: any) => ({ cx: ring.props.cx, cy: ring.props.cy, r: ring.props.r, ...inkOf(ring) }))).toEqual([
+      { cx: 132, cy: 96, r: 10, ...stampInk },
+      { cx: 132, cy: 96, r: 3, ...stampInk },
     ]);
     const mark = empty.root.findByProps({ testID: 'empty-ticket-mark' });
-    expect(mark.props.d).toBe(EMPTY_SKETCH.mark);
-    expect(mark.props.strokeDasharray).toBe(EMPTY_SKETCH.markDash);
+    expect(mark.props.d).toBe('M40 98h60');
+    expect(mark.props.strokeDasharray).toBe('2 5');
+    expect(inkOf(mark)).toEqual(stampInk);
     expect(empty.root.findAll((node: any) => node.type === 'Circle' && node.props.r === 1)).toHaveLength(0);
     expect(empty.root.findAll((node: any) => node.type === 'Icon')).toHaveLength(0);
     expectShareNotch(share.root, palette);

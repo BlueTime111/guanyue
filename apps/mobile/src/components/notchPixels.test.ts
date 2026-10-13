@@ -12,7 +12,6 @@ import {
   MINI_PERFORATION_INSET,
   RECORD_PERFORATION_INSET,
   admissionPerforationXs,
-  emptyStarPath,
   perforationYs,
   sideNotchOutline,
   ticketOutline,
@@ -334,18 +333,25 @@ describe('缺口真栅格', () => {
     const sketch = EMPTY_SKETCH;
     const stamp = rgb(palette.stamp);
     const bg = rgb(palette.bg);
+    expect(sketch.outline).toBe('M30 34h108v14a8 8 0 0 0 0 16v14H30V64a8 8 0 0 0 0-16z');
+    expect(sketch.stub).toBe('M62 30v52');
+    expect(sketch.star).toBe('M96 46l3.5 7 7.7 1.1-5.6 5.4 1.3 7.6-6.9-3.6-6.9 3.6 1.3-7.6-5.6-5.4 7.7-1.1z');
+    expect(sketch.mark).toBe('M40 98h60');
+    expect(sketch.ring).toEqual({ x: 132, y: 96, outer: 10, inner: 3 });
     const img = render(
       svgDoc(
         sketch.width,
         sketch.height,
         `<rect width="${sketch.width}" height="${sketch.height}" fill="${palette.bg}"/>
-        <g transform="rotate(${sketch.rotation} ${sketch.originX} ${sketch.originY})">
-          <path d="${sketch.outline}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}"/>
-          <path d="${sketch.stub}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}" stroke-dasharray="${sketch.stubDash}"/>
-          <path d="${emptyStarPath()}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}"/>
-          <circle cx="${sketch.ring.x}" cy="${sketch.ring.y}" r="${sketch.ring.outer}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}"/>
-          <circle cx="${sketch.ring.x}" cy="${sketch.ring.y}" r="${sketch.ring.inner}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}"/>
-          <path d="${sketch.mark}" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}" stroke-dasharray="${sketch.markDash}"/>
+        <g transform="rotate(${sketch.rotation} ${sketch.originX} ${sketch.originY})" fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}" stroke-linecap="round" stroke-linejoin="round">
+          <path d="${sketch.outline}"/>
+          <path d="${sketch.stub}" stroke-dasharray="${sketch.stubDash}"/>
+          <path d="${sketch.star}"/>
+        </g>
+        <g fill="none" stroke="${palette.stamp}" stroke-width="${sketch.stroke}" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="${sketch.ring.x}" cy="${sketch.ring.y}" r="${sketch.ring.outer}"/>
+          <circle cx="${sketch.ring.x}" cy="${sketch.ring.y}" r="${sketch.ring.inner}"/>
+          <path d="${sketch.mark}" stroke-dasharray="${sketch.markDash}"/>
         </g>`,
       ),
     );
