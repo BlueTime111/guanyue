@@ -93,6 +93,7 @@ export function TicketCard({
       {ready ? (
         <Svg width={size.width} height={size.height + dy} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
           <Path testID="ticket-shadow" d={outline} fill={palette.ticketShadow} transform={`translate(0 ${dy})`} />
+          {/* 盖层填 palette.bg，假定票根放在页面底色上。若放在别的背景上，改传那个父级背景色。 */}
           <Path testID="ticket-shadow-notch" d={shadowNotch} fill={palette.bg} />
         </Svg>
       ) : null}
