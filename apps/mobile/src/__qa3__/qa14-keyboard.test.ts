@@ -555,8 +555,6 @@ describe('qa14 按钮跟着键盘', () => {
   });
 
   it.each(['light', 'dark'] as const)('入场券 %s 左右缺口是闭合轮廓，圆心那一行没有卡片直边', async (scheme) => {
-    const { ADMISSION_CORNER, ADMISSION_NOTCH_RADIUS, sideNotchOutline } = require('@/components/ticketOutline');
-    const { straightSegmentCrosses } = require('@/components/notch');
     const { darkPalette, lightPalette } = require('@/theme/palette');
     const palette = scheme === 'dark' ? darkPalette : lightPalette;
     let tree: any;
@@ -579,16 +577,11 @@ describe('qa14 按钮跟着键盘', () => {
       row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 120, width: 358, height: 16 } } });
       card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 400 } } });
     });
-    expect(flat(card.props.style).borderWidth).toBeUndefined();
-    expect(flat(card.props.style).backgroundColor).toBeUndefined();
-    expect(flat(card.findByProps({ testID: 'admission-body' }).props.style).padding).toBe(1);
-    const outline = card.findByProps({ testID: 'admission-outline' });
-    expect(outline.props.fill).toBe(palette.card);
-    expect(outline.props.stroke).toBe(palette.cardLine);
-    expect(outline.props.strokeWidth).toBe(1);
-    expect(outline.props.d).toBe(sideNotchOutline(358, 400, 128, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER));
-    expect(straightSegmentCrosses(outline.props.d, 128, 0, ADMISSION_NOTCH_RADIUS)).toBe(false);
-    expect(straightSegmentCrosses(outline.props.d, 128, 358 - ADMISSION_NOTCH_RADIUS, 358)).toBe(false);
+    // 安卓不挂整卡填色轮廓：那层 Svg 会把表单画没。圆角底色一直留着，字段才能看见。
+    expect(flat(card.props.style).borderWidth).toBe(1);
+    expect(flat(card.props.style).backgroundColor).toBe(palette.card);
+    expect(flat(card.findByProps({ testID: 'admission-body' }).props.style).padding).toBe(0);
+    expect(card.findAll((node: any) => node.props?.testID === 'admission-outline')).toHaveLength(0);
     const oldDiscs = card.findAll((node: any) => node.type === 'View' && flat(node.props.style).width === 16 && flat(node.props.style).borderRadius === 8);
     expect(oldDiscs).toHaveLength(0);
     const dots = card.findAll((node: any) => node.type === 'Circle' && node.props.r === 1);

@@ -198,18 +198,18 @@ describe('票根轮廓不能盖住正文', () => {
     trees.push(tree);
     const card = () => tree.root.findByProps({ testID: 'admission-card' });
     expect(tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' })).toBeTruthy();
-    expectContentAboveOutline(card(), 'admission-body', 'admission-outline-layer', 'admission-punch', '葬送的芙莉莲');
+    expect(textsOf(card().findByProps({ testID: 'admission-body' }))).toEqual(expect.arrayContaining(['葬送的芙莉莲']));
+    expect(flat(card().findByProps({ testID: 'admission-body' }).props.style).opacity ?? 1).not.toBe(0);
     expect(card().findAll((node: any) => node.props?.testID === 'admission-outline')).toHaveLength(0);
+    expect(flat(card().props.style).backgroundColor).toBeTruthy();
     const row = card().findByProps({ testID: 'admission-punch' });
     act(() => {
       row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 120, width: 358, height: 16 } } });
       card().props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 400 } } });
     });
     expect(tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' }).props.value).toBe('');
-    expectContentAboveOutline(card(), 'admission-body', 'admission-outline-layer', 'admission-punch', '写一句话');
-    const outline = card().findByProps({ testID: 'admission-outline' });
-    expect(outline.parent.props.testID).toBe('admission-outline-layer');
-    expect(flat(outline.parent.props.style).zIndex).toBe(0);
-    expect(flat(card().findByProps({ testID: 'admission-body' }).props.style).zIndex).toBeGreaterThan(0);
+    expect(textsOf(card().findByProps({ testID: 'admission-body' }))).toEqual(expect.arrayContaining(['写一句话']));
+    expect(card().findAll((node: any) => node.props?.testID === 'admission-outline')).toHaveLength(0);
+    expect(flat(card().props.style).backgroundColor).toBeTruthy();
   });
 });

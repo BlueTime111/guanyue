@@ -441,6 +441,10 @@ function AdmissionCard({ palette, children }: { palette: { card: string; cardLin
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [tearY, setTearY] = useState(0);
   const ready = box.width > 0 && box.height > 0 && tearY > 0;
+  // 安卓上这张绝对定位的整卡填色 Svg 挂上之后，字段仍在无障碍树里，画面却只剩页面底色。
+  // 安卓改用圆角底色，让时间、正文和图片画出来。其它平台仍用带左右缺口的闭合轮廓。
+  const shaped = Platform.OS !== 'android';
+  const showOutline = shaped && ready;
   return (
     <View
       testID="admission-card"
@@ -453,13 +457,14 @@ function AdmissionCard({ palette, children }: { palette: { card: string; cardLin
         marginTop: 8,
         borderRadius: ADMISSION_CORNER,
         overflow: 'hidden',
-        ...(ready ? {} : { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.cardLine }),
+        ...(showOutline ? {} : { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.cardLine }),
       }}>
-      {/* 轮廓从第一帧就挂上，zIndex 0。量完再填路径，避免安卓把后插入的整张填色盖住表单。 */}
-      <Svg testID="admission-outline-layer" width={box.width} height={box.height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: 0 }}>
-        {ready ? <Path testID="admission-outline" d={sideNotchOutline(box.width, box.height, tearY, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER)} fill={palette.card} stroke={palette.cardLine} strokeWidth={1} /> : null}
-      </Svg>
-      <View testID="admission-body" style={{ position: 'relative', zIndex: 1, padding: ready ? 1 : 0 }}>
+      {shaped ? (
+        <Svg testID="admission-outline-layer" width={box.width} height={box.height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: 0 }}>
+          {ready ? <Path testID="admission-outline" d={sideNotchOutline(box.width, box.height, tearY, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER)} fill={palette.card} stroke={palette.cardLine} strokeWidth={1} /> : null}
+        </Svg>
+      ) : null}
+      <View testID="admission-body" collapsable={false} style={{ position: 'relative', zIndex: 1, padding: showOutline ? 1 : 0 }}>
         <AdmissionTearContext.Provider value={setTearY}>{children}</AdmissionTearContext.Provider>
       </View>
     </View>
