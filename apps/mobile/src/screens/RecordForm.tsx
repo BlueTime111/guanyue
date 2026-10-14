@@ -455,12 +455,11 @@ function AdmissionCard({ palette, children }: { palette: { card: string; cardLin
         overflow: 'hidden',
         ...(ready ? {} : { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.cardLine }),
       }}>
-      {ready ? (
-        <Svg width={box.width} height={box.height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
-          <Path testID="admission-outline" d={sideNotchOutline(box.width, box.height, tearY, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER)} fill={palette.card} stroke={palette.cardLine} strokeWidth={1} />
-        </Svg>
-      ) : null}
-      <View testID="admission-body" style={{ padding: ready ? 1 : 0 }}>
+      {/* 轮廓从第一帧就挂上，zIndex 0。量完再填路径，避免安卓把后插入的整张填色盖住表单。 */}
+      <Svg testID="admission-outline-layer" width={box.width} height={box.height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: 0 }}>
+        {ready ? <Path testID="admission-outline" d={sideNotchOutline(box.width, box.height, tearY, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER)} fill={palette.card} stroke={palette.cardLine} strokeWidth={1} /> : null}
+      </Svg>
+      <View testID="admission-body" style={{ position: 'relative', zIndex: 1, padding: ready ? 1 : 0 }}>
         <AdmissionTearContext.Provider value={setTearY}>{children}</AdmissionTearContext.Provider>
       </View>
     </View>
@@ -476,13 +475,14 @@ function AdmissionPerforation({ color }: { color: string }) {
   const inner = Math.max(0, width - ADMISSION_DOT_MARGIN * 2);
   return (
     <View
+      testID="admission-punch"
       onLayout={(event) => {
         const { y, height, width: nextWidth } = event.nativeEvent.layout;
         setWidth(nextWidth);
         const center = y + height / 2;
         setTearY(center);
       }}
-      style={{ height: 16, justifyContent: 'center' }}>
+      style={{ position: 'relative', zIndex: 1, height: 16, justifyContent: 'center' }}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ marginHorizontal: ADMISSION_DOT_MARGIN, height: 2 }}>
         <Svg width={inner} height={2}>
           {dots.map((cx) => (
