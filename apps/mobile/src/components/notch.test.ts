@@ -93,7 +93,20 @@ function expectClosedTicket(
   expect(after.elevation).toBeUndefined();
   expect(after.boxShadow).toBeUndefined();
   expect(flat(card.findByProps({ testID: 'ticket-body' }).props.style).padding).toBe(1);
-  const outline = card.findByProps({ testID: 'ticket-outline' });
+  const decor = card.parent.findByProps({ testID: 'ticket-decor' });
+  const decorStyle = flat(decor.props.style);
+  expect(decor.props.pointerEvents).toBe('none');
+  expect(decorStyle.position).toBe('absolute');
+  expect(decorStyle.zIndex).toBe(0);
+  expect(after.position).toBe('relative');
+  expect(after.zIndex).toBe(1);
+  const siblings = card.parent.children.filter((child: { props?: { testID?: string } }) => child?.props?.testID);
+  expect(siblings.findIndex((child: { props?: { testID?: string } }) => child.props?.testID === 'ticket-decor')).toBeLessThan(
+    siblings.findIndex((child: { props?: { testID?: string } }) => child.props?.testID === 'ticket-card'),
+  );
+  expect(siblings[siblings.length - 1].props.testID).toBe('ticket-card');
+  expect(card.findAll((node: any) => node.props?.testID === 'ticket-outline')).toHaveLength(0);
+  const outline = decor.findByProps({ testID: 'ticket-outline' });
   expect(outline.props.fill).toBe(palette.card);
   expect(outline.props.stroke).toBe(palette.cardLine);
   expect(outline.props.strokeWidth).toBe(1);
@@ -228,6 +241,16 @@ describe('票根缺口', () => {
     expectClosedTicket(detail.root, palette, { ...recordSpec, width: 342 });
     expectClosedTicket(detailMini.root, palette, { ...miniSpec, width: 342 });
     expectClosedTicket(list.root, palette, { width: 358, height: 76, stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10 });
+    const listTitle = list.root.findAll((node: any) => node.type === 'Text' && node.children?.includes('无职转生'));
+    expect(listTitle.length).toBeGreaterThan(0);
+    expect(listTitle.every((node: any) => {
+      let host = node.parent;
+      while (host) {
+        if (host.props?.testID === 'ticket-card') return true;
+        host = host.parent;
+      }
+      return false;
+    })).toBe(true);
     const frame = empty.root.findByProps({ testID: 'empty-ticket-sketch' });
     expect(frame.props.width).toBe(168);
     expect(frame.props.height).toBe(120);

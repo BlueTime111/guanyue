@@ -582,7 +582,16 @@ describe('qa14 按钮跟着键盘', () => {
     expect(flat(card.props.style).borderWidth).toBeUndefined();
     expect(flat(card.props.style).backgroundColor).toBeUndefined();
     expect(flat(card.findByProps({ testID: 'admission-body' }).props.style).padding).toBe(1);
-    const outline = card.findByProps({ testID: 'admission-outline' });
+    const decor = card.parent.findByProps({ testID: 'admission-decor' });
+    expect(decor.props.pointerEvents).toBe('none');
+    expect(flat(decor.props.style).position).toBe('absolute');
+    expect(flat(decor.props.style).zIndex).toBe(0);
+    expect(flat(card.props.style).position).toBe('relative');
+    expect(flat(card.props.style).zIndex).toBe(1);
+    const siblings = card.parent.children.filter((child: { props?: { testID?: string } }) => child?.props?.testID);
+    expect(siblings.map((child: { props: { testID: string } }) => child.props.testID)).toEqual(['admission-decor', 'admission-card']);
+    expect(card.findAll((node: any) => node.props?.testID === 'admission-outline')).toHaveLength(0);
+    const outline = decor.findByProps({ testID: 'admission-outline' });
     expect(outline.props.fill).toBe(palette.card);
     expect(outline.props.stroke).toBe(palette.cardLine);
     expect(outline.props.strokeWidth).toBe(1);

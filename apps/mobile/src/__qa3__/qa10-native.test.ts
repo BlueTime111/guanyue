@@ -320,8 +320,17 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(cards).toHaveLength(1);
     return cards[0];
   }
+  function ticketOutlineOf(card: any) {
+    let host = card.parent;
+    while (host) {
+      const found = host.findAll((n: any) => n.props?.testID === 'ticket-outline')[0];
+      if (found) return found;
+      host = host.parent;
+    }
+    return undefined;
+  }
   function expectWholeTicket(card: any, palette: any, fill: string, variant: 'list' | 'mini' | 'record' = 'list') {
-    const already = card.findAll((n: any) => n.props?.testID === 'ticket-outline').length > 0;
+    const already = Boolean(ticketOutlineOf(card));
     if (!already) {
       const style = flat(card.props.style);
       expect(style.backgroundColor).toBe(fill);
@@ -356,7 +365,20 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(flat(card.props.style).elevation).toBeUndefined();
     expect(flat(card.props.style).boxShadow).toBeUndefined();
     expect(flat(card.findByProps({ testID: 'ticket-body' }).props.style).padding).toBe(1);
-    const outline = card.findByProps({ testID: 'ticket-outline' });
+    let decorHost = card.parent;
+    let decor: any;
+    while (decorHost && !decor) {
+      decor = decorHost.findAll((n: any) => n.props?.testID === 'ticket-decor')[0];
+      decorHost = decor ? decorHost : decorHost.parent;
+    }
+    expect(decor).toBeDefined();
+    expect(decor.props.pointerEvents).toBe('none');
+    expect(flat(decor.props.style).position).toBe('absolute');
+    expect(flat(decor.props.style).zIndex).toBe(0);
+    expect(flat(card.props.style).position).toBe('relative');
+    expect(flat(card.props.style).zIndex).toBe(1);
+    expect(card.findAll((n: any) => n.props?.testID === 'ticket-outline')).toHaveLength(0);
+    const outline = decor.findByProps({ testID: 'ticket-outline' });
     expect(outline.props.fill).toBe(fill);
     expect(outline.props.stroke).toBe(palette.cardLine);
     expect(outline.props.strokeWidth).toBe(1);
@@ -435,12 +457,12 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     act(() => {
       ticketCard(record).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
     });
-    expect(ticketCard(record).findByProps({ testID: 'ticket-outline' }).props.fill).toBe(P.card);
+    expect(ticketOutlineOf(ticketCard(record)).props.fill).toBe(P.card);
     const name = hosts(record, 'Pressable').find((n: any) => n.props.accessibilityLabel === '打开作品 葬送的芙莉莲');
     act(() => { name.props.onPressIn(); });
     expectWholeTicket(ticketCard(record), P, P.surfacePressed, 'record');
     act(() => { name.props.onPressOut(); });
-    expect(ticketCard(record).findByProps({ testID: 'ticket-outline' }).props.fill).toBe(P.card);
+    expect(ticketOutlineOf(ticketCard(record)).props.fill).toBe(P.card);
   });
 });
 
