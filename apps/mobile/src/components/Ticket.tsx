@@ -91,7 +91,7 @@ export function TicketCard({
   return (
     <View style={{ minHeight }}>
       {ready ? (
-        <Svg width={size.width} height={size.height + dy} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
+        <Svg width={size.width} height={size.height + dy} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: 0 }}>
           <Path testID="ticket-shadow" d={outline} fill={palette.ticketShadow} transform={`translate(0 ${dy})`} />
           {/* 盖层填 palette.bg，假定票根放在页面底色上。若放在别的背景上，改传那个父级背景色。 */}
           <Path testID="ticket-shadow-notch" d={shadowNotch} fill={palette.bg} />
@@ -108,20 +108,20 @@ export function TicketCard({
           borderRadius: corner,
           overflow: 'hidden',
           minHeight,
+          zIndex: 1,
           ...(ready ? {} : { backgroundColor: fill, borderWidth: 1, borderColor: palette.cardLine }),
         }}>
-        {ready ? (
-          <Svg width={size.width} height={size.height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
-            <Path testID="ticket-outline" d={outline} fill={fill} stroke={palette.cardLine} strokeWidth={1} />
-          </Svg>
-        ) : null}
-        <View testID="ticket-body" style={{ flexDirection: 'row', minHeight, padding: ready ? 1 : 0 }}>
+        {/* 轮廓从第一帧就挂上，zIndex 0。量完再填路径。不能等测量后再插入，否则安卓会把它画在正文上面。 */}
+        <Svg testID="ticket-outline-layer" width={size.width} height={size.height} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: 0 }}>
+          {ready ? <Path testID="ticket-outline" d={outline} fill={fill} stroke={palette.cardLine} strokeWidth={1} /> : null}
+        </Svg>
+        <View testID="ticket-body" style={{ position: 'relative', zIndex: 1, flexDirection: 'row', minHeight, padding: ready ? 1 : 0 }}>
           <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>
             {stub}
           </View>
           <View style={{ flex: 1, justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? miniPad : 10, paddingRight: 14, paddingBottom: variant === 'mini' ? miniPad : 11, paddingLeft: 12 }}>{body}</View>
         </View>
-        <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View testID="ticket-punch" style={{ position: 'absolute', zIndex: 1, left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {ready ? <Perforation height={size.height} inset={inset} color={palette.perf} /> : null}
         </View>
       </View>
