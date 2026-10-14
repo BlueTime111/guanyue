@@ -443,9 +443,9 @@ function AdmissionCard({ palette, children }: { palette: { card: string; cardLin
   const ready = box.width > 0 && box.height > 0 && tearY > 0;
   return (
     <View style={{ marginHorizontal: 16, marginTop: 8 }}>
-      <View testID="admission-decor" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: 0, zIndex: 0 }}>
+      <View testID="admission-decor" pointerEvents="none" collapsable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: 0, width: ready ? box.width : 0, height: ready ? box.height : 0, zIndex: 0 }}>
         {ready ? (
-          <Svg width={box.width} height={box.height} pointerEvents="none">
+          <Svg width={box.width} height={box.height} pointerEvents="none" style={{ zIndex: 0 }}>
             <Path testID="admission-outline" d={sideNotchOutline(box.width, box.height, tearY, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER)} fill={palette.card} stroke={palette.cardLine} strokeWidth={1} />
           </Svg>
         ) : null}
@@ -461,10 +461,10 @@ function AdmissionCard({ palette, children }: { palette: { card: string; cardLin
           position: 'relative',
           zIndex: 1,
           borderRadius: ADMISSION_CORNER,
-          overflow: 'hidden',
+          overflow: ready ? 'visible' : 'hidden',
           ...(ready ? {} : { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.cardLine }),
         }}>
-        <View testID="admission-body" style={{ position: 'relative', zIndex: 1, padding: ready ? 1 : 0 }}>
+        <View testID="admission-body" style={{ padding: ready ? 1 : 0 }}>
           <AdmissionTearContext.Provider value={setTearY}>{children}</AdmissionTearContext.Provider>
         </View>
       </View>

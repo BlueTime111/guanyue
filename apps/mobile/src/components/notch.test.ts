@@ -122,6 +122,8 @@ function expectClosedTicket(
   expect(cover.props.d).toBe(bottomShadowNotch(spec.stub, spec.height, spec.radius + dy));
   expect(cover.props.fill).toBe(palette.bg);
   expect(cover.props.transform).toBeUndefined();
+  expect(decorStyle.width).toBe(spec.width);
+  expect(decorStyle.height).toBe(spec.height + dy);
   const dots = card.findAll((node: any) => node.type === 'Circle');
   expect(dots.length).toBeGreaterThan(0);
   for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);

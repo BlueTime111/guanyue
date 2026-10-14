@@ -91,9 +91,9 @@ export function TicketCard({
   return (
     <View style={{ minHeight }}>
       {/* 投影、轮廓、缺口盖层必须在正文前面。安卓上整卡填色的 Svg 若留在卡片里或作为最后一个子节点，正文不会画出来。 */}
-      <View testID="ticket-decor" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: 0, zIndex: 0 }}>
+      <View testID="ticket-decor" pointerEvents="none" collapsable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: 0, width: ready ? size.width : 0, height: ready ? size.height + dy : 0, zIndex: 0 }}>
         {ready ? (
-          <Svg width={size.width} height={size.height + dy} pointerEvents="none">
+          <Svg width={size.width} height={size.height + dy} pointerEvents="none" style={{ zIndex: 0 }}>
             <Path testID="ticket-shadow" d={outline} fill={palette.ticketShadow} transform={`translate(0 ${dy})`} />
             {/* 盖层填 palette.bg，假定票根放在页面底色上。若放在别的背景上，改传那个父级背景色。 */}
             <Path testID="ticket-shadow-notch" d={shadowNotch} fill={palette.bg} />
@@ -113,17 +113,17 @@ export function TicketCard({
           position: 'relative',
           zIndex: 1,
           borderRadius: corner,
-          overflow: 'hidden',
+          overflow: ready ? 'visible' : 'hidden',
           minHeight,
           ...(ready ? {} : { backgroundColor: fill, borderWidth: 1, borderColor: palette.cardLine }),
         }}>
-        <View testID="ticket-body" style={{ position: 'relative', zIndex: 1, flexDirection: 'row', minHeight, padding: ready ? 1 : 0 }}>
+        <View testID="ticket-body" style={{ flexDirection: 'row', minHeight, padding: ready ? 1 : 0 }}>
           <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>
             {stub}
           </View>
           <View style={{ flex: 1, justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? miniPad : 10, paddingRight: 14, paddingBottom: variant === 'mini' ? miniPad : 11, paddingLeft: 12 }}>{body}</View>
         </View>
-        <View style={{ position: 'absolute', zIndex: 1, left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {ready ? <Perforation height={size.height} inset={inset} color={palette.perf} /> : null}
         </View>
       </View>
