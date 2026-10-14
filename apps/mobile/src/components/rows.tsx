@@ -225,7 +225,6 @@ export function FoldingNote({
           }}
           style={{
             alignSelf: 'stretch',
-            zIndex: 2,
             minWidth: foldBox.minWidth,
             minHeight: foldBox.minHeight,
             marginTop: foldBox.marginTop,
@@ -380,9 +379,9 @@ export function DetailTicket({
       }
       body={
         <View>
-          <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} floating />
           {note ? <FoldingNote text={note} expanded={expanded} onToggle={onToggle} avoidRight={22} /> : null}
           <EntryImages paths={images} sizes={imageSizes} />
+          <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} floating />
         </View>
       }
     />
@@ -515,7 +514,7 @@ export function TimelineTicket({
               onPress={onOpen}
               onPressIn={() => setNamePressed(true)}
               onPressOut={() => setNamePressed(false)}
-              style={{ position: 'absolute', left: 0, right: 0, top: nameHit.top, height: nameHit.height, zIndex: 1 }}
+              style={{ position: 'absolute', left: 0, right: 0, top: nameHit.top, height: nameHit.height }}
             />
             {onMore ? <MoreButton label={`记录操作，${clock}`} onPress={onMore} floating /> : null}
           </View>
@@ -545,7 +544,7 @@ function MoreButton({
       onPress={onPress}
       style={
         floating
-          ? { position: 'absolute', right: -8, top: 0, width: 28, height: 26, alignItems: 'center', justifyContent: 'center', zIndex: 2 }
+          ? { position: 'absolute', right: -8, top: 0, width: 28, height: 26, alignItems: 'center', justifyContent: 'center' }
           : compact
             ? { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' }
             : { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }

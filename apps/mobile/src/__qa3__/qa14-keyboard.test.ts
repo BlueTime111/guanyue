@@ -585,9 +585,21 @@ describe('qa14 按钮跟着键盘', () => {
     const decor = card.parent.findByProps({ testID: 'admission-decor' });
     expect(decor.props.pointerEvents).toBe('none');
     expect(flat(decor.props.style).position).toBe('absolute');
-    expect(flat(decor.props.style).zIndex).toBe(0);
+    expect(flat(decor.props.style).width).toBe(358);
+    expect(flat(decor.props.style).height).toBe(400);
     expect(flat(card.props.style).position).toBe('relative');
-    expect(flat(card.props.style).zIndex).toBe(1);
+    const zHits: { type: unknown; testID: unknown; zIndex: unknown }[] = [];
+    const cardId = card.props?.testID;
+    const walkZ = (node: any) => {
+      for (const child of node?.children ?? []) {
+        if (!child || typeof child === 'string') continue;
+        const style = flat(child.props?.style);
+        if (child.props?.testID !== cardId && style.zIndex != null) zHits.push({ type: typeof child.type === 'string' ? child.type : child.type?.name, testID: child.props?.testID, zIndex: style.zIndex });
+        walkZ(child);
+      }
+    };
+    walkZ(card);
+    expect(zHits).toEqual([]);
     const siblings = card.parent.children.filter((child: { props?: { testID?: string } }) => child?.props?.testID);
     expect(siblings.map((child: { props: { testID: string } }) => child.props.testID)).toEqual(['admission-decor', 'admission-card']);
     expect(card.findAll((node: any) => node.props?.testID === 'admission-outline')).toHaveLength(0);

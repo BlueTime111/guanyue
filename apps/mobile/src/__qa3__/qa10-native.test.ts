@@ -374,9 +374,19 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(decor).toBeDefined();
     expect(decor.props.pointerEvents).toBe('none');
     expect(flat(decor.props.style).position).toBe('absolute');
-    expect(flat(decor.props.style).zIndex).toBe(0);
     expect(flat(card.props.style).position).toBe('relative');
-    expect(flat(card.props.style).zIndex).toBe(1);
+    const zHits: { type: unknown; testID: unknown; zIndex: unknown }[] = [];
+    const cardId = card.props?.testID;
+    const walkZ = (node: any) => {
+      for (const child of node?.children ?? []) {
+        if (!child || typeof child === 'string') continue;
+        const style = flat(child.props?.style);
+        if (child.props?.testID !== cardId && style.zIndex != null) zHits.push({ type: typeof child.type === 'string' ? child.type : child.type?.name, testID: child.props?.testID, zIndex: style.zIndex });
+        walkZ(child);
+      }
+    };
+    walkZ(card);
+    expect(zHits).toEqual([]);
     expect(card.findAll((n: any) => n.props?.testID === 'ticket-outline')).toHaveLength(0);
     const outline = decor.findByProps({ testID: 'ticket-outline' });
     expect(outline.props.fill).toBe(fill);

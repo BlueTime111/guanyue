@@ -69,6 +69,28 @@ function renderIn(scheme: 'light' | 'dark', node: ReactNode) {
   return tree!;
 }
 
+/** 卡片在量完之前是 overflow:hidden。子节点再带 zIndex，这台安卓会把那个子节点丢掉。 */
+function expectNoZIndexInside(card: any) {
+  const hits: { type: unknown; testID: unknown; zIndex: unknown }[] = [];
+  const cardId = card.props?.testID;
+  const walk = (node: any) => {
+    for (const child of node?.children ?? []) {
+      if (!child || typeof child === 'string') continue;
+      const style = flat(child.props?.style);
+      if (child.props?.testID !== cardId && style.zIndex != null) {
+        hits.push({
+          type: typeof child.type === 'string' ? child.type : child.type?.name ?? child.type?.displayName,
+          testID: child.props?.testID,
+          zIndex: style.zIndex,
+        });
+      }
+      walk(child);
+    }
+  };
+  walk(card);
+  expect(hits).toEqual([]);
+}
+
 function expectClosedTicket(
   root: any,
   palette: { bg: string; card: string; cardLine: string; perf: string; ticketShadow: string },
@@ -97,9 +119,8 @@ function expectClosedTicket(
   const decorStyle = flat(decor.props.style);
   expect(decor.props.pointerEvents).toBe('none');
   expect(decorStyle.position).toBe('absolute');
-  expect(decorStyle.zIndex).toBe(0);
   expect(after.position).toBe('relative');
-  expect(after.zIndex).toBe(1);
+  expectNoZIndexInside(card);
   const siblings = card.parent.children.filter((child: { props?: { testID?: string } }) => child?.props?.testID);
   expect(siblings.findIndex((child: { props?: { testID?: string } }) => child.props?.testID === 'ticket-decor')).toBeLessThan(
     siblings.findIndex((child: { props?: { testID?: string } }) => child.props?.testID === 'ticket-card'),
