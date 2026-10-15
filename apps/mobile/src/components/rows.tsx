@@ -453,7 +453,7 @@ export function TimelineTicket({
   const nameType = useType(14, 20);
   const fontScale = useFontScale();
   const nameLine = drawnTextLine(nameType.lineHeight, 20, fontScale);
-  const [nameText, setNameText] = useState({ y: 0, height: nameLine });
+  const [nameText, setNameText] = useState({ y: 0, height: nameLine, width: 0 });
   const [noteOffset, setNoteOffset] = useState(0);
   const [foldInNote, setFoldInNote] = useState<{ y: number; height: number } | null>(null);
   const foldTop = foldInNote == null ? null : noteOffset + foldInNote.y;
@@ -515,10 +515,10 @@ export function TimelineTicket({
               accessible
               accessibilityLabel={title}
               onLayout={(event) => {
-                const { y, height } = event.nativeEvent.layout;
-                setNameText((current) => (current.y === y && current.height === height ? current : { y, height }));
+                const { y, height, width } = event.nativeEvent.layout;
+                setNameText((current) => (current.y === y && current.height === height && current.width === width ? current : { y, height, width }));
               }}>
-              <View style={titleReserve > 0 ? { marginRight: titleReserve } : undefined}>
+              <View style={titleReserve > 0 ? (nameText.width > 0 ? { width: nameText.width - titleReserve } : { marginRight: titleReserve }) : undefined}>
                 <Text
                   accessible={false}
                   importantForAccessibility="no-hide-descendants"
@@ -537,7 +537,7 @@ export function TimelineTicket({
                 </Text>
               </View>
               {titleRest ? (
-                <Text accessible={false} importantForAccessibility="no-hide-descendants" style={titleStyle}>
+                <Text accessible={false} importantForAccessibility="no-hide-descendants" style={[titleStyle, nameText.width > 0 ? { width: nameText.width } : undefined]}>
                   {titleRest}
                   <Text accessible={false} importantForAccessibility="no" style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
                   <Icon name="arrow" size={12} color={palette.text3} />

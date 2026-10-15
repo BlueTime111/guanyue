@@ -162,6 +162,8 @@ describe('⋯ 只让开第一行', () => {
     const title = longTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).includes(longTitle))[0];
     const column = relativeColumn(title);
     expect(flat(around(title)?.props?.style).marginRight).toBe(MORE_LINE_RESERVE);
+    const titleBox = longTree.root.findAll((node: any) => node.props?.accessibilityLabel === longTitle)[0];
+    layout(titleBox, 300);
     textLayout(title, [{ text: longTitle.slice(0, 12), width: 240 }]);
     const headText = longTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('') === longTitle.slice(0, 12))[0];
     const tailText = longTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('').includes(longTitle.slice(12)))[0];
@@ -170,6 +172,8 @@ describe('⋯ 只让开第一行', () => {
     const lines = [headText, tailText];
     expect(flat(lines[0].props.style).paddingRight).toBeUndefined();
     expect(flat(lines[1].props.style).marginRight).toBeUndefined();
+    expect(flat(around(headText)?.props?.style).width).toBe(300 - MORE_LINE_RESERVE);
+    expect(flat(lines[1].props.style).width).toBe(300);
     const more = longTree.root.findAll((node: any) => typeof node.props?.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('记录操作'))[0];
     expect(flat(more.props.style).zIndex).toBeUndefined();
     expect(relativeColumn(more)).toBe(column);
