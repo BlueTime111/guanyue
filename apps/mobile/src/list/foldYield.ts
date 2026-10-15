@@ -98,3 +98,18 @@ export function headFromVisible(text: string, display: string, lineText: string,
   if (!acceptsMeasuredLine(display, lineText)) return null;
   return firstLineCut(text, lineText, lineWidth, limit);
 }
+
+/**
+ * 窄容器里实际折出来的第一行。返回应留在第一行的字数。
+ * 整段都在这一行（后面只是箭头）时返回 null，调用方不要再拆。
+ */
+export function leadingHead(text: string, lineText: string): number | null {
+  const content = contentOf(lineText);
+  if (!content || !text) return null;
+  if (text.startsWith(content)) {
+    const keep = snapHead(text, content.length);
+    if (keep < 1 || keep >= text.length) return null;
+    return keep;
+  }
+  return null;
+}

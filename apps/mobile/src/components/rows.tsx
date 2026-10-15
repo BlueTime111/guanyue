@@ -10,12 +10,12 @@ import {
   type WorkType,
 } from '@guanyue/shared';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Platform, Pressable, Text, View, type TextStyle } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { EntryImages } from '@/components/EntryImages';
 import { Icon } from '@/components/Icon';
 import { EmptyTicketSketch, Postmark, TicketCard, WaveRule } from '@/components/Ticket';
-import { headFromVisible, MORE_LINE_RESERVE, moreFloatingHitSlop, reservedDisplay, softBreakIndex, type FoldLine } from '@/list/foldYield';
+import { leadingHead, MORE_LINE_RESERVE, moreFloatingHitSlop, reservedDisplay } from '@/list/foldYield';
 import { foldToggleBox, WORK_NAME_VISUAL_GAP, workNameHitRect } from '@/list/hitArea';
 import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
@@ -33,70 +33,30 @@ function drawnTextLine(design: number | undefined, fallback: number, fontScale: 
 }
 
 /**
- * 第一行让开右上角的 ⋯。窄探针是普通流里的 Text，宽写在父 View 上。
- * 安卓上绝对定位 Text 的 width 不会把这一行提前折断。
- * 可见正文再量一次：仍然超宽就再缩短，只许变短。
+ * 第一行画在右侧空出 reserve 的盒子里，折行以这个盒子的真实宽度为准。
+ * 字号放大后，行宽数字会偏小，不能拿它反推行数。后面的行不留这道空。
  */
-function useReservedFirstLine(text: string, width: number, reserve: number) {
-  const [state, setState] = useState<{ text: string; width: number; head: number | null }>({ text, width, head: null });
-  const head = state.text === text && state.width === width ? state.head : null;
-  const display = reservedDisplay(text, head);
-  const limit = width - reserve;
-  const apply = (next: number | null) => {
-    if (next == null || width <= 0 || reserve <= 0) return;
+function useLeadingHead(text: string, reserve: number) {
+  const [state, setState] = useState<{ text: string; head: number | null }>({ text, head: null });
+  const head = state.text === text ? state.head : null;
+  const apply = (next: number) => {
+    if (reserve <= 0) return;
     setState((current) => {
-      const prev = current.text === text && current.width === width ? current.head : null;
-      if (prev != null && next >= prev) return current.text === text && current.width === width ? current : { text, width, head: prev };
-      if (prev === next && current.text === text && current.width === width) return current;
-      return { text, width, head: next };
+      const prev = current.text === text ? current.head : null;
+      if (prev != null && next >= prev) return current.text === text ? current : { text, head: prev };
+      if (prev === next && current.text === text) return current;
+      return { text, head: next };
     });
   };
   return {
-    display,
-    onNarrowLines(lines: readonly FoldLine[]) {
-      apply(softBreakIndex(text, lines));
-    },
-    onVisibleLine(lineText: string, lineWidth: number) {
-      apply(headFromVisible(text, display, lineText, lineWidth, limit));
+    head,
+    line: head == null ? text : text.slice(0, head),
+    rest: head == null ? '' : text.slice(head),
+    onLine(lineText: string) {
+      const next = leadingHead(text, lineText);
+      if (next != null) apply(next);
     },
   };
-}
-
-function NarrowProbe({
-  text,
-  width,
-  style,
-  onLines,
-}: {
-  text: string;
-  width: number;
-  style: TextStyle;
-  onLines: (lines: readonly FoldLine[]) => void;
-}) {
-  if (Platform.OS === 'web') {
-    return (
-      <MeasureText
-        text={text}
-        width={width}
-        style={style}
-        onLines={(next) => onLines(next)}
-      />
-    );
-  }
-  return (
-    <View pointerEvents="none" collapsable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: 0, width, opacity: 0 }}>
-      <Text
-        testID="more-line-probe"
-        accessible={false}
-        importantForAccessibility="no"
-        onTextLayout={(event) => {
-          onLines(event.nativeEvent.lines.map((line) => ({ width: line.width, chars: line.text?.length ?? 0, text: line.text ?? '' })));
-        }}
-        style={style}>
-        {text}
-      </Text>
-    </View>
-  );
 }
 
 function StubInset({ label, children }: { label?: string; children: ReactNode }) {
@@ -238,7 +198,9 @@ export function FoldingNote({
   const fontScale = useFontScale();
   const [width, setWidth] = useState(0);
   const [lines, setLines] = useState(0);
-  const { display, onNarrowLines, onVisibleLine } = useReservedFirstLine(text, width, avoidRight);
+  const reserved = avoidRight > 0;
+  const { line, rest, onLine } = useLeadingHead(text, avoidRight);
+  const display = reservedDisplay(text, rest ? line.length : null);
   const overflow = lines > 3;
   const style = {
     color: palette.text,
@@ -248,7 +210,6 @@ export function FoldingNote({
     lineHeight: type.lineHeight,
     includeFontPadding: false as const,
   };
-  const narrow = Math.max(1, width - avoidRight);
   const foldBox = foldToggleBox(drawnTextLine(foldType.lineHeight, 20, fontScale));
   useEffect(() => {
     if (!overflow) onFoldFrame?.(null);
@@ -257,7 +218,6 @@ export function FoldingNote({
     <View
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       style={overflow ? { paddingBottom: foldBox.parentPaddingBottom, marginBottom: foldBox.parentMarginBottom } : undefined}>
-      {width > 0 && avoidRight > 0 ? <NarrowProbe text={text} width={narrow} style={style} onLines={onNarrowLines} /> : null}
       {width > 0 ? (
         <MeasureText
           text={display}
@@ -266,16 +226,23 @@ export function FoldingNote({
           onLines={(next) => setLines((current) => (current === next.length ? current : next.length))}
         />
       ) : null}
-      <Text
-        accessibilityLabel={text}
-        numberOfLines={!expanded && overflow ? 3 : undefined}
-        onTextLayout={(event) => {
-          const line = event.nativeEvent.lines[0];
-          if (line) onVisibleLine(line.text ?? '', line.width);
-        }}
-        style={style}>
-        {display}
-      </Text>
+      <View style={reserved ? { marginRight: avoidRight } : undefined}>
+        <Text
+          accessibilityLabel={rest ? undefined : text}
+          numberOfLines={!reserved && !expanded && overflow ? 3 : undefined}
+          onTextLayout={(event) => {
+            const first = event.nativeEvent.lines[0];
+            if (first) onLine(first.text ?? '');
+          }}
+          style={style}>
+          {line}
+        </Text>
+      </View>
+      {rest ? (
+        <Text accessibilityLabel={text} numberOfLines={!expanded && overflow ? 2 : undefined} style={style}>
+          {rest}
+        </Text>
+      ) : null}
       {overflow ? (
         <Pressable
           accessibilityRole="button"
@@ -489,9 +456,8 @@ export function TimelineTicket({
   const foldTop = foldInNote == null ? null : noteOffset + foldInNote.y;
   const nameHit = workNameHitRect(nameText.y, nameText.height, foldTop);
   const [namePressed, setNamePressed] = useState(false);
-  const [columnWidth, setColumnWidth] = useState(0);
   const titleReserve = onMore ? MORE_LINE_RESERVE : 0;
-  const { display: titleDisplay, onNarrowLines: onTitleNarrow, onVisibleLine: onTitleVisible } = useReservedFirstLine(title, columnWidth, titleReserve);
+  const { line: titleLine, rest: titleRest, onLine: onTitleLine } = useLeadingHead(title, titleReserve);
   const titleStyle = { color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false as const };
   const kind = useType(11, 15);
   const colors = typeColor(palette, type);
@@ -541,30 +507,37 @@ export function TimelineTicket({
           </StubInset>
         }
         body={
-          <View
-            style={{ position: 'relative' }}
-            onLayout={(event) => {
-              const next = event.nativeEvent.layout.width;
-              setColumnWidth((current) => (current === next ? current : next));
-            }}>
-            {columnWidth > 0 && titleReserve > 0 ? (
-              <NarrowProbe text={title} width={Math.max(1, columnWidth - titleReserve)} style={titleStyle} onLines={onTitleNarrow} />
-            ) : null}
-            <Text
-              accessible={false}
+          <View style={{ position: 'relative' }}>
+            <View
               onLayout={(event) => {
                 const { y, height } = event.nativeEvent.layout;
                 setNameText((current) => (current.y === y && current.height === height ? current : { y, height }));
-              }}
-              onTextLayout={(event) => {
-                const line = event.nativeEvent.lines[0];
-                if (line) onTitleVisible(line.text ?? '', line.width);
-              }}
-              style={titleStyle}>
-              {titleDisplay}
-              <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
-              <Icon name="arrow" size={12} color={palette.text3} />
-            </Text>
+              }}>
+              <View style={titleReserve > 0 ? { marginRight: titleReserve } : undefined}>
+                <Text
+                  accessible={false}
+                  onTextLayout={(event) => {
+                    const first = event.nativeEvent.lines[0];
+                    if (first) onTitleLine(first.text ?? '');
+                  }}
+                  style={titleStyle}>
+                  {titleLine}
+                  {titleRest ? null : (
+                    <>
+                      <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
+                      <Icon name="arrow" size={12} color={palette.text3} />
+                    </>
+                  )}
+                </Text>
+              </View>
+              {titleRest ? (
+                <Text accessible={false} style={titleStyle}>
+                  {titleRest}
+                  <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
+                  <Icon name="arrow" size={12} color={palette.text3} />
+                </Text>
+              ) : null}
+            </View>
             <View
               style={{ marginTop: WORK_NAME_VISUAL_GAP }}
               onLayout={(event) => {

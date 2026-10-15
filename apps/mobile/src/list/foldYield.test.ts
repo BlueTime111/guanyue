@@ -1,4 +1,4 @@
-import { acceptsMeasuredLine, firstLineCut, foldingDisplay, headFromVisible, MORE_FLOAT_HEIGHT, MORE_FLOAT_WIDTH, MORE_HIT_SIZE, MORE_LINE_RESERVE, moreFloatingHitSlop, reservedDisplay } from './foldYield';
+import { acceptsMeasuredLine, firstLineCut, foldingDisplay, headFromVisible, leadingHead, MORE_FLOAT_HEIGHT, MORE_FLOAT_WIDTH, MORE_HIT_SIZE, MORE_LINE_RESERVE, moreFloatingHitSlop, reservedDisplay } from './foldYield';
 
 describe('正文第一行让开更多', () => {
   it('安卓硬换行的行尾已有换行，不再插入，三行不会变成四行', () => {
@@ -90,5 +90,14 @@ describe('第一行给 ⋯ 留 36', () => {
     const keep = firstLineCut(mixed, mixed, width, limit);
     expect(keep).toBe(pairAt);
     expect(reservedDisplay(mixed, keep).includes('\uFFFD')).toBe(false);
+  });
+
+  it('窄盒子折出的第一行只取前缀，整行放得下就不拆', () => {
+    expect(leadingHead(text, text.slice(0, 8))).toBe(8);
+    expect(leadingHead('1917', '1917')).toBeNull();
+    expect(leadingHead(text, `${text}\u00A0`)).toBeNull();
+    const mixed = `甲${String.fromCodePoint(0x20bb7)}乙`;
+    const split = `甲${String.fromCodePoint(0x20bb7)}`.slice(0, 2);
+    expect(leadingHead(mixed, split)).toBe(1);
   });
 });

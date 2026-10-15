@@ -94,8 +94,24 @@ function relativeColumn(node: { parent?: any; props?: { style?: unknown; onLayou
   return current;
 }
 
+/** findAll(type==='Text') 命中宿主。forwardRef 外面一层才是带 marginRight 的 View 宿主。 */
+function around(textHost: { parent?: any } | null | undefined) {
+  return textHost?.parent?.parent;
+}
+
+/** 可见正文。折开之后后半段不一定仍以同一句开头，所以按原文的一段来认。 */
+function noteParts(tree: { root: any }, source: string) {
+  return tree.root.findAll((node: any) => {
+    if (node.type !== 'Text') return false;
+    const style = flat(node.props?.style);
+    if (style.opacity === 0 || style.position === 'absolute') return false;
+    const value = stringsOf(node).join('');
+    return value.length > 0 && source.includes(value);
+  });
+}
+
 describe('⋯ 只让开第一行', () => {
-  it('详情长正文：第一行按窄宽断开，可见正文本身不缩进，后面仍是原文', () => {
+  it('详情长正文：第一行的盒子右缩 36，正文样式本身不缩进，后面仍是原文', () => {
     const tree = renderIn(createElement(DetailTicket, {
       recordedAt: when,
       updatedAt: when,
@@ -106,18 +122,17 @@ describe('⋯ 只让开第一行', () => {
       onToggle() {},
       onMore() {},
     }));
-    const note = tree.root.findByProps({ accessibilityLabel: longNote });
-    layout(note.parent, 300);
-    const probe = tree.root.findByProps({ testID: 'more-line-probe' });
-    expect(flat(probe.parent.props.style).width).toBe(300 - MORE_LINE_RESERVE);
     const head = '今晚又翻到了那一话，芙莉莲';
-    textLayout(probe, [{ text: head, width: 260 }]);
-    const shown = stringsOf(note).join('');
-    expect(shown.startsWith(`${head}\n`)).toBe(true);
-    expect(shown.slice(head.length + 1)).toBe(longNote.slice(head.length));
-    expect(flat(note.props.style).paddingRight).toBeUndefined();
-    expect(flat(note.props.style).marginRight).toBeUndefined();
-    expect(flat(note.props.style).width).toBeUndefined();
+    const first = noteParts(tree, longNote)[0];
+    expect(flat(around(first)?.props?.style).marginRight).toBe(MORE_LINE_RESERVE);
+    textLayout(first, [{ text: head, width: 260 }]);
+    const parts = noteParts(tree, longNote);
+    expect(stringsOf(parts[0]).join('')).toBe(head);
+    expect(stringsOf(parts[1]).join('')).toBe(longNote.slice(head.length));
+    expect(flat(parts[0].props.style).paddingRight).toBeUndefined();
+    expect(flat(parts[0].props.style).marginRight).toBeUndefined();
+    expect(flat(parts[1].props.style).marginRight).toBeUndefined();
+    expect(flat(parts[1].props.style).paddingRight).toBeUndefined();
     const more = tree.root.findAll((node: any) => typeof node.props?.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('记录操作'))[0];
     const slop = more.props.hitSlop;
     const box = flat(more.props.style);
@@ -127,7 +142,7 @@ describe('⋯ 只让开第一行', () => {
     expect(box).toMatchObject({ position: 'absolute', right: -8, top: 0, width: 28, height: 26 });
   });
 
-  it('时间线长标题让开 36，短标题不插换行', () => {
+  it('时间线长标题让开 36，短标题不拆成两段', () => {
     const longTree = renderIn(createElement(TimelineTicket, {
       title: longTitle,
       type: 'MANGA',
@@ -141,14 +156,15 @@ describe('⋯ 只让开第一行', () => {
     }));
     const title = longTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).includes(longTitle))[0];
     const column = relativeColumn(title);
-    layout(column!, 280);
-    const probe = longTree.root.findByProps({ testID: 'more-line-probe' });
-    expect(flat(probe.parent.props.style).width).toBe(280 - MORE_LINE_RESERVE);
-    textLayout(probe, [{ text: longTitle.slice(0, 12), width: 240 }]);
-    const shown = stringsOf(title)[0];
-    expect(shown).toBe(`${longTitle.slice(0, 12)}\n${longTitle.slice(12)}`);
-    expect(flat(title.props.style).paddingRight).toBeUndefined();
-    expect(flat(title.props.style).width).toBeUndefined();
+    expect(flat(around(title)?.props?.style).marginRight).toBe(MORE_LINE_RESERVE);
+    textLayout(title, [{ text: longTitle.slice(0, 12), width: 240 }]);
+    const headText = longTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('') === longTitle.slice(0, 12))[0];
+    const tailText = longTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('').includes(longTitle.slice(12)))[0];
+    expect(headText).toBeTruthy();
+    expect(stringsOf(tailText).join('')).toContain(longTitle.slice(12));
+    const lines = [headText, tailText];
+    expect(flat(lines[0].props.style).paddingRight).toBeUndefined();
+    expect(flat(lines[1].props.style).marginRight).toBeUndefined();
     const more = longTree.root.findAll((node: any) => typeof node.props?.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('记录操作'))[0];
     expect(flat(more.props.style).zIndex).toBeUndefined();
     expect(relativeColumn(more)).toBe(column);
@@ -165,12 +181,10 @@ describe('⋯ 只让开第一行', () => {
       onMore() {},
     }));
     const short = shortTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).includes('1917'))[0];
-    layout(relativeColumn(short)!, 280);
-    const shortProbe = shortTree.root.findByProps({ testID: 'more-line-probe' });
-    textLayout(shortProbe, [{ text: '1917', width: 42 }]);
-    textLayout(short, [{ text: '1917', width: 56 }]);
-    expect(stringsOf(short)[0]).toBe('1917');
+    textLayout(short, [{ text: '1917', width: 42 }]);
+    expect(stringsOf(short).join('')).toBe('1917\u00A0');
     expect(stringsOf(short).join('')).not.toContain('\n');
+    expect(shortTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('') === '1917'.slice(2)).length).toBe(0);
   });
 
   it('可见正文自己超宽时也会让开；分享图不走这条', () => {
@@ -184,15 +198,13 @@ describe('⋯ 只让开第一行', () => {
       onToggle() {},
       onMore() {},
     }));
-    const note = tree.root.findByProps({ accessibilityLabel: longNote });
-    layout(note.parent, 300);
-    textLayout(note, [{ text: longNote.slice(0, 20), width: 290 }]);
-    const shown = stringsOf(note).join('');
-    expect(shown.includes('\n')).toBe(true);
-    expect(shown.replace('\n', '')).toBe(longNote);
+    const first = noteParts(tree, longNote)[0];
+    textLayout(first, [{ text: longNote.slice(0, 20), width: 290 }]);
+    const parts = noteParts(tree, longNote);
+    expect(stringsOf(parts[0]).join('') + stringsOf(parts[1]).join('')).toBe(longNote);
     const share = readFileSync(join(__dirname, '../share/ShareTicket.tsx'), 'utf8');
     expect(share).not.toContain('MORE_LINE_RESERVE');
-    expect(share).not.toContain('useReservedFirstLine');
+    expect(share).not.toContain('useLeadingHead');
     const card = tree.root.findByProps({ testID: 'ticket-card' });
     const hits: unknown[] = [];
     const walk = (node: any) => {
