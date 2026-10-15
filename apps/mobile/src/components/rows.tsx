@@ -15,7 +15,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { EntryImages } from '@/components/EntryImages';
 import { Icon } from '@/components/Icon';
 import { EmptyTicketSketch, Postmark, TicketCard, WaveRule } from '@/components/Ticket';
-import { leadingHead, MORE_LINE_RESERVE, moreFloatingHitSlop, reservedDisplay } from '@/list/foldYield';
+import { leadingHead, MORE_LINE_RESERVE, moreFloatingHitSlop } from '@/list/foldYield';
 import { foldToggleBox, WORK_NAME_VISUAL_GAP, workNameHitRect } from '@/list/hitArea';
 import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { workInitial, type WorkSummary } from '@/list/works';
@@ -200,7 +200,7 @@ export function FoldingNote({
   const [lines, setLines] = useState(0);
   const reserved = avoidRight > 0;
   const { line, rest, onLine } = useLeadingHead(text, avoidRight);
-  const display = reservedDisplay(text, rest ? line.length : null);
+  // 展开与否按整段原文在满宽下的行数，不按第一行让开后的断点。
   const overflow = lines > 3;
   const style = {
     color: palette.text,
@@ -220,29 +220,32 @@ export function FoldingNote({
       style={overflow ? { paddingBottom: foldBox.parentPaddingBottom, marginBottom: foldBox.parentMarginBottom } : undefined}>
       {width > 0 ? (
         <MeasureText
-          text={display}
+          text={text}
           width={width}
           style={style}
           onLines={(next) => setLines((current) => (current === next.length ? current : next.length))}
         />
       ) : null}
-      <View style={reserved ? { marginRight: avoidRight } : undefined}>
-        <Text
-          accessibilityLabel={rest ? undefined : text}
-          numberOfLines={!reserved && !expanded && overflow ? 3 : undefined}
-          onTextLayout={(event) => {
-            const first = event.nativeEvent.lines[0];
-            if (first) onLine(first.text ?? '');
-          }}
-          style={style}>
-          {line}
-        </Text>
+      <View accessible accessibilityLabel={text}>
+        <View style={reserved ? { marginRight: avoidRight } : undefined}>
+          <Text
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            numberOfLines={!reserved && !expanded && overflow ? 3 : undefined}
+            onTextLayout={(event) => {
+              const first = event.nativeEvent.lines[0];
+              if (first) onLine(first.text ?? '');
+            }}
+            style={style}>
+            {line}
+          </Text>
+        </View>
+        {rest ? (
+          <Text accessible={false} importantForAccessibility="no-hide-descendants" numberOfLines={!expanded && overflow ? 2 : undefined} style={style}>
+            {rest}
+          </Text>
+        ) : null}
       </View>
-      {rest ? (
-        <Text accessibilityLabel={text} numberOfLines={!expanded && overflow ? 2 : undefined} style={style}>
-          {rest}
-        </Text>
-      ) : null}
       {overflow ? (
         <Pressable
           accessibilityRole="button"
@@ -509,6 +512,8 @@ export function TimelineTicket({
         body={
           <View style={{ position: 'relative' }}>
             <View
+              accessible
+              accessibilityLabel={title}
               onLayout={(event) => {
                 const { y, height } = event.nativeEvent.layout;
                 setNameText((current) => (current.y === y && current.height === height ? current : { y, height }));
@@ -516,6 +521,7 @@ export function TimelineTicket({
               <View style={titleReserve > 0 ? { marginRight: titleReserve } : undefined}>
                 <Text
                   accessible={false}
+                  importantForAccessibility="no-hide-descendants"
                   onTextLayout={(event) => {
                     const first = event.nativeEvent.lines[0];
                     if (first) onTitleLine(first.text ?? '');
@@ -524,16 +530,16 @@ export function TimelineTicket({
                   {titleLine}
                   {titleRest ? null : (
                     <>
-                      <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
+                      <Text accessible={false} importantForAccessibility="no" style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
                       <Icon name="arrow" size={12} color={palette.text3} />
                     </>
                   )}
                 </Text>
               </View>
               {titleRest ? (
-                <Text accessible={false} style={titleStyle}>
+                <Text accessible={false} importantForAccessibility="no-hide-descendants" style={titleStyle}>
                   {titleRest}
-                  <Text style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
+                  <Text accessible={false} importantForAccessibility="no" style={{ color: palette.text3, fontFamily: undefined }}>{'\u00A0'}</Text>
                   <Icon name="arrow" size={12} color={palette.text3} />
                 </Text>
               ) : null}

@@ -100,4 +100,16 @@ describe('第一行给 ⋯ 留 36', () => {
     const split = `甲${String.fromCodePoint(0x20bb7)}`.slice(0, 2);
     expect(leadingHead(mixed, split)).toBe(1);
   });
+
+  it('中英标点混排从词中间切开也不丢字、不重字', () => {
+    const mixed = 'Re:Zero，从零开始——Starting Life in Another World';
+    for (const line of ['Re:Zero，从零开始——', 'Re:Zero，从零开始——Start', mixed.slice(0, 1)]) {
+      const head = leadingHead(mixed, line);
+      expect(head).toBe(line.length);
+      const joined = mixed.slice(0, head!) + mixed.slice(head!);
+      expect(joined).toBe(mixed);
+      expect(joined.length).toBe(mixed.length);
+    }
+    expect(leadingHead(mixed, mixed)).toBeNull();
+  });
 });

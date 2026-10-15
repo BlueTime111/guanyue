@@ -133,6 +133,11 @@ describe('⋯ 只让开第一行', () => {
     expect(flat(parts[0].props.style).marginRight).toBeUndefined();
     expect(flat(parts[1].props.style).marginRight).toBeUndefined();
     expect(flat(parts[1].props.style).paddingRight).toBeUndefined();
+    expect(parts[0].props.accessible).toBe(false);
+    expect(parts[1].props.accessible).toBe(false);
+    const spoken = tree.root.findAll((node: any) => node.props?.accessibilityLabel === longNote)[0];
+    expect(spoken).toBeTruthy();
+    expect(spoken.type === 'Text').toBe(false);
     const more = tree.root.findAll((node: any) => typeof node.props?.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('记录操作'))[0];
     const slop = more.props.hitSlop;
     const box = flat(more.props.style);
@@ -185,6 +190,31 @@ describe('⋯ 只让开第一行', () => {
     expect(stringsOf(short).join('')).toBe('1917\u00A0');
     expect(stringsOf(short).join('')).not.toContain('\n');
     expect(shortTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('') === '1917'.slice(2)).length).toBe(0);
+
+    const mixed = 'Re:Zero，从零开始——Starting Life in Another World';
+    const mixedTree = renderIn(createElement(TimelineTicket, {
+      title: mixed,
+      type: 'SERIES',
+      recordedAt: when,
+      note: '第一集。',
+      timeZone: 'Asia/Shanghai',
+      expanded: false,
+      onToggle() {},
+      onOpen() {},
+      onMore() {},
+    }));
+    const mixedTitle = mixedTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('').includes(mixed))[0];
+    const cut = 'Re:Zero，从零开始——Start';
+    textLayout(mixedTitle, [{ text: cut, width: 240 }]);
+    const mixedHead = mixedTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('') === cut)[0];
+    const mixedTail = mixedTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('').includes(mixed.slice(cut.length)))[0];
+    expect(stringsOf(mixedHead).join('') + stringsOf(mixedTail).join('').replace('\u00A0', '')).toBe(mixed);
+    const label = mixedTree.root.findAll((node: any) => node.props?.accessibilityLabel === mixed)[0];
+    expect(label).toBeTruthy();
+    expect(mixedHead.props.accessible).toBe(false);
+    expect(mixedTail.props.accessible).toBe(false);
+    expect(mixedHead.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(mixedTail.props.importantForAccessibility).toBe('no-hide-descendants');
   });
 
   it('可见正文自己超宽时也会让开；分享图不走这条', () => {
@@ -199,9 +229,18 @@ describe('⋯ 只让开第一行', () => {
       onMore() {},
     }));
     const first = noteParts(tree, longNote)[0];
+    const folder = (() => {
+      let current = first;
+      while (current && typeof current.props?.onLayout !== 'function') current = current.parent;
+      return current;
+    })();
+    layout(folder, 320);
     textLayout(first, [{ text: longNote.slice(0, 20), width: 290 }]);
     const parts = noteParts(tree, longNote);
     expect(stringsOf(parts[0]).join('') + stringsOf(parts[1]).join('')).toBe(longNote);
+    const measured = tree.root.findAll((node: any) => node.type === 'Text' && flat(node.props?.style).position === 'absolute' && stringsOf(node).join('') === longNote);
+    expect(measured.length).toBeGreaterThan(0);
+    expect(stringsOf(measured[0]).join('')).not.toContain('\n');
     const share = readFileSync(join(__dirname, '../share/ShareTicket.tsx'), 'utf8');
     expect(share).not.toContain('MORE_LINE_RESERVE');
     expect(share).not.toContain('useLeadingHead');
