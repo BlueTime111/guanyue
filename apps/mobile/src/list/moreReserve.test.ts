@@ -99,6 +99,35 @@ function around(textHost: { parent?: any } | null | undefined) {
   return textHost?.parent?.parent;
 }
 
+/** 标题盒子负责量宽。读屏不该停在这一层。 */
+function layoutHost(node: { parent?: any; props?: { onLayout?: unknown } } | null | undefined) {
+  let current = node;
+  while (current && typeof current.props?.onLayout !== 'function') current = current.parent;
+  return current;
+}
+
+function isScreenReaderStop(node: any): boolean {
+  // forwardRef 组件和它渲染出的宿主带着同一份 props。只数宿主，避免把一层控件算成两下。
+  if (typeof node?.type !== 'string') return false;
+  if (node?.props?.accessible === false) return false;
+  const importance = node?.props?.importantForAccessibility;
+  if (importance === 'no' || importance === 'no-hide-descendants') return false;
+  if (node?.props?.accessible === true) return true;
+  if (typeof node?.props?.accessibilityLabel === 'string' && node.props.accessibilityLabel.length > 0) return true;
+  return node?.type === 'Pressable' || node?.type === 'Text';
+}
+
+/** 会把标题读出来的无障碍节点。时间线上应当只有「打开作品」那一层。 */
+function titleStops(root: { findAll: (predicate: (node: any) => boolean) => any[] }, title: string) {
+  return root.findAll((node: any) => {
+    if (!isScreenReaderStop(node)) return false;
+    const label = node.props?.accessibilityLabel;
+    if (typeof label === 'string' && label.includes(title)) return true;
+    const text = stringsOf(node).join('').replace('\u00A0', '');
+    return text.length > 0 && title.includes(text);
+  });
+}
+
 /** 可见正文。折开之后后半段不一定仍以同一句开头，所以按原文的一段来认。 */
 function noteParts(tree: { root: any }, source: string) {
   return tree.root.findAll((node: any) => {
@@ -162,7 +191,10 @@ describe('⋯ 只让开第一行', () => {
     const title = longTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).includes(longTitle))[0];
     const column = relativeColumn(title);
     expect(flat(around(title)?.props?.style).marginRight).toBe(MORE_LINE_RESERVE);
-    const titleBox = longTree.root.findAll((node: any) => node.props?.accessibilityLabel === longTitle)[0];
+    const titleBox = layoutHost(title);
+    expect(titleBox.props.accessible).toBe(false);
+    expect(titleBox.props.focusable).toBe(false);
+    expect(titleBox.props.accessibilityLabel).toBeUndefined();
     layout(titleBox, 300);
     textLayout(title, [{ text: longTitle.slice(0, 12), width: 240 }]);
     const headText = longTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('') === longTitle.slice(0, 12))[0];
@@ -213,12 +245,54 @@ describe('⋯ 只让开第一行', () => {
     const mixedHead = mixedTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('') === cut)[0];
     const mixedTail = mixedTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('').includes(mixed.slice(cut.length)))[0];
     expect(stringsOf(mixedHead).join('') + stringsOf(mixedTail).join('').replace('\u00A0', '')).toBe(mixed);
-    const label = mixedTree.root.findAll((node: any) => node.props?.accessibilityLabel === mixed)[0];
-    expect(label).toBeTruthy();
     expect(mixedHead.props.accessible).toBe(false);
     expect(mixedTail.props.accessible).toBe(false);
     expect(mixedHead.props.importantForAccessibility).toBe('no-hide-descendants');
     expect(mixedTail.props.importantForAccessibility).toBe('no-hide-descendants');
+    const stops = titleStops(mixedTree.root, mixed);
+    expect(stops).toHaveLength(1);
+    expect(stops[0].type).toBe('Pressable');
+    expect(stops[0].props.accessibilityLabel).toBe(`打开作品 ${mixed}`);
+    expect(flat(stops[0].props.style).zIndex).toBeUndefined();
+  });
+
+  it('时间线标题只停一次，详情正文没有叠成两层', () => {
+    const title = 'Re:Zero，从零开始——Starting Life in Another World';
+    const tree = renderIn(createElement(TimelineTicket, {
+      title,
+      type: 'SERIES',
+      recordedAt: when,
+      note: '第一集。',
+      timeZone: 'Asia/Shanghai',
+      expanded: false,
+      onToggle() {},
+      onOpen() {},
+      onMore() {},
+    }));
+    const stops = titleStops(tree.root, title);
+    expect(stops).toHaveLength(1);
+    expect(stops[0].props.accessibilityRole).toBe('link');
+    expect(stops[0].props.accessibilityLabel).toBe(`打开作品 ${title}`);
+    const box = layoutHost(tree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('').includes(title))[0]);
+    expect(box.props.accessible).toBe(false);
+    expect(box.props.focusable).toBe(false);
+    expect(box.props.accessibilityLabel).toBeUndefined();
+    expect(box.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(flat(box.props.style).zIndex).toBeUndefined();
+
+    const detail = renderIn(createElement(DetailTicket, {
+      recordedAt: when,
+      updatedAt: when,
+      note: longNote,
+      now: when,
+      timeZone: 'Asia/Shanghai',
+      expanded: false,
+      onToggle() {},
+      onMore() {},
+    }));
+    const noteStops = detail.root.findAll((node: any) => isScreenReaderStop(node) && node.props?.accessibilityLabel === longNote);
+    expect(noteStops).toHaveLength(1);
+    expect(detail.root.findAll((node: any) => typeof node.props?.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('打开作品')).length).toBe(0);
   });
 
   it('可见正文自己超宽时也会让开；分享图不走这条', () => {

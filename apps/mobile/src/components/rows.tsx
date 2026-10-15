@@ -512,8 +512,9 @@ export function TimelineTicket({
         body={
           <View style={{ position: 'relative' }}>
             <View
-              accessible
-              accessibilityLabel={title}
+              accessible={false}
+              focusable={false}
+              importantForAccessibility="no-hide-descendants"
               onLayout={(event) => {
                 const { y, height, width } = event.nativeEvent.layout;
                 setNameText((current) => (current.y === y && current.height === height && current.width === width ? current : { y, height, width }));
