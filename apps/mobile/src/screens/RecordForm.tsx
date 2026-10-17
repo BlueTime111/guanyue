@@ -31,6 +31,7 @@ import { IMAGE_MAX_PER_RECORD, coerceDraftImages, draftFromSaved, imagePickFailu
 import { EntryImageCleanupError, commitEntryImages } from '@/images/commit';
 import { removeImages } from '@/images/files';
 import { imageContentRevision } from '@/images/uriRevision';
+import { debugSeedImages } from '@/screens/debugSeed';
 import { DraftThumbs } from '@/screens/DraftThumbs';
 import { pickRecordImages } from '@/images/pick';
 import { leave, tryEnter } from '@/ui/reentry';
@@ -44,7 +45,7 @@ import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import type { Work } from '@guanyue/shared';
 
-export function RecordForm({ workId, entryId }: { workId?: string; entryId?: string }) {
+export function RecordForm({ workId, entryId, debugImages }: { workId?: string; entryId?: string; debugImages?: number }) {
   const editing = Boolean(entryId);
   const db = useSQLiteContext();
   const { palette } = useTheme();
@@ -194,12 +195,19 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         setImages(savedImages);
         setInitialImages(savedImages);
       }
+      const seeded = debugSeedImages(editing ? undefined : debugImages);
+      if (seeded.length > 0) {
+        setNote('');
+        setInitialNote('');
+        setImages(seeded);
+        setInitialImages(seeded);
+      }
       setReady(true);
     })();
     return () => {
       cancel = true;
     };
-  }, [db, draftKey, editing, entryId, workId]);
+  }, [db, draftKey, debugImages, editing, entryId, workId]);
 
   const imagePaths = images.map((image) => image.path);
   const initialPaths = initialImages.map((image) => image.path);
