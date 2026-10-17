@@ -25,11 +25,12 @@ import { Icon } from '@/components/Icon';
 import { StampLine } from '@/components/Ticket';
 import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
-import { entryExists, getEntry, getWork } from '@/db/repository';
+import { entryExists, getEntry, getWork, readImageCacheRevision } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
 import { IMAGE_MAX_PER_RECORD, coerceDraftImages, draftFromSaved, imagePickFailureMessage, moveDraftImage, removeDraftImage, sameImageList, takeIncomingImages, type DraftImage } from '@/image';
 import { EntryImageCleanupError, commitEntryImages } from '@/images/commit';
 import { removeImages } from '@/images/files';
+import { imageContentRevision } from '@/images/uriRevision';
 import { DraftThumbs } from '@/screens/DraftThumbs';
 import { pickRecordImages } from '@/images/pick';
 import { leave, tryEnter } from '@/ui/reentry';
@@ -65,6 +66,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const [initialNote, setInitialNote] = useState('');
   const [images, setImages] = useState<DraftImage[]>([]);
   const [initialImages, setInitialImages] = useState<DraftImage[]>([]);
+  const [imageRevision, setImageRevision] = useState('0-0');
   const [imageWidth, setImageWidth] = useState(0);
   const [formId, setFormId] = useState(() => entryId ?? createId());
   const [recordedAt, setRecordedAt] = useState<number | null>(editing ? null : Date.now());
@@ -143,6 +145,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     let cancel = false;
     (async () => {
       const entry = entryId ? await getEntry(db, entryId) : null;
+      const generation = await readImageCacheRevision(db);
       const ownerId = entry?.workId ?? workId;
       const owner = ownerId ? await getWork(db, ownerId) : null;
       if (cancel) return;
@@ -152,6 +155,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
       }
       setWork(owner);
       if (entry) setRecordedAt(entry.recordedAt);
+      setImageRevision(imageContentRevision(generation, entry?.updatedAt));
       const savedImages = draftFromSaved(entry?.images ?? [], entry?.imageSizes);
       const draftRaw = readMemoryDraft(draftKey);
       if (draftRaw) {
@@ -456,6 +460,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             images={images}
             width={imageWidth}
             ink={palette.accent}
+            revision={imageRevision}
             onMove={(index, direction) => setImages((current) => moveDraftImage(current, index, direction))}
             onRemove={dropImage}
             onAdd={() => void addImage()}

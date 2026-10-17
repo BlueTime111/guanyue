@@ -105,6 +105,8 @@ export function SharePreview(props: {
   recordedAt: number;
   images: readonly string[];
   imageSizes?: readonly { width: number; height: number }[];
+  /** 显示地址上的 ?v=。不写进票根文字，也不改文件路径。 */
+  imageRevision?: number | string | null;
 }) {
   const [barHeight, setBarHeight] = useState(0);
   return (
@@ -125,6 +127,7 @@ function SharePreviewBody({
   recordedAt,
   images,
   imageSizes,
+  imageRevision,
   onBarHeight,
 }: {
   visible: boolean;
@@ -135,6 +138,7 @@ function SharePreviewBody({
   recordedAt: number;
   images: readonly string[];
   imageSizes?: readonly { width: number; height: number }[];
+  imageRevision?: number | string | null;
   onBarHeight: (height: number) => void;
 }) {
   const { palette, scheme } = useTheme();
@@ -460,6 +464,7 @@ function SharePreviewBody({
       layout={layout}
       images={layout ? images : []}
       imageSizes={layout ? imageSizes : undefined}
+      imageRevision={imageRevision}
       onMeasure={listen && layout == null && note.trim() ? measure : undefined}
       onImageLoad={
         listen && layout

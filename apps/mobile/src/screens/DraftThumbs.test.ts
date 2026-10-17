@@ -100,6 +100,7 @@ type Styled = {
     width?: unknown;
     height?: unknown;
     radius?: unknown;
+    uri?: unknown;
     stroke?: unknown;
     strokeWidth?: unknown;
     size?: unknown;
@@ -377,5 +378,37 @@ describe('编辑页缩略图', () => {
     expect(grown?.props.width).toBe(22);
     expect(grown?.props.height).toBe(22);
     renderer.act(() => atTwo.unmount());
+  });
+
+  it('缩略图显示地址带修订号，格子的 key 和删除仍用原路径', () => {
+    const { readFileSync } = require('fs');
+    const { join } = require('path');
+    mockFontScale.value = 1;
+    let tree: { root: { findAllByType: (type: string) => Styled[] }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(
+        createElement(DraftThumbs, {
+          images: images.slice(0, 2),
+          width: CONTENT_WIDTH,
+          ink: '#3d7a5a',
+          revision: '4-20',
+          onMove: () => {},
+          onRemove: () => {},
+          onAdd: () => {},
+        }),
+      );
+    });
+    const frames = tree!.root.findAllByType('ImageFrame');
+    expect(frames.map((frame) => frame.props.uri)).toEqual(['images/e/a.jpg?v=4-20', 'images/e/b.jpg?v=4-20']);
+    const source = readFileSync(join(process.cwd(), 'src/screens/DraftThumbs.tsx'), 'utf8');
+    const form = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
+    expect(source).toContain('key={path}');
+    expect(source).toContain('withImageRevision(imageDisplayUri(path), revision)');
+    expect(source).not.toContain('removeImages');
+    expect(form).toContain('revision={imageRevision}');
+    expect(form).toContain('imageContentRevision');
+    expect(form).toContain('removeImages([path])');
+    expect(form).not.toContain('removeImages([withImageRevision');
+    renderer.act(() => tree!.unmount());
   });
 });

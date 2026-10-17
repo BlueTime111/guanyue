@@ -329,6 +329,7 @@ export default function TimelineScreen() {
         recordedAt={shareItem.recordedAt}
         images={shareItem.images}
         imageSizes={shareItem.imageSizes}
+        imageRevision={imageContentRevision(imageGeneration, shareItem.updatedAt)}
       />
       ) : null}
       <Dialog

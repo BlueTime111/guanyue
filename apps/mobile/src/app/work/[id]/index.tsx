@@ -220,6 +220,7 @@ export default function WorkDetailScreen() {
         recordedAt={shareEntry?.recordedAt ?? 0}
         images={shareEntry.images}
         imageSizes={shareEntry.imageSizes}
+        imageRevision={imageContentRevision(imageGeneration, shareEntry.updatedAt)}
       />
       ) : null}
       <Dialog

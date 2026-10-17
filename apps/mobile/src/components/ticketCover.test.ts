@@ -92,6 +92,7 @@ jest.mock('@/db/repository', () => ({
   entryExists: async () => false,
   insertEntry: async () => {},
   updateEntryNote: async () => {},
+  readImageCacheRevision: async () => 0,
 }));
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => path, removeImages: async () => {} }));
 

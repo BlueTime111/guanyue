@@ -136,6 +136,7 @@ jest.mock('@/db/repository', () => ({
   listWorkSummaries: async () => [],
   updateWork: async () => {},
   updateEntryNote: async () => {},
+  readImageCacheRevision: async () => 0,
 }));
 jest.mock('react-native-svg', () => {
   const { createElement: h } = require('react');

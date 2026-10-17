@@ -6,6 +6,7 @@ import { ADD_TILE_FONT, ADD_TILE_FONT_CAP, ADD_TILE_GAP, ADD_TILE_ICON, ADD_TILE
 import { EDIT_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, draftImageActions, editMoveAxis, editMoveButtonStyle, editThumbFrame } from '@/image';
 import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
+import { withImageRevision } from '@/images/uriRevision';
 import { REMOVE_BADGE_BACKGROUND, REMOVE_BADGE_DIAMETER, REMOVE_BADGE_HIT, REMOVE_BADGE_INSET, REMOVE_MARK_COLOR } from '@/theme/palette';
 import { useFontScale } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -27,6 +28,7 @@ export function DraftThumbs({
   images,
   width,
   ink,
+  revision,
   onMove,
   onRemove,
   onAdd,
@@ -34,6 +36,8 @@ export function DraftThumbs({
   images: readonly { path: string }[];
   width: number;
   ink: string;
+  /** 只改显示地址。删除和排序仍用 images 里的原路径。 */
+  revision?: number | string | null;
   onMove: (index: number, direction: -1 | 1) => void;
   onRemove: (index: number) => void;
   onAdd: () => void;
@@ -53,7 +57,7 @@ export function DraftThumbs({
           <View key={path} style={{ width: frame.width, marginHorizontal: frame.marginHorizontal }}>
             <View style={{ marginHorizontal: EDIT_IMAGE_GAP / 2 }}>
               {cell > 0 ? (
-                <ImageFrame uri={imageDisplayUri(path)} width={cell} height={cell} radius={IMAGE_DISPLAY_RADIUS_DP} />
+                <ImageFrame uri={withImageRevision(imageDisplayUri(path), revision)} width={cell} height={cell} radius={IMAGE_DISPLAY_RADIUS_DP} />
               ) : (
                 <View style={{ width: '100%', aspectRatio: 1, borderRadius: IMAGE_DISPLAY_RADIUS_DP }} />
               )}

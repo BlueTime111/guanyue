@@ -90,7 +90,8 @@ describe('记录表单添加图片', () => {
       const block = page.slice(start, page.indexOf('/>', start));
       expect(block).toContain('recordedAt=');
       expect(block).toContain('images=');
-      expect(block).not.toContain('updatedAt');
+      expect(block).toContain('imageRevision=');
+      expect(block).not.toMatch(/updatedAt\s*=/);
     }
     const preview = readFileSync(join(process.cwd(), 'src/share/SharePreview.tsx'), 'utf8');
     const ticket = readFileSync(join(process.cwd(), 'src/share/ShareTicket.tsx'), 'utf8');

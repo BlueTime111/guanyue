@@ -7,6 +7,7 @@ import { SERIF } from '@/components/Ticket';
 import { SHARE_CANVAS_WIDTH_PX, SHARE_IMAGE_WIDTH_PX, frameCornerRadius, imageLetterboxed, shareSlotHeight } from '@/image';
 import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
+import { withImageRevision } from '@/images/uriRevision';
 import {
   SHARE_BODY_GAP_PX,
   SHARE_BODY_LINE_PX,
@@ -135,6 +136,7 @@ export function ShareTicket({
   layout,
   images,
   imageSizes,
+  imageRevision,
   onMeasure,
   onImageLoad,
 }: {
@@ -147,6 +149,8 @@ export function ShareTicket({
   layout: ShareBodyLayout | null;
   images: readonly string[];
   imageSizes?: readonly ({ width?: number | null; height?: number | null } | null)[];
+  /** 只改显示地址。文件读写仍用 images 里的原路径。 */
+  imageRevision?: number | string | null;
   onMeasure?: (lines: readonly string[]) => void;
   onImageLoad?: (slotKey: string) => void;
 }) {
@@ -213,7 +217,7 @@ export function ShareTicket({
         return (
           <View key={path} style={{ marginTop: index === 0 ? SHARE_IMAGE_GAP_BEFORE_PX : SHARE_IMAGE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX }}>
             <ImageFrame
-              uri={imageDisplayUri(path)}
+              uri={withImageRevision(imageDisplayUri(path), imageRevision)}
               width={SHARE_IMAGE_WIDTH_PX}
               height={slotHeight}
               radius={frameCornerRadius(32, slotHeight)}

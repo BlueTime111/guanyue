@@ -51,11 +51,13 @@ describe('分享截图里的照片', () => {
           note: '快来',
           layout: { lines: ['快来'], fullInApp: false },
           images: ['images/e1/photo.jpg'],
+          imageRevision: '2-90',
         }),
       );
     });
     const images = tree!.root.findAll((node: { type: string }) => node.type === 'Image');
     expect(images.length).toBeGreaterThan(0);
+    expect(images[0]?.props.source?.uri).toBe('file:///images/e1/photo.jpg?v=2-90');
     for (const image of images) {
       expect(image.props.fadeDuration).toBe(0);
       expect(image.props.transition).toBeUndefined();
