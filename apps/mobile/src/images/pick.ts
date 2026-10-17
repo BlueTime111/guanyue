@@ -83,6 +83,11 @@ async function storeCropped(uri: string, width: number, height: number): Promise
   return { path: relative, width: measured.width, height: measured.height };
 }
 
+/** 和相册选图同一条写入：解码、去方向、去掉 EXIF，落到 `images/tmp`。 */
+export function storePickedStill(uri: string, width: number, height: number): Promise<DraftImage> {
+  return storeCropped(uri, width, height);
+}
+
 /** 相册选图，最多 remaining 张。取消时 images 为空。不打开相机。读失败或写盘失败时带上已处理好的图。 */
 export async function pickRecordImages(remaining: number): Promise<{ images: DraftImage[]; overflow: boolean; failure: 'read' | 'write' | null }> {
   if (remaining <= 0) return { images: [], overflow: false, failure: null };
