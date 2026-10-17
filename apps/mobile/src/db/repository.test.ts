@@ -7,7 +7,7 @@ import { minimalJpeg } from '@/images/pixels';
 
 import { initDatabase } from './migrate';
 import { openMemoryDatabase } from './memory-sqlite';
-import { countEntries, deleteEntry, deleteWork, getEntry, getMeta, getWork, insertEntry, insertWork, insertWorkOnce, listWorkSummaries, queryTimeline, readLibrary, replaceLibrary, saveEntryEdit, setMeta, updateEntryNote, updateWork } from './repository';
+import { bumpImageCacheRevision, countEntries, deleteEntry, deleteWork, getEntry, getMeta, getWork, insertEntry, insertWork, insertWorkOnce, listWorkSummaries, queryTimeline, readImageCacheRevision, readLibrary, replaceLibrary, saveEntryEdit, setMeta, updateEntryNote, updateWork } from './repository';
 
 const work = {
   id: 'w1',
@@ -428,6 +428,22 @@ describe('作品和记录', () => {
     expect(restored?.latestCoverPath).toBe('images/restored/cover.jpg');
     expect(restored?.latestCoverRevision).toBe(90);
     expect(restored?.latestCoverPath).not.toBe('images/e1/old.jpg');
+    expect(restored?.imageCacheRevision).toBe(0);
+    sqlite.close();
+  });
+
+  it('COVER-03 恢复覆盖同一路径后，缓存修订号加一，列表能读到', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, { id: 'e1', workId: 'w1', note: '图', recordedAt: 20, updatedAt: 20, images: ['images/e1/a.jpg'] });
+    expect(await readImageCacheRevision(db)).toBe(0);
+    expect((await listWorkSummaries(db))[0]?.imageCacheRevision).toBe(0);
+    expect(await bumpImageCacheRevision(db, 30)).toBe(1);
+    expect(await bumpImageCacheRevision(db, 31)).toBe(2);
+    expect(await readImageCacheRevision(db)).toBe(2);
+    expect((await listWorkSummaries(db))[0]?.imageCacheRevision).toBe(2);
+    expect((await listWorkSummaries(db))[0]?.latestCoverPath).toBe('images/e1/a.jpg');
     sqlite.close();
   });
 });

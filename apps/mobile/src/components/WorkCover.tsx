@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 
 import { imageDisplayUri } from '@/images/files';
+import { withImageRevision } from '@/images/uriRevision';
 import { workInitial } from '@/list/works';
 import { usePx } from '@/theme/scale';
 
@@ -20,7 +21,7 @@ export function WorkCover({
 }: {
   title: string;
   path: string | null;
-  revision: number | null;
+  revision: number | string | null;
   background: string;
   foreground: string;
   stroke: string;
@@ -50,7 +51,7 @@ export function WorkCover({
           key={`${path}:${revision ?? 0}`}
           accessible={false}
           importantForAccessibility="no"
-          source={{ uri: imageDisplayUri(path), cache: 'reload' }}
+          source={{ uri: withImageRevision(imageDisplayUri(path), revision) }}
           resizeMode="cover"
           fadeDuration={0}
           onError={() => setFailed(true)}

@@ -86,6 +86,7 @@ describe('备份边界', () => {
     expect(settings).toContain(".replace(/\\.zip$/i, '.json')");
     const commit = settings.indexOf('committed = true');
     expect(settings.indexOf('await promoteIncoming')).toBeGreaterThan(commit);
+    expect(settings.indexOf('await bumpImageCacheRevision')).toBeGreaterThan(settings.indexOf('await promoteIncoming'));
     expect(settings.indexOf('await removeImages(previous')).toBeGreaterThan(settings.indexOf('await promoteIncoming'));
     expect(settings).toContain('if (!committed) await clearIncoming');
     expect(settings).toContain('恢复失败，原有数据没有改动');

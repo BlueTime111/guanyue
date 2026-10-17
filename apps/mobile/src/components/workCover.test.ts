@@ -73,7 +73,8 @@ describe('作品列表封面', () => {
     expect(image?.props.resizeMode).toBe('cover');
     expect(image?.props.fadeDuration).toBe(0);
     expect(image?.props.accessible).toBe(false);
-    expect(image?.props.source).toEqual({ uri: 'file:///images/e1/a.jpg', cache: 'reload' });
+    expect(image?.props.source).toEqual({ uri: 'file:///images/e1/a.jpg?v=20' });
+    expect(image?.props.source?.cache).toBeUndefined();
     expect(image?.props.style).toMatchObject({ width: 40, height: 40 });
     const stroke = tree.root.findAllByType('View').find((node) => node.props.style?.borderWidth === 1);
     expect(stroke?.props.style).toMatchObject({ borderRadius: 9, borderColor: COVER_STROKE_LIGHT });
@@ -119,10 +120,33 @@ describe('作品列表封面', () => {
       );
     });
     const image = tree.root.findAllByType('Image')[0];
-    expect(image?.props.source?.uri).toBe('file:///images/e1/new.jpg');
+    expect(image?.props.source?.uri).toBe('file:///images/e1/new.jpg?v=2');
+    expect(image?.props.source?.cache).toBeUndefined();
     expect(tree.root.findAllByType('Text')).toHaveLength(0);
     const stroke = tree.root.findAllByType('View').find((node) => node.props.style?.borderWidth === 1);
     expect(stroke?.props.style?.borderColor).toBe(COVER_STROKE_DARK);
+    renderer.act(() => tree.unmount());
+  });
+
+  it('COVER-03 同一路径换内容时修订号写进 URI，cache reload 不算修好', () => {
+    const tree = render('images/e1/a.jpg', '0-20');
+    expect(tree.root.findAllByType('Image')[0]?.props.source).toEqual({ uri: 'file:///images/e1/a.jpg?v=0-20' });
+    renderer.act(() => {
+      tree.update(
+        createElement(WorkCover, {
+          title: '葬送的芙莉莲',
+          path: 'images/e1/a.jpg',
+          revision: '1-20',
+          background: '#E5F0E8',
+          foreground: '#345E48',
+          stroke: COVER_STROKE_LIGHT,
+        }),
+      );
+    });
+    const image = tree.root.findAllByType('Image')[0];
+    expect(image?.props.source).toEqual({ uri: 'file:///images/e1/a.jpg?v=1-20' });
+    expect(image?.props.source?.cache).toBeUndefined();
+    expect(image?.props.source?.uri).not.toBe('file:///images/e1/a.jpg');
     renderer.act(() => tree.unmount());
   });
 

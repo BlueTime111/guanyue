@@ -4,10 +4,19 @@ import { View, type LayoutChangeEvent } from 'react-native';
 import { ENTRY_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, entryImageAspect, frameCornerRadius, imageLetterboxed } from '@/image';
 import { ImageFrame } from '@/images/frame';
 import { imageDisplayUri } from '@/images/files';
+import { withImageRevision } from '@/images/uriRevision';
 import { useTheme } from '@/theme/Theme';
 
 /** 详情页正文区全宽。图框比例 = entryImageAspect，圆角按框高收。r < 0.4 时 contain 并留 img-mat。时间线不用这个组件。 */
-export function EntryImages({ paths, sizes }: { paths: readonly string[]; sizes?: readonly ({ width?: number | null; height?: number | null } | null)[] }) {
+export function EntryImages({
+  paths,
+  sizes,
+  revision,
+}: {
+  paths: readonly string[];
+  sizes?: readonly ({ width?: number | null; height?: number | null } | null)[];
+  revision?: number | string | null;
+}) {
   const { palette } = useTheme();
   const [frameHeights, setFrameHeights] = useState<readonly number[]>([]);
   if (paths.length === 0) return null;
@@ -45,7 +54,7 @@ export function EntryImages({ paths, sizes }: { paths: readonly string[]; sizes?
             }}
             style={{ marginTop: index === 0 ? 0 : ENTRY_IMAGE_GAP }}>
             <ImageFrame
-              uri={imageDisplayUri(path)}
+              uri={withImageRevision(imageDisplayUri(path), revision)}
               aspectRatio={ratio}
               radius={radius}
               resizeMode={frame.letterbox ? 'contain' : 'cover'}

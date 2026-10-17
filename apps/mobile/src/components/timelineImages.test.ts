@@ -88,14 +88,17 @@ describe('时间线插图', () => {
     let detail: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
     renderer.act(() => {
       timeline = renderer.create(
-        createElement(TimelineImages, { paths: ['images/e/long.jpg'], sizes: [{ width: 900, height: 1950 }] }),
+        createElement(TimelineImages, { paths: ['images/e/long.jpg'], sizes: [{ width: 900, height: 1950 }], revision: '3-60' }),
       );
       detail = renderer.create(
-        createElement(EntryImages, { paths: ['images/e/long.jpg'], sizes: [{ width: 900, height: 1950 }] }),
+        createElement(EntryImages, { paths: ['images/e/long.jpg'], sizes: [{ width: 900, height: 1950 }], revision: '3-60' }),
       );
     });
     expect(frames(timeline!)[0]?.props.style?.aspectRatio).toBeCloseTo(0.8);
     expect(timeline!.root.findAllByType('Image')[0]?.props.resizeMode).toBe('contain');
+    expect(timeline!.root.findAllByType('Image')[0]?.props.source?.uri).toBe('file:///images/e/long.jpg?v=3-60');
+    expect(timeline!.root.findAllByType('Image')[0]?.props.source?.cache).toBeUndefined();
+    expect(detail!.root.findAllByType('Image')[0]?.props.source?.uri).toBe('file:///images/e/long.jpg?v=3-60');
     expect(frames(detail!)[0]?.props.style?.aspectRatio).toBeCloseTo(900 / 1950);
     expect(detail!.root.findAllByType('Image')[0]?.props.resizeMode).toBe('cover');
     expect(timeline!.root.findAllByType('Modal')).toHaveLength(0);
@@ -104,7 +107,7 @@ describe('时间线插图', () => {
     });
     const opened = timeline!.root.findAllByType('Modal');
     expect(opened).toHaveLength(1);
-    const full = timeline!.root.findAllByType('Image').find((node) => node.props.source?.uri === 'file:///images/e/long.jpg' && node.props.resizeMode === 'contain');
+    const full = timeline!.root.findAllByType('Image').find((node) => node.props.source?.uri === 'file:///images/e/long.jpg?v=3-60' && node.props.resizeMode === 'contain');
     expect(full).toBeTruthy();
     expect(timeline!.root.findAllByType('Pressable').some((node) => node.props.accessibilityLabel === '关闭')).toBe(true);
     renderer.act(() => {

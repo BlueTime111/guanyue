@@ -9,7 +9,8 @@ import { Icon } from '@/components/Icon';
 import { DateHeader, EmptyMark, TimelineTicket } from '@/components/rows';
 import { ActionSheet, AnchoredMenu, Dialog, RadioRow, Sheet, useAnchor, useToast } from '@/components/ui';
 import { entryDeletePreview, entryMenuCaption } from '@/copy/dialogs';
-import { deleteEntry, getMeta, queryTimeline, setMeta, type TimelineItem } from '@/db/repository';
+import { deleteEntry, getMeta, queryTimeline, readImageCacheRevision, setMeta, type TimelineItem } from '@/db/repository';
+import { imageContentRevision } from '@/images/uriRevision';
 import { removeImages } from '@/images/files';
 import { SharePreview } from '@/share/SharePreview';
 import { useDataSignal } from '@/db/signal';
@@ -45,6 +46,7 @@ export default function TimelineScreen() {
   const reduceMotion = useReduceMotion();
   const [filter, setFilter] = useState<Filter>('ALL');
   const [items, setItems] = useState<TimelineItem[]>([]);
+  const [imageGeneration, setImageGeneration] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [cursor, setCursor] = useState<{ recordedAt: number; id: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -94,6 +96,7 @@ export default function TimelineScreen() {
         query: (limit) => queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit }),
       });
       if (!page) return;
+      setImageGeneration(await readImageCacheRevision(db));
       setItems(page.items);
       setHasMore(page.hasMore);
       setCursor(page.nextCursor);
@@ -258,6 +261,7 @@ export default function TimelineScreen() {
                   note={item.item.note}
                   images={item.item.images}
                   imageSizes={item.item.imageSizes}
+                  imageRevision={imageContentRevision(imageGeneration, item.item.updatedAt)}
                   timeZone={timeZone}
                   expanded={expanded.has(item.item.id)}
                   onToggle={(next) => toggle(item.item.id, next)}

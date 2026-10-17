@@ -422,7 +422,7 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
   function homeRow(scheme: 'light' | 'dark') {
     const { ListWorkRow } = require('@/components/rows');
     const palette = scheme === 'dark' ? DARK : P;
-    const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null };
+    const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null, imageCacheRevision: 0 };
     const t = render(createElement(ListWorkRow, { work, sortAdded: false, now: 1759600000000, timeZone: 'Asia/Shanghai', onPress() {} }), scheme);
     const row = hosts(t, 'Pressable')[0];
     let pressed: any;
@@ -643,7 +643,7 @@ describe('qa10 面板行 / 备份行 排版（UI设计 新 diff 行）', () => {
 });
 
 describe('qa10 Bug4 首页列表', () => {
-  const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null };
+  const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null, imageCacheRevision: 0 };
   it('ListWorkRow 渲染 1 张卡（含作品名），外层行保留 marginHorizontal 16 / 圆角 10', () => {
     const { ListWorkRow } = require('@/components/rows');
     const t = render(createElement(ListWorkRow, { work, sortAdded: false, now: 1759600000000, timeZone: 'Asia/Shanghai', onPress() {} }));
@@ -670,7 +670,7 @@ describe('qa10 原生样式里没有 web 专用键', () => {
       createElement(ui.QuietButton, { label: 'b', onPress() {} }),
       createElement(ui.Chip, { label: 'c', selected: true, onPress() {} }),
       createElement(ui.AnchoredMenu, { visible: true, anchor: null, onClose() {}, items: [{ label: 'd', icon: 'db', onPress() {} }] }),
-      createElement(ListWorkRow, { work: { id: 'w', title: 't', type: 'MANGA', createdAt: 0, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null }, sortAdded: true, now: 0, timeZone: 'UTC', onPress() {} })));
+      createElement(ListWorkRow, { work: { id: 'w', title: 't', type: 'MANGA', createdAt: 0, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null, imageCacheRevision: 0 }, sortAdded: true, now: 0, timeZone: 'UTC', onPress() {} })));
     expect(webOnlyHits(t)).toEqual([]);
   });
 });

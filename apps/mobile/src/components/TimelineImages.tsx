@@ -3,6 +3,7 @@ import { Image, Pressable, View, type LayoutChangeEvent } from 'react-native';
 
 import { ENTRY_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, frameCornerRadius } from '@/image';
 import { imageDisplayUri } from '@/images/files';
+import { withImageRevision } from '@/images/uriRevision';
 import { OriginalViewer } from '@/images/OriginalViewer';
 import { TIMELINE_ASPECT_MIN } from '@/images/timelineFrame';
 import { useTheme } from '@/theme/Theme';
@@ -19,9 +20,11 @@ function knownRatio(width?: number | null, height?: number | null): number | nul
 export function TimelineImages({
   paths,
   sizes,
+  revision,
 }: {
   paths: readonly string[];
   sizes?: readonly ({ width?: number | null; height?: number | null } | null)[];
+  revision?: number | string | null;
 }) {
   const { palette } = useTheme();
   const [open, setOpen] = useState<string | null>(null);
@@ -69,7 +72,7 @@ export function TimelineImages({
               <Image
                 accessible={false}
                 importantForAccessibility="no"
-                source={{ uri: imageDisplayUri(path) }}
+                source={{ uri: withImageRevision(imageDisplayUri(path), revision) }}
                 resizeMode={ratio == null ? 'cover' : 'contain'}
                 fadeDuration={0}
                 style={{ width: '100%', height: '100%' }}
@@ -78,7 +81,7 @@ export function TimelineImages({
           </Pressable>
         );
       })}
-      <OriginalViewer uri={open ? imageDisplayUri(open) : null} onClose={() => setOpen(null)} />
+      <OriginalViewer uri={open ? withImageRevision(imageDisplayUri(open), revision) : null} onClose={() => setOpen(null)} />
     </View>
   );
 }

@@ -21,6 +21,7 @@ import { leadingHead, MORE_LINE_RESERVE, moreFloatingHitSlop } from '@/list/fold
 import { foldToggleBox, WORK_NAME_VISUAL_GAP, workNameHitRect } from '@/list/hitArea';
 import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
 import { type WorkSummary } from '@/list/works';
+import { imageContentRevision } from '@/images/uriRevision';
 import { MeasureText } from '@/text/lines';
 import { STUB_CLOCK_TEXT, STUB_DATE_TEXT, STUB_TEXT_INSET } from '@/text/stubClock';
 import { useFontScale, usePx, useType } from '@/theme/scale';
@@ -150,7 +151,7 @@ export function ListWorkRow({
           <WorkCover
             title={work.title}
             path={work.latestCoverPath}
-            revision={work.latestCoverRevision}
+            revision={imageContentRevision(work.imageCacheRevision, work.latestCoverRevision)}
             background={colors.bg}
             foreground={colors.fg}
             stroke={scheme === 'dark' ? COVER_STROKE_DARK : COVER_STROKE_LIGHT}
@@ -355,12 +356,14 @@ export function DetailTicket({
   expanded,
   onToggle,
   onMore,
+  imageRevision,
 }: {
   recordedAt: number;
   updatedAt: number;
   note: string;
   images?: readonly string[];
   imageSizes?: readonly { width: number; height: number }[];
+  imageRevision?: string;
   now: number;
   timeZone: string;
   expanded: boolean;
@@ -418,7 +421,7 @@ export function DetailTicket({
       body={
         <View>
           {note ? <FoldingNote text={note} expanded={expanded} onToggle={onToggle} avoidRight={MORE_LINE_RESERVE} /> : null}
-          <EntryImages paths={images} sizes={imageSizes} />
+          <EntryImages paths={images} sizes={imageSizes} revision={imageRevision} />
           <MoreButton label={`记录操作，${spokenDate} ${clock}`} onPress={onMore} floating />
         </View>
       }
@@ -438,6 +441,7 @@ export function TimelineTicket({
   onToggle,
   onOpen,
   onMore,
+  imageRevision,
 }: {
   title: string;
   type: WorkType;
@@ -445,6 +449,7 @@ export function TimelineTicket({
   note: string;
   images?: readonly string[];
   imageSizes?: readonly { width: number; height: number }[];
+  imageRevision?: string;
   timeZone: string;
   expanded: boolean;
   onToggle: (expand: boolean) => void;
@@ -570,7 +575,7 @@ export function TimelineTicket({
                   }
                 />
               ) : null}
-              <TimelineImages paths={images} sizes={imageSizes} />
+              <TimelineImages paths={images} sizes={imageSizes} revision={imageRevision} />
             </View>
             <Pressable
               accessibilityRole="link"

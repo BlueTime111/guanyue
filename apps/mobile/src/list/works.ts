@@ -9,8 +9,10 @@ export interface WorkSummary extends Work {
   latestNote: string | null;
   /** 最近一条记录的第一张图。这一条没有图就是 null，不往更早的记录找。 */
   latestCoverPath: string | null;
-  /** 最近一条记录的 updatedAt。封面图 key 带上它，避免同路径换文件后仍画出旧图。 */
+  /** 最近一条记录的 updatedAt。和 imageCacheRevision 一起写进图片地址。 */
   latestCoverRevision: number | null;
+  /** 同一路径被覆盖后递增。安卓按 URI 缓存，只换 key 不够。 */
+  imageCacheRevision: number;
 }
 
 export const SORT_LABEL: Record<WorksSort, string> = {

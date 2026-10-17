@@ -9,7 +9,8 @@ import { Icon } from '@/components/Icon';
 import { DetailTicket, EmptyMark } from '@/components/rows';
 import { ActionSheet, Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { deleteWorkBody, entryDeletePreview, entryMenuCaption } from '@/copy/dialogs';
-import { deleteEntry, deleteWork, getWork, listEntries } from '@/db/repository';
+import { deleteEntry, deleteWork, getWork, listEntries, readImageCacheRevision } from '@/db/repository';
+import { imageContentRevision } from '@/images/uriRevision';
 import { removeImages } from '@/images/files';
 import { SharePreview } from '@/share/SharePreview';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
@@ -37,6 +38,7 @@ export default function WorkDetailScreen() {
   const reduceMotion = useReduceMotion();
   const [work, setWork] = useState<Work | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [imageGeneration, setImageGeneration] = useState(0);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
   const [shareEntry, setShareEntry] = useState<Entry | null>(null);
@@ -52,6 +54,7 @@ export default function WorkDetailScreen() {
   const load = useCallback(async () => {
     if (!id) return;
     const found = await getWork(db, id);
+    setImageGeneration(await readImageCacheRevision(db));
     setWork(found);
     setEntries(found ? await listEntries(db, found.id) : []);
   }, [db, id]);
@@ -172,6 +175,7 @@ export default function WorkDetailScreen() {
               note={item.note}
               images={item.images}
               imageSizes={item.imageSizes}
+              imageRevision={imageContentRevision(imageGeneration, item.updatedAt)}
               now={now}
               timeZone={timeZone}
               expanded={expanded.has(item.id)}

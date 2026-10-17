@@ -193,6 +193,7 @@ export interface WorkSummaryRow extends Work {
   latestNote: string | null;
   latestCoverPath: string | null;
   latestCoverRevision: number | null;
+  imageCacheRevision: number;
 }
 
 interface SummarySql extends WorkRow {
@@ -201,6 +202,7 @@ interface SummarySql extends WorkRow {
   latest_note: string | null;
   latest_cover_path: string | null;
   latest_cover_revision: number | null;
+  image_cache_revision: string | null;
 }
 
 export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummaryRow[]> {
@@ -211,6 +213,7 @@ export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummary
       (SELECT e.recorded_at FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS latest_recorded_at,
       (SELECT e.note FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS latest_note,
       (SELECT e.updated_at FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS latest_cover_revision,
+      (SELECT value FROM app_meta WHERE key = 'imageCacheRevision') AS image_cache_revision,
       (
         SELECT ei.path
         FROM entry_images ei
@@ -229,6 +232,7 @@ export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummary
     latestNote: row.latest_note,
     latestCoverPath: row.latest_cover_path,
     latestCoverRevision: row.latest_cover_revision,
+    imageCacheRevision: Number(row.image_cache_revision) > 0 ? Math.floor(Number(row.image_cache_revision)) : 0,
   }));
 }
 
@@ -404,6 +408,21 @@ export async function replaceLibrary(
     }
   });
   notifyChanged();
+}
+
+/** 同一路径的图片被盖住后 +1。封面、时间线、详情把它写进 URI。 */
+export const IMAGE_CACHE_REVISION_KEY = 'imageCacheRevision';
+
+export async function readImageCacheRevision(db: SQLiteDatabase): Promise<number> {
+  const raw = await getMeta(db, IMAGE_CACHE_REVISION_KEY);
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+export async function bumpImageCacheRevision(db: SQLiteDatabase, updatedAt: number): Promise<number> {
+  const next = (await readImageCacheRevision(db)) + 1;
+  await setMeta(db, IMAGE_CACHE_REVISION_KEY, String(next), updatedAt);
+  return next;
 }
 
 export async function getMeta(db: SQLiteDatabase, key: string): Promise<string | null> {

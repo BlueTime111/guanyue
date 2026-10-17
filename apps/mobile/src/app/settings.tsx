@@ -20,7 +20,7 @@ import { entriesForExport } from '@/backup/sizes';
 import { interpretBackup, packBackupZip, type BackupPackage } from '@/backup/zip';
 import { Icon } from '@/components/Icon';
 import { Dialog, useToast } from '@/components/ui';
-import { countEntries, countWorks, getMeta, listAllImagePaths, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
+import { bumpImageCacheRevision, countEntries, countWorks, getMeta, listAllImagePaths, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
 import { clearAllMemoryDrafts } from '@/draft/memory';
 import { clearIncoming, promoteIncoming, readEntryImageFiles, removeImages, stageIncoming } from '@/images/files';
 import { leave, tryEnter } from '@/ui/reentry';
@@ -185,14 +185,24 @@ export default function SettingsScreen() {
       const previous = await listAllImagePaths(db);
       const nextPaths = Object.keys(pending.files);
       await stageIncoming(pending.files);
+      let revised = false;
       try {
         await replaceLibrary(db, pending.backup.works, pending.backup.entries);
         committed = true;
         await promoteIncoming(nextPaths);
+        await bumpImageCacheRevision(db, nowMs());
+        revised = true;
         const keep = new Set(nextPaths);
         await removeImages(previous.filter((path) => !keep.has(path)));
         await clearIncoming(nextPaths);
       } catch (error) {
+        if (committed && !revised) {
+          try {
+            await bumpImageCacheRevision(db, nowMs());
+          } catch {
+            // 文件已经盖住而修订号没加上时，下一轮恢复还会再加。
+          }
+        }
         if (!committed) await clearIncoming(nextPaths);
         throw error;
       }

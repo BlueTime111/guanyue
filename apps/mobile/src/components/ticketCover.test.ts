@@ -211,7 +211,7 @@ describe('票根轮廓不能盖住正文', () => {
           ThemeProvider,
           { forced: 'light' },
           createElement(ListWorkRow, {
-            work: { id: 'w1', title: '葬送的芙莉莲', type: 'MANGA', createdAt: 1, entryCount: 1, latestRecordedAt: 1_759_600_000_000, latestNote: '今晚又翻到了那一话', latestCoverPath: null, latestCoverRevision: null },
+            work: { id: 'w1', title: '葬送的芙莉莲', type: 'MANGA', createdAt: 1, entryCount: 1, latestRecordedAt: 1_759_600_000_000, latestNote: '今晚又翻到了那一话', latestCoverPath: null, latestCoverRevision: null, imageCacheRevision: 0 },
             sortAdded: false,
             now: 1_759_600_000_000,
             timeZone: 'Asia/Shanghai',
