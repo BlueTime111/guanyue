@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 
 import { ENTRY_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, entryImageAspect, frameCornerRadius, imageLetterboxed } from '@/image';
 import { ImageFrame } from '@/images/frame';
 import { imageDisplayUri } from '@/images/files';
-import { withImageRevision } from '@/images/uriRevision';
+import { logDisplayedImage, withImageRevision } from '@/images/uriRevision';
 import { useTheme } from '@/theme/Theme';
 
 /** 详情页正文区全宽。图框比例 = entryImageAspect，圆角按框高收。r < 0.4 时 contain 并留 img-mat。时间线不用这个组件。 */
@@ -19,13 +19,18 @@ export function EntryImages({
 }) {
   const { palette } = useTheme();
   const [frameHeights, setFrameHeights] = useState<readonly number[]>([]);
-  if (paths.length === 0) return null;
   const frames = paths.map((path, index) => {
     const size = sizes?.[index];
     const ratio = entryImageAspect(size?.width, size?.height);
     const letterbox = imageLetterboxed(size?.width, size?.height);
-    return { path, ratio, letterbox };
+    return { path, ratio, letterbox, uri: withImageRevision(imageDisplayUri(path), revision) };
   });
+  const shown = frames.map((frame) => frame.uri).join('\n');
+  useEffect(() => {
+    if (!shown) return;
+    for (const uri of shown.split('\n')) logDisplayedImage(uri);
+  }, [shown]);
+  if (paths.length === 0) return null;
   return (
     <View style={{ marginTop: ENTRY_IMAGE_GAP, width: '100%' }}>
       {frames.map((frame, index) => {
@@ -54,7 +59,7 @@ export function EntryImages({
             }}
             style={{ marginTop: index === 0 ? 0 : ENTRY_IMAGE_GAP }}>
             <ImageFrame
-              uri={withImageRevision(imageDisplayUri(path), revision)}
+              uri={frame.uri}
               aspectRatio={ratio}
               radius={radius}
               resizeMode={frame.letterbox ? 'contain' : 'cover'}

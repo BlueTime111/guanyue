@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, View, type LayoutChangeEvent } from 'react-native';
 
 import { ENTRY_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, frameCornerRadius } from '@/image';
 import { imageDisplayUri } from '@/images/files';
-import { withImageRevision } from '@/images/uriRevision';
+import { logDisplayedImage, withImageRevision } from '@/images/uriRevision';
 import { OriginalViewer } from '@/images/OriginalViewer';
 import { TIMELINE_ASPECT_MIN } from '@/images/timelineFrame';
 import { useTheme } from '@/theme/Theme';
@@ -28,11 +28,18 @@ export function TimelineImages({
 }) {
   const { palette } = useTheme();
   const [open, setOpen] = useState<string | null>(null);
+  const uris = paths.map((path) => withImageRevision(imageDisplayUri(path), revision));
+  const shown = uris.join('\n');
+  useEffect(() => {
+    if (!shown) return;
+    for (const uri of shown.split('\n')) logDisplayedImage(uri);
+  }, [shown]);
   const [frameHeights, setFrameHeights] = useState<readonly number[]>([]);
   if (paths.length === 0) return null;
   return (
     <View style={{ marginTop: ENTRY_IMAGE_GAP, width: '100%' }}>
       {paths.map((path, index) => {
+        const uri = uris[index] ?? withImageRevision(imageDisplayUri(path), revision);
         const size = sizes?.[index];
         const ratio = knownRatio(size?.width, size?.height);
         const aspect = ratio == null ? 16 / 9 : Math.max(ratio, TIMELINE_ASPECT_MIN);
@@ -72,7 +79,7 @@ export function TimelineImages({
               <Image
                 accessible={false}
                 importantForAccessibility="no"
-                source={{ uri: withImageRevision(imageDisplayUri(path), revision) }}
+                source={{ uri }}
                 resizeMode={ratio == null ? 'cover' : 'contain'}
                 fadeDuration={0}
                 style={{ width: '100%', height: '100%' }}
@@ -81,7 +88,7 @@ export function TimelineImages({
           </Pressable>
         );
       })}
-      <OriginalViewer uri={open ? withImageRevision(imageDisplayUri(open), revision) : null} onClose={() => setOpen(null)} />
+      <OriginalViewer uri={open ? (uris[paths.indexOf(open)] ?? withImageRevision(imageDisplayUri(open), revision)) : null} onClose={() => setOpen(null)} />
     </View>
   );
 }

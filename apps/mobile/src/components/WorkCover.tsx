@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { imageDisplayUri } from '@/images/files';
-import { withImageRevision } from '@/images/uriRevision';
+import { logDisplayedImage, withImageRevision } from '@/images/uriRevision';
 import { workInitial } from '@/list/works';
 import { usePx } from '@/theme/scale';
 
@@ -30,6 +30,7 @@ export function WorkCover({
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
+    if (path) logDisplayedImage(withImageRevision(imageDisplayUri(path), revision));
   }, [path, revision]);
   const showImage = path != null && path.length > 0 && !failed;
   return (
