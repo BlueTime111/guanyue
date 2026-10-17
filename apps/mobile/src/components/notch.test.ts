@@ -238,7 +238,7 @@ describe('票根缺口', () => {
     const list = renderIn(
       scheme,
       createElement(ListWorkRow, {
-        work: { id: 'w1', title: '无职转生', type: 'MANGA', createdAt: when, entryCount: 0, latestRecordedAt: null, latestNote: null },
+        work: { id: 'w1', title: '无职转生', type: 'MANGA', createdAt: when, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null },
         sortAdded: false,
         now: when,
         timeZone: 'Asia/Shanghai',

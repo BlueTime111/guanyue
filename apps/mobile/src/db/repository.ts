@@ -191,12 +191,16 @@ export interface WorkSummaryRow extends Work {
   entryCount: number;
   latestRecordedAt: number | null;
   latestNote: string | null;
+  latestCoverPath: string | null;
+  latestCoverRevision: number | null;
 }
 
 interface SummarySql extends WorkRow {
   entry_count: number;
   latest_recorded_at: number | null;
   latest_note: string | null;
+  latest_cover_path: string | null;
+  latest_cover_revision: number | null;
 }
 
 export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummaryRow[]> {
@@ -205,7 +209,17 @@ export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummary
       w.*,
       (SELECT COUNT(*) FROM entries e WHERE e.work_id = w.id) AS entry_count,
       (SELECT e.recorded_at FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS latest_recorded_at,
-      (SELECT e.note FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS latest_note
+      (SELECT e.note FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS latest_note,
+      (SELECT e.updated_at FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS latest_cover_revision,
+      (
+        SELECT ei.path
+        FROM entry_images ei
+        WHERE ei.entry_id = (
+          SELECT e.id FROM entries e WHERE e.work_id = w.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1
+        )
+        ORDER BY ei.position ASC
+        LIMIT 1
+      ) AS latest_cover_path
     FROM works w
   `);
   return rows.map((row) => ({
@@ -213,6 +227,8 @@ export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummary
     entryCount: row.entry_count,
     latestRecordedAt: row.latest_recorded_at,
     latestNote: row.latest_note,
+    latestCoverPath: row.latest_cover_path,
+    latestCoverRevision: row.latest_cover_revision,
   }));
 }
 

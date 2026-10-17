@@ -7,7 +7,7 @@ import { minimalJpeg } from '@/images/pixels';
 
 import { initDatabase } from './migrate';
 import { openMemoryDatabase } from './memory-sqlite';
-import { countEntries, deleteEntry, deleteWork, getEntry, getMeta, getWork, insertEntry, insertWork, insertWorkOnce, queryTimeline, readLibrary, replaceLibrary, saveEntryEdit, setMeta, updateEntryNote, updateWork } from './repository';
+import { countEntries, deleteEntry, deleteWork, getEntry, getMeta, getWork, insertEntry, insertWork, insertWorkOnce, listWorkSummaries, queryTimeline, readLibrary, replaceLibrary, saveEntryEdit, setMeta, updateEntryNote, updateWork } from './repository';
 
 const work = {
   id: 'w1',
@@ -335,6 +335,99 @@ describe('作品和记录', () => {
       [{ id: 'e1', workId: 'w1', note: '', recordedAt: 20, updatedAt: 20, images: ['images/e1/0.jpg'] }],
     );
     expect((await getEntry(db, 'e1'))?.images).toEqual(['images/e1/0.jpg']);
+    sqlite.close();
+  });
+
+  it('COVER-01 封面只取最近一条记录的第一张图，这一条没图就不往前找', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertWork(db, { ...work, id: 'w2', title: '更早有图' });
+    await insertWork(db, { ...work, id: 'w3', title: '没有记录' });
+    await insertEntry(db, {
+      id: 'old',
+      workId: 'w1',
+      note: '旧',
+      recordedAt: 10,
+      updatedAt: 10,
+      images: ['images/old/first.jpg', 'images/old/second.jpg'],
+    });
+    await insertEntry(db, {
+      id: 'new',
+      workId: 'w1',
+      note: '新',
+      recordedAt: 30,
+      updatedAt: 30,
+      images: ['images/new/second.jpg', 'images/new/first.jpg'],
+    });
+    await insertEntry(db, {
+      id: 'earlier-pic',
+      workId: 'w2',
+      note: '有图',
+      recordedAt: 10,
+      updatedAt: 10,
+      images: ['images/w2/old.jpg'],
+    });
+    await insertEntry(db, {
+      id: 'latest-empty',
+      workId: 'w2',
+      note: '没图',
+      recordedAt: 40,
+      updatedAt: 40,
+    });
+
+    const listed = await listWorkSummaries(db);
+    const byId = new Map(listed.map((item) => [item.id, item]));
+    expect(byId.get('w1')?.latestCoverPath).toBe('images/new/second.jpg');
+    expect(byId.get('w1')?.latestCoverRevision).toBe(30);
+    expect(byId.get('w2')?.latestCoverPath).toBeNull();
+    expect(byId.get('w2')?.latestNote).toBe('没图');
+    expect(byId.get('w3')?.latestCoverPath).toBeNull();
+    expect(byId.get('w3')?.latestCoverRevision).toBeNull();
+    sqlite.close();
+  });
+
+  it('COVER-03 删记录、换图、调顺序、整库恢复之后封面跟着变', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    await insertEntry(db, {
+      id: 'e1',
+      workId: 'w1',
+      note: '先',
+      recordedAt: 10,
+      updatedAt: 10,
+      images: ['images/e1/old.jpg'],
+    });
+    await insertEntry(db, {
+      id: 'e2',
+      workId: 'w1',
+      note: '后',
+      recordedAt: 20,
+      updatedAt: 20,
+      images: ['images/e2/a.jpg', 'images/e2/b.jpg'],
+    });
+    expect((await listWorkSummaries(db))[0]?.latestCoverPath).toBe('images/e2/a.jpg');
+
+    await saveEntryEdit(db, 'e2', '后', ['images/e2/b.jpg', 'images/e2/a.jpg'], 21);
+    expect((await listWorkSummaries(db))[0]?.latestCoverPath).toBe('images/e2/b.jpg');
+    expect((await listWorkSummaries(db))[0]?.latestCoverRevision).toBe(21);
+
+    await saveEntryEdit(db, 'e2', '后', ['images/e2/fresh.jpg'], 22);
+    expect((await listWorkSummaries(db))[0]?.latestCoverPath).toBe('images/e2/fresh.jpg');
+
+    await deleteEntry(db, 'e2');
+    expect((await listWorkSummaries(db))[0]?.latestCoverPath).toBe('images/e1/old.jpg');
+
+    await replaceLibrary(
+      db,
+      [work],
+      [{ id: 'e9', workId: 'w1', note: '恢复', recordedAt: 50, updatedAt: 90, images: ['images/restored/cover.jpg'] }],
+    );
+    const restored = (await listWorkSummaries(db))[0];
+    expect(restored?.latestCoverPath).toBe('images/restored/cover.jpg');
+    expect(restored?.latestCoverRevision).toBe(90);
+    expect(restored?.latestCoverPath).not.toBe('images/e1/old.jpg');
     sqlite.close();
   });
 });

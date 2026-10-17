@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react';
+import { Image, Text, View } from 'react-native';
+
+import { imageDisplayUri } from '@/images/files';
+import { workInitial } from '@/list/works';
+import { usePx } from '@/theme/scale';
+
+export const COVER_SIZE = 40;
+export const COVER_RADIUS = 9;
+/** 1px 内描边。浅色照片和卡片分开，首字方块不加。 */
+export const COVER_STROKE_LIGHT = 'rgba(0,0,0,0.10)';
+export const COVER_STROKE_DARK = 'rgba(255,255,255,0.09)';
+
+/** 列表存根里的 40×40。有图就 cover 裁成正方形；没有或读失败则首字方块。加载时只留类型色底。 */
+export function WorkCover({
+  title,
+  path,
+  revision,
+  background,
+  foreground,
+  stroke,
+}: {
+  title: string;
+  path: string | null;
+  revision: number | null;
+  background: string;
+  foreground: string;
+  stroke: string;
+}) {
+  const px = usePx();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [path, revision]);
+  const showImage = path != null && path.length > 0 && !failed;
+  return (
+    <View
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        width: COVER_SIZE,
+        height: COVER_SIZE,
+        borderRadius: COVER_RADIUS,
+        backgroundColor: background,
+        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
+      {showImage ? (
+        <Image
+          key={`${path}:${revision ?? 0}`}
+          accessible={false}
+          importantForAccessibility="no"
+          source={{ uri: imageDisplayUri(path), cache: 'reload' }}
+          resizeMode="cover"
+          fadeDuration={0}
+          onError={() => setFailed(true)}
+          style={{ width: COVER_SIZE, height: COVER_SIZE }}
+        />
+      ) : (
+        <Text style={{ fontSize: px(18), fontWeight: '700', color: foreground }}>{workInitial(title)}</Text>
+      )}
+      {showImage ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+            borderRadius: COVER_RADIUS,
+            borderWidth: 1,
+            borderColor: stroke,
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}

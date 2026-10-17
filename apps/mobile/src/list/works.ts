@@ -7,6 +7,10 @@ export interface WorkSummary extends Work {
   entryCount: number;
   latestRecordedAt: number | null;
   latestNote: string | null;
+  /** 最近一条记录的第一张图。这一条没有图就是 null，不往更早的记录找。 */
+  latestCoverPath: string | null;
+  /** 最近一条记录的 updatedAt。封面图 key 带上它，避免同路径换文件后仍画出旧图。 */
+  latestCoverRevision: number | null;
 }
 
 export const SORT_LABEL: Record<WorksSort, string> = {

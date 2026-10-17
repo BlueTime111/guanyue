@@ -13,12 +13,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 import { EntryImages } from '@/components/EntryImages';
+import { COVER_STROKE_DARK, COVER_STROKE_LIGHT, WorkCover } from '@/components/WorkCover';
 import { Icon } from '@/components/Icon';
 import { EmptyTicketSketch, Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { leadingHead, MORE_LINE_RESERVE, moreFloatingHitSlop } from '@/list/foldYield';
 import { foldToggleBox, WORK_NAME_VISUAL_GAP, workNameHitRect } from '@/list/hitArea';
 import { INLINE_CHEVRON, INLINE_DOT, inlineChevronDot, tailFitsInline, unbreakable } from '@/list/miniTail';
-import { workInitial, type WorkSummary } from '@/list/works';
+import { type WorkSummary } from '@/list/works';
 import { MeasureText } from '@/text/lines';
 import { STUB_CLOCK_TEXT, STUB_DATE_TEXT, STUB_TEXT_INSET } from '@/text/stubClock';
 import { useFontScale, usePx, useType } from '@/theme/scale';
@@ -116,7 +117,7 @@ export function ListWorkRow({
   timeZone: string;
   onPress: () => void;
 }) {
-  const { palette } = useTheme();
+  const { palette, scheme } = useTheme();
   const serif = useSerif();
   const px = usePx();
   const longName = countGraphemes(work.title) > 24;
@@ -145,11 +146,14 @@ export function ListWorkRow({
         palette={palette}
         backgroundColor={pressed ? palette.surfacePressed : palette.card}
         stub={
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 40, height: 40, borderRadius: 9, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontSize: px(18), fontWeight: '700', color: colors.fg }}>
-              {workInitial(work.title)}
-            </Text>
-          </View>
+          <WorkCover
+            title={work.title}
+            path={work.latestCoverPath}
+            revision={work.latestCoverRevision}
+            background={colors.bg}
+            foreground={colors.fg}
+            stroke={scheme === 'dark' ? COVER_STROKE_DARK : COVER_STROKE_LIGHT}
+          />
         }
         body={
           <View>
