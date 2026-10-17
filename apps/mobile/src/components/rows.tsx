@@ -13,6 +13,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 import { EntryImages } from '@/components/EntryImages';
+import { TimelineImages } from '@/components/TimelineImages';
 import { COVER_STROKE_DARK, COVER_STROKE_LIGHT, WorkCover } from '@/components/WorkCover';
 import { Icon } from '@/components/Icon';
 import { EmptyTicketSketch, Postmark, TicketCard, WaveRule } from '@/components/Ticket';
@@ -569,7 +570,7 @@ export function TimelineTicket({
                   }
                 />
               ) : null}
-              <EntryImages paths={images} sizes={imageSizes} />
+              <TimelineImages paths={images} sizes={imageSizes} />
             </View>
             <Pressable
               accessibilityRole="link"

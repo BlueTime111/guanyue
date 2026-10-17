@@ -1,0 +1,130 @@
+import { createElement } from 'react';
+
+jest.mock('react-native', () => {
+  const { createElement: h } = require('react');
+  const host = (name: string) => (props: { children?: unknown }) => h(name, props, props.children);
+  const Pressable = (props: { children?: unknown; style?: unknown }) => h('Pressable', props, props.children);
+  return {
+    Image: host('Image'),
+    Text: host('Text'),
+    View: host('View'),
+    Pressable,
+    Modal: (props: { visible?: boolean; children?: unknown }) => (props.visible ? h('Modal', props, props.children) : null),
+    PanResponder: { create: (handlers: unknown) => ({ panHandlers: handlers }) },
+    useWindowDimensions: () => ({ width: 1080, height: 2400, scale: 2.625, fontScale: 1 }),
+  };
+});
+jest.mock('@/theme/Theme', () => ({
+  useTheme: () => ({ palette: { imgMat: '#ECE8DE' } }),
+}));
+jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => `file:///${path}` }));
+
+const renderer = require('react-test-renderer');
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const { TimelineImages } = require('./TimelineImages');
+const { EntryImages } = require('./EntryImages');
+
+type Frame = {
+  props: {
+    style?: { aspectRatio?: number; backgroundColor?: string; borderRadius?: number; overflow?: string; height?: number; width?: unknown };
+    resizeMode?: string;
+    fadeDuration?: number;
+    accessibilityRole?: string;
+    accessibilityLabel?: string;
+    onPress?: () => void;
+    source?: { uri?: string };
+    children?: unknown;
+  };
+};
+
+function frames(tree: { root: { findAllByType: (type: string) => Frame[] } }) {
+  return tree.root.findAllByType('View').filter((node: Frame) => node.props.style?.aspectRatio != null);
+}
+
+describe('时间线插图', () => {
+  const samples = [
+    { name: '16:9', width: 1600, height: 900, aspect: 16 / 9 },
+    { name: '4:3', width: 1600, height: 1200, aspect: 4 / 3 },
+    { name: '1:1', width: 800, height: 800, aspect: 1 },
+    { name: '4:5', width: 800, height: 1000, aspect: 0.8 },
+    { name: '3:4', width: 750, height: 1000, aspect: 0.8 },
+    { name: '9:19.5', width: 900, height: 1950, aspect: 0.8 },
+  ];
+
+  it('IMG-01 图框 aspectRatio = max(r, 0.8)，contain，圆角 12，img-mat，无角标', () => {
+    let tree: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(
+        createElement(TimelineImages, {
+          paths: samples.map((item) => `images/e/${item.name}.jpg`),
+          sizes: samples.map((item) => ({ width: item.width, height: item.height })),
+        }),
+      );
+    });
+    const boxes = frames(tree!);
+    expect(boxes.map((node) => node.props.style?.aspectRatio)).toEqual(samples.map((item) => item.aspect));
+    for (const box of boxes) {
+      expect(box.props.style?.overflow).toBe('hidden');
+      expect(box.props.style?.borderRadius).toBe(12);
+      expect(box.props.style?.backgroundColor).toBe('#ECE8DE');
+      expect(box.props.style?.width).toBe('100%');
+      expect(box.props.style?.height).toBeUndefined();
+    }
+    const images = tree!.root.findAllByType('Image');
+    expect(images.map((node) => node.props.resizeMode)).toEqual(samples.map(() => 'contain'));
+    expect(images.every((node) => node.props.fadeDuration === 0)).toBe(true);
+    const buttons = tree!.root.findAllByType('Pressable');
+    expect(buttons).toHaveLength(samples.length);
+    for (const button of buttons) {
+      expect(button.props.accessibilityRole).toBe('imagebutton');
+      expect(button.props.accessibilityLabel).toBe('图片，点按查看大图');
+    }
+    expect(tree!.root.findAllByType('Text').map((node) => String(node.props.children ?? '')).join('')).not.toContain('查看原图');
+    renderer.act(() => tree.unmount());
+  });
+
+  it('IMG-03 点开是整张原图；9:19.5 在详情页仍按真实比例，不收到 0.8', () => {
+    let timeline: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
+    let detail: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
+    renderer.act(() => {
+      timeline = renderer.create(
+        createElement(TimelineImages, { paths: ['images/e/long.jpg'], sizes: [{ width: 900, height: 1950 }] }),
+      );
+      detail = renderer.create(
+        createElement(EntryImages, { paths: ['images/e/long.jpg'], sizes: [{ width: 900, height: 1950 }] }),
+      );
+    });
+    expect(frames(timeline!)[0]?.props.style?.aspectRatio).toBeCloseTo(0.8);
+    expect(timeline!.root.findAllByType('Image')[0]?.props.resizeMode).toBe('contain');
+    expect(frames(detail!)[0]?.props.style?.aspectRatio).toBeCloseTo(900 / 1950);
+    expect(detail!.root.findAllByType('Image')[0]?.props.resizeMode).toBe('cover');
+    expect(timeline!.root.findAllByType('Modal')).toHaveLength(0);
+    renderer.act(() => {
+      timeline!.root.findAllByType('Pressable')[0]?.props.onPress?.();
+    });
+    const opened = timeline!.root.findAllByType('Modal');
+    expect(opened).toHaveLength(1);
+    const full = timeline!.root.findAllByType('Image').find((node) => node.props.source?.uri === 'file:///images/e/long.jpg' && node.props.resizeMode === 'contain');
+    expect(full).toBeTruthy();
+    expect(timeline!.root.findAllByType('Pressable').some((node) => node.props.accessibilityLabel === '关闭')).toBe(true);
+    renderer.act(() => {
+      timeline.unmount();
+      detail.unmount();
+    });
+  });
+
+  it('宽高未知先 16:9 cover，补到 9:19.5 后换成 0.8 contain', () => {
+    let tree: { root: { findAllByType: (type: string) => Frame[] }; update: (node: unknown) => void; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(createElement(TimelineImages, { paths: ['images/e/a.jpg'] }));
+    });
+    expect(frames(tree!)[0]?.props.style?.aspectRatio).toBeCloseTo(16 / 9);
+    expect(tree!.root.findAllByType('Image')[0]?.props.resizeMode).toBe('cover');
+    renderer.act(() => {
+      tree.update(createElement(TimelineImages, { paths: ['images/e/a.jpg'], sizes: [{ width: 900, height: 1950 }] }));
+    });
+    expect(frames(tree!)[0]?.props.style?.aspectRatio).toBeCloseTo(0.8);
+    expect(tree!.root.findAllByType('Image')[0]?.props.resizeMode).toBe('contain');
+    renderer.act(() => tree.unmount());
+  });
+});

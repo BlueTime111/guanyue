@@ -6,7 +6,7 @@ import { ImageFrame } from '@/images/frame';
 import { imageDisplayUri } from '@/images/files';
 import { useTheme } from '@/theme/Theme';
 
-/** 正文区全宽。图框比例 = entryImageAspect，圆角按框高收。r < 0.4 时 contain 并留 img-mat。从第 2 张起间距 8。 */
+/** 详情页正文区全宽。图框比例 = entryImageAspect，圆角按框高收。r < 0.4 时 contain 并留 img-mat。时间线不用这个组件。 */
 export function EntryImages({ paths, sizes }: { paths: readonly string[]; sizes?: readonly ({ width?: number | null; height?: number | null } | null)[] }) {
   const { palette } = useTheme();
   const [frameHeights, setFrameHeights] = useState<readonly number[]>([]);
