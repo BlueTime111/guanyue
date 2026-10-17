@@ -122,13 +122,30 @@ function pressBackup(tree: any) {
   });
 }
 
+describe('路由目录里不能放测试', () => {
+  it('src/app 下没有 *.test，否则开发版会把它当成页面并弹出黄色警告条', () => {
+    const { readdirSync } = require('fs');
+    const { join } = require('path');
+    const found: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const next = join(dir, entry.name);
+        if (entry.isDirectory()) walk(next);
+        else if (/\.test\.[jt]sx?$/.test(entry.name)) found.push(next);
+      }
+    };
+    walk(join(process.cwd(), 'src/app'));
+    expect(found).toEqual([]);
+  });
+});
+
 describe('A49 空库也能恢复备份', () => {
   beforeEach(() => {
     pushed.length = 0;
   });
 
   it('A49 空库首页能找到「更多」并进入数据与备份，同时没有「调整」', async () => {
-    const { default: WorksScreen } = require('./index');
+    const { default: WorksScreen } = require('../app/index');
     let tree: any;
     await act(async () => {
       tree = TR.create(createElement(WorksScreen));
@@ -150,7 +167,7 @@ describe('A49 空库也能恢复备份', () => {
   });
 
   it('A49 时间线空状态能找到「更多」并进入数据与备份', async () => {
-    const { default: TimelineScreen } = require('./timeline');
+    const { default: TimelineScreen } = require('../app/timeline');
     let tree: any;
     await act(async () => {
       tree = TR.create(createElement(TimelineScreen));
