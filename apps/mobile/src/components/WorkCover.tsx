@@ -7,9 +7,7 @@ import { usePx } from '@/theme/scale';
 
 export const COVER_SIZE = 40;
 export const COVER_RADIUS = 9;
-/** 1px 内描边。浅色照片和卡片分开，首字方块不加。 */
-export const COVER_STROKE_LIGHT = 'rgba(0,0,0,0.10)';
-export const COVER_STROKE_DARK = 'rgba(255,255,255,0.09)';
+export { COVER_STROKE_DARK, COVER_STROKE_LIGHT } from '@/theme/palette';
 
 /** 列表存根里的 40×40。有图就 cover 裁成正方形；没有或读失败则首字方块。加载时只留类型色底。 */
 export function WorkCover({

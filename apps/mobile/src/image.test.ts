@@ -92,7 +92,7 @@ describe('编辑页高度', () => {
       const cell = Math.floor((imageWidth - 16) / 3);
       expect(editImageBlockHeight(imageWidth, 3)).toBe(cell + 48);
       expect(editImageBlockHeight(imageWidth, 3)).toBeLessThan(imageWidth);
-      expect(recordFormContentHeight(screen.width, 3) - recordFormContentHeight(screen.width, 0)).toBe(editImageBlockHeight(imageWidth, 3));
+      expect(recordFormContentHeight(screen.width, 3) - recordFormContentHeight(screen.width, 0)).toBe(48);
     }
     expect(360 - 16 * 2 - 18 * 2 - 2).toBe(290);
     expect(Math.floor((290 - 16) / 3)).toBe(91);

@@ -1,5 +1,7 @@
 import { ASPECT_MAX, ASPECT_MIN, clampAspect, FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH, type ImageSize } from '@guanyue/shared';
 
+import { PAPER_MIN_ROWS } from '@/text/paperPitch';
+
 export { ASPECT_MAX, ASPECT_MIN, clampAspect, FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH };
 export type { ImageSize };
 
@@ -183,9 +185,18 @@ export function editImageBlockHeight(contentWidth: number, count: number): numbe
   return rows * (cell + move) + Math.max(0, rows - 1) * EDIT_IMAGE_GAP;
 }
 
+/** 记下这一刻的图片行。未满 3 张时添加格和缩略图同一行，不另加高度。两张及以上才有前移/后移。 */
+export function recordImageRowHeight(contentWidth: number, count: number): number {
+  if (!(contentWidth > 0) || count < 0) return 0;
+  const cell = Math.floor((contentWidth - EDIT_IMAGE_GAP * (EDIT_IMAGE_COLUMNS - 1)) / EDIT_IMAGE_COLUMNS);
+  if (!(cell > 0)) return 0;
+  const move = count >= 2 ? EDIT_MOVE_HIT : 0;
+  return cell + move;
+}
+
 /**
- * 字号 1.0、键盘收起时记录页内容高（不含状态栏）。
- * 图片区宽扣掉编辑卡片左右各 1px 边框，和 onLayout 量到的宽度一致。前移/后移按并排的 48 高，不按大字号上下排。
+ * 字号 1.0、键盘收起、正文为空时记录页内容高（不含状态栏）。
+ * 纸最少 3 行。图片行含添加格。满 3 张没有添加格，但有前移/后移。
  */
 export function recordFormContentHeight(screenWidth: number, imageCount: number): number {
   const imageWidth = screenWidth - 16 * 2 - 18 * 2 - 2;
@@ -195,13 +206,13 @@ export function recordFormContentHeight(screenWidth: number, imageCount: number)
   const perforation = 16;
   const typeRow = 14 + 24;
   const paperLabel = 12 + 12 + 2;
-  const paper = 30 * 7;
-  const paperFoot = 10 + 17 + 14;
-  const images = editImageBlockHeight(imageWidth, imageCount);
+  const paper = 30 * PAPER_MIN_ROWS;
+  const paperFoot = 22 + 18;
+  const imageGap = 20;
+  const images = recordImageRowHeight(imageWidth, imageCount);
   const imagePad = 16;
-  const addButton = 8 + 48;
   const save = 16 + 52;
-  return appBar + cardTop + time + perforation + typeRow + paperLabel + paper + paperFoot + images + imagePad + addButton + save;
+  return appBar + cardTop + time + perforation + typeRow + paperLabel + paper + paperFoot + imageGap + images + imagePad + save;
 }
 
 export function moveDraftImage<T>(list: readonly T[], index: number, direction: -1 | 1): T[] {

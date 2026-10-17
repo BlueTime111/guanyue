@@ -211,6 +211,9 @@ describe('qa14 按钮跟着键盘', () => {
   it('键盘弹起时按钮距键盘上沿 12，收起 = insets.bottom + 16；窗口底边距还要加上键盘高度', () => {
     expect(dock.dockedButtonGap(300, INSET)).toBe(12);
     expect(dock.dockedButtonGap(0, INSET)).toBe(INSET + 16);
+    expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400 })).toBe(80);
+    expect(dock.keyboardRevealOffset({ cursorY: 100, imageBottom: 700, viewport: 300 })).toBe(92);
+    expect(dock.keyboardRevealOffset({ cursorY: 40, imageBottom: 80, viewport: 0 })).toBe(0);
     expect(dock.dockedButtonOffset(300, INSET)).toBe(312);
     expect(dock.dockedButtonOffset(0, INSET)).toBe(INSET + 16);
   });
@@ -353,7 +356,7 @@ describe('qa14 按钮跟着键盘', () => {
     [1, 31],
     [1.3, 36],
     [2, 34],
-  ])('记录页 %s×：lineHeight 是 30，横线间距来自实测，7 行纸放下 7 行', async (scale, measured) => {
+  ])('记录页 %s×：lineHeight 是 30，横线间距来自实测，空纸最少 3 行', async (scale, measured) => {
     let tree: any;
     await act(async () => {
       tree = TR.create(
@@ -379,15 +382,15 @@ describe('qa14 按钮跟着键盘', () => {
     expect(probeStyle.opacity).toBe(0);
     expect(probe.props.accessibilityElementsHidden).toBe(true);
     expect(probe.props.importantForAccessibility).toBe('no-hide-descendants');
-    expect(flat(note.parent.props.style).height).toBeCloseTo(30 * scale * 7);
+    expect(flat(note.parent.props.style).height).toBeCloseTo(30 * scale * 3);
     act(() => {
       probe.props.onTextLayout({ nativeEvent: { lines: [{ height: measured, text: '字' }] } });
     });
-    expect(flat(note.parent.props.style).height).toBeCloseTo(measured * 7);
-    expect(flat(note.props.style).height).toBeCloseTo(measured * 7);
+    expect(flat(note.parent.props.style).height).toBeCloseTo(measured * 3);
+    expect(flat(note.props.style).height).toBeCloseTo(measured * 3);
     expect(flat(note.props.style).lineHeight).toBe(30);
     const guides = note.parent.findAll((node: any) => node.type === 'View' && flat(node.props.style).position === 'absolute');
-    expect(guides).toHaveLength(7);
+    expect(guides).toHaveLength(3);
     guides.forEach((guide: any, index: number) => {
       expect(flat(guide.props.style).top).toBeCloseTo(measured * (index + 1) - 1);
     });
@@ -399,6 +402,40 @@ describe('qa14 按钮跟着键盘', () => {
       expect(buttonGap(tree, '保存记录')).toBe(12);
       expect(tree.root.findByProps({ accessibilityLabel: '保存记录' })).toBeTruthy();
     }
+  });
+
+  it('REC-01 正文变高到 10 行就停住，再长只在框里滚', async () => {
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: 1 }, createElement(RecordForm, { workId: 'w1' }))));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const note = () => tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' });
+    const measure = () => tree.root.findByProps({ testID: 'paper-note-lines' });
+    expect(flat(note().parent.props.style).height).toBeCloseTo(90);
+    expect(note().props.scrollEnabled).toBe(false);
+    expect(note().props.placeholder).toBe('写一句话吧（可不填）');
+    const lines = (count: number) => Array.from({ length: count }, () => ({ text: '字', width: 10, chars: 1 }));
+    act(() => {
+      note().props.onChangeText('五行字');
+    });
+    act(() => {
+      measure().props.onLines(lines(5));
+    });
+    expect(flat(note().parent.props.style).height).toBeCloseTo(150);
+    expect(note().props.scrollEnabled).toBe(false);
+    act(() => {
+      measure().props.onLines(lines(12));
+    });
+    expect(flat(note().parent.props.style).height).toBeCloseTo(300);
+    expect(note().props.scrollEnabled).toBe(true);
+    const guides = note().parent.findAll((node: any) => node.type === 'View' && flat(node.props.style).position === 'absolute');
+    expect(guides).toHaveLength(10);
+    expect(tree.root.findByProps({ accessibilityLabel: '添加图片' })).toBeTruthy();
+    expect(tree.root.findAll((node: any) => node.props?.accessibilityLabel === '添加图片，暂不可用，每条记录最多 3 张')).toHaveLength(0);
   });
 
   it('安卓 softwareKeyboardLayoutMode 仍是 resize；两端 KeyboardAvoidingView 都是 padding', () => {
@@ -436,60 +473,60 @@ describe('qa14 按钮跟着键盘', () => {
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 40, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 3);
     mockBridge.windowWidth = 320;
     await act(async () => {
       tree.update(mount('light', 1));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 3);
     const stale = probe().props.onTextLayout;
     mockBridge.windowWidth = 280;
     await act(async () => {
       stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
       tree.update(mount('light', 1));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 3);
     await act(async () => {
       tree.update(mount('dark', 1));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(32 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(32 * 3);
     const beforeScale = probe().props.onTextLayout;
     await act(async () => {
       beforeScale({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
       tree.update(mount('dark', 1.3));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 3);
     act(() => {
       beforeScale({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36.2, text: '字' }] } });
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 7);
-    expect(paperHeight()).toBeCloseTo(36 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 3);
+    expect(paperHeight()).toBeCloseTo(36 * 3);
   });
 
   it('深浅色变化后行高测量被去重，探针换 key 重挂载后仍能重新量到', async () => {
@@ -522,7 +559,7 @@ describe('qa14 按钮跟着键盘', () => {
     expect(input().props.value).toBe('还没保存');
     const inputMount = input().props.mountId;
     const inputKey = reactKey(input());
-    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 3);
     const keyBefore = reactKey(probe());
     const stale = probe().props.onTextLayout;
     await act(async () => {
@@ -530,7 +567,7 @@ describe('qa14 按钮跟着键盘', () => {
       stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
       tree.update(mount('dark'));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     expect(reactKey(probe())).not.toBe(keyBefore);
     expect(input().props.mountId).toBe(inputMount);
     expect(input().props.value).toBe('还没保存');
@@ -545,11 +582,11 @@ describe('qa14 按钮跟着键盘', () => {
     act(() => {
       stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 38, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(38 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(38 * 3);
     expect(input().props.value).toBe('还没保存');
     mockBridge.windowWidth = 393;
   });

@@ -50,22 +50,20 @@ describe('记录表单添加图片', () => {
   const source = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
   const thumbs = readFileSync(join(process.cwd(), 'src/screens/DraftThumbs.tsx'), 'utf8');
 
-  it('IMG-17 按钮写添加图片，调顺序是前移和后移', () => {
-    const start = source.indexOf('accessibilityLabel={addButton.accessibilityLabel}');
-    const button = source.slice(start, source.indexOf('>添加图片</Text>', start));
-    expect(source).toContain('addImageButtonState(images.length)');
-    expect(button).toContain('accessibilityLabel={addButton.accessibilityLabel}');
-    expect(button).toContain('pressed ? palette.text2 : palette.text3');
-    expect(button).toContain('borderColor: addButton.greyed ? ink');
-    expect(button).toContain('palette.text2');
-    expect(button).not.toContain('disabled');
-    expect(button).not.toContain('accessibilityState');
-    expect(button).not.toContain('accessibilityHint');
+  it('IMG-17 添加图片是虚线格，调顺序是前移和后移', () => {
+    const cell = thumbs.slice(thumbs.indexOf('accessibilityLabel="添加图片"'), thumbs.indexOf('>添加图片</Text>'));
+    expect(cell).toContain("borderStyle: 'dashed'");
+    expect(cell).toContain('palette.perf');
+    expect(cell).toContain('palette.surfacePressed');
+    expect(cell).toContain('IMAGE_DISPLAY_RADIUS_DP');
+    expect(cell).not.toContain('disabled');
+    expect(cell).not.toContain('accessibilityState');
+    expect(thumbs).toContain('images.length < IMAGE_MAX_PER_RECORD');
     expect(thumbs).toContain('>前移</Text>');
     expect(thumbs).toContain('>后移</Text>');
     expect(thumbs).toContain('>×</Text>');
     expect(thumbs).toContain('accessibilityLabel={`删除第 ${order} 张图片`}');
-    expect(source).toContain('palette.surfacePressed');
+    expect(thumbs).toContain('REMOVE_BADGE_DIAMETER');
     expect(source).toContain('imagePickFailureMessage');
     const failure = source.slice(source.indexOf('if (picked.failure)'), source.indexOf('leave(picking)'));
     expect(failure).toContain('imagePickFailureMessage');
@@ -76,7 +74,10 @@ describe('记录表单添加图片', () => {
     expect(source + thumbs).not.toContain('>上移</Text>');
     expect(source + thumbs).not.toContain('>下移</Text>');
     expect(source).toContain("message: '每条记录最多 3 张'");
-    expect(source).toContain('>添加图片</Text>');
+    expect(source).not.toContain('>添加图片</Text>');
+    expect(thumbs).toContain('>添加图片</Text>');
+    expect(source).toContain('paperRowCount');
+    expect(source).toContain('keyboardRevealOffset');
   });
 
   it('详情和时间线交给同一份分享参数，票根不写已编辑', () => {

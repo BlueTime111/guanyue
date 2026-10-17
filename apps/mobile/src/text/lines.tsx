@@ -65,11 +65,13 @@ export function MeasureText({
   width,
   style,
   onLines,
+  testID,
 }: {
   text: string;
   width?: number;
   style?: StyleProp<TextStyle>;
   onLines: (lines: LaidOutLine[]) => void;
+  testID?: string;
 }): ReactNode {
   const ref = useRef<Text>(null);
   const onLinesRef = useRef(onLines);
@@ -96,6 +98,7 @@ export function MeasureText({
   return (
     <Text
       ref={ref}
+      testID={testID}
       accessible={false}
       importantForAccessibility="no"
       onTextLayout={(event) => {

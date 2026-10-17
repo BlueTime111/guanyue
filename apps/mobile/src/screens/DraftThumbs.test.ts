@@ -7,7 +7,11 @@ const mockFontScale = { value: 1 };
 jest.mock('react-native', () => {
   const { createElement: h } = require('react');
   const host = (name: string) => (props: { children?: unknown }) => h(name, props, props.children);
-  return { View: host('View'), Text: host('Text'), Pressable: host('Pressable'), Image: host('Image') };
+  const Pressable = (props: { children?: unknown; style?: unknown }) => {
+    const style = typeof props.style === 'function' ? props.style({ pressed: false }) : props.style;
+    return h('Pressable', { ...props, style }, props.children);
+  };
+  return { View: host('View'), Text: host('Text'), Pressable, Image: host('Image') };
 });
 jest.mock('@/theme/scale', () => ({
   useFontScale: () => mockFontScale.value,
@@ -20,6 +24,8 @@ jest.mock('@/theme/Theme', () => {
       imageMissing: '#ddd',
       text: '#232E28',
       card: '#FFFEFA',
+      perf: '#C9C1AF',
+      surfacePressed: '#E8E4DA',
     },
   };
   return {
@@ -30,6 +36,10 @@ jest.mock('@/theme/Theme', () => {
   };
 });
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => path }));
+jest.mock('@/components/Icon', () => {
+  const { createElement: h } = require('react');
+  return { Icon: (props: { children?: unknown }) => h('Icon', props) };
+});
 jest.mock('@/images/frame', () => {
   const { createElement: h } = require('react');
   return { ImageFrame: (props: { children?: unknown }) => h('ImageFrame', props) };
@@ -46,17 +56,18 @@ const images = [{ path: 'images/e/a.jpg' }, { path: 'images/e/b.jpg' }, { path: 
 /** 360 宽记录页图片区：屏宽 − 两侧卡片边距 − 两侧内边距。 */
 const CONTENT_WIDTH = 360 - 16 * 2 - 18 * 2;
 
-function render(fontScale = 1, width = CONTENT_WIDTH) {
+function render(fontScale = 1, width = CONTENT_WIDTH, next = images) {
   mockFontScale.value = fontScale;
   let tree: { root: { findAllByType: (type: string) => Styled[] }; unmount: () => void };
   renderer.act(() => {
     tree = renderer.create(
       createElement(DraftThumbs, {
-        images,
+        images: next,
         width,
         ink: '#3d7a5a',
         onMove: () => {},
         onRemove: () => {},
+        onAdd: () => {},
       }),
     );
   });
@@ -66,7 +77,7 @@ function render(fontScale = 1, width = CONTENT_WIDTH) {
 function removeBadges(tree: { root: { findAllByType: (type: string) => Styled[] } }) {
   return tree.root
     .findAllByType('View')
-    .filter((node) => node.props.style?.width === 28 && node.props.style?.height === 28)
+    .filter((node) => node.props.style?.width === 22 && node.props.style?.height === 22)
     .map((node) => ({
       backgroundColor: node.props.style?.backgroundColor,
       mark: node.findAllByType('Text')[0]?.props.style?.color,
@@ -285,5 +296,38 @@ describe('编辑页缩略图', () => {
       if (index === 1) expect(buttons).toHaveLength(2);
     });
     renderer.act(() => tree.unmount());
+  });
+
+  it('REC-02 添加图片是虚线方格，0 张在第一格，满 3 张消失；删除钮直径 22', () => {
+    const { REMOVE_BADGE_BACKGROUND, REMOVE_BADGE_DIAMETER, REMOVE_BADGE_HIT, lightPalette } = require('@/theme/palette');
+    theme.__setThemePalette(lightPalette);
+    const empty = render(1, CONTENT_WIDTH, []);
+    const add = empty.root.findAllByType('Pressable').find((node) => node.props.accessibilityLabel === '添加图片');
+    const cell = Math.floor((CONTENT_WIDTH - 16) / 3);
+    expect(add?.props.style).toMatchObject({
+      width: cell,
+      aspectRatio: 1,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderStyle: 'dashed',
+      borderColor: lightPalette.perf,
+      backgroundColor: 'transparent',
+    });
+    expect(empty.root.findAllByType('ImageFrame')).toHaveLength(0);
+    renderer.act(() => empty.unmount());
+
+    const full = render();
+    expect(full.root.findAllByType('Pressable').some((node) => node.props.accessibilityLabel === '添加图片')).toBe(false);
+    const remove = full.root.findAllByType('Pressable').find((node) => node.props.accessibilityLabel === '删除第 1 张图片');
+    expect(remove?.props.style).toMatchObject({ width: REMOVE_BADGE_HIT, height: REMOVE_BADGE_HIT });
+    const badge = full.root.findAllByType('View').find((node) => node.props.style?.width === REMOVE_BADGE_DIAMETER);
+    expect(badge?.props.style).toMatchObject({
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: REMOVE_BADGE_BACKGROUND,
+    });
+    expect(REMOVE_BADGE_BACKGROUND).toBe('rgba(35, 46, 40, 0.9)');
+    renderer.act(() => full.unmount());
   });
 });

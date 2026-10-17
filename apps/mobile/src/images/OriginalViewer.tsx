@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, PanResponder, Pressable, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 
+import { REMOVE_MARK_COLOR } from '@/theme/palette';
+import { useTheme } from '@/theme/Theme';
+
 function touchDistance(touches: readonly { pageX: number; pageY: number }[]): number {
   const first = touches[0];
   const second = touches[1];
@@ -11,6 +14,7 @@ function touchDistance(touches: readonly { pageX: number; pageY: number }[]): nu
 /** 整张原图。双指缩放，下滑或返回关闭。 */
 export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: () => void }) {
   const { width, height } = useWindowDimensions();
+  const { palette } = useTheme();
   const [scale, setScale] = useState(1);
   const [offsetY, setOffsetY] = useState(0);
   const scaleRef = useRef(1);
@@ -57,7 +61,7 @@ export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: 
 
   return (
     <Modal visible={uri != null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: '#000' }} {...responder.panHandlers}>
+      <View style={{ flex: 1, backgroundColor: palette.viewerScrim }} {...responder.panHandlers}>
         {uri ? (
           <Image
             accessible={false}
@@ -72,7 +76,7 @@ export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: 
           accessibilityLabel="关闭"
           onPress={onClose}
           style={{ position: 'absolute', top: 48, right: 16, minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: '#FFFFFF', fontSize: 16 }}>关闭</Text>
+          <Text style={{ color: REMOVE_MARK_COLOR, fontSize: 16 }}>关闭</Text>
         </Pressable>
       </View>
     </Modal>

@@ -31,6 +31,8 @@ export interface Palette {
   shareEdge: string;
   /** 票根投影。浅色沿用 1px 软影，深色沿用 2px 重影。 */
   ticketShadow: string;
+  /** 全屏原图底。不跟卡片色走。 */
+  viewerScrim: string;
   surface3: string;
   surfaceDisabled: string;
   lineRow: string;
@@ -81,6 +83,7 @@ export const lightPalette: Palette = {
   shareMat: '#E6E1D5',
   shareEdge: '#D6D0C1',
   ticketShadow: 'rgba(60, 50, 30, 0.06)',
+  viewerScrim: '#000000',
   surface3: '#2B3530',
   surfaceDisabled: '#EEEBE3',
   lineRow: '#ECE8DE',
@@ -131,6 +134,7 @@ export const darkPalette: Palette = {
   shareMat: '#0B0D10',
   shareEdge: '#3B434D',
   ticketShadow: 'rgba(0, 0, 0, 0.55)',
+  viewerScrim: '#000000',
   surface3: '#363E47',
   surfaceDisabled: '#1F242A',
   lineRow: '#2F363E',
@@ -158,6 +162,12 @@ export const darkPalette: Palette = {
 /** 编辑页删除钮。深浅色同一套：圆底 #232E28、不透明度 0.9，× 为白色，不跟着主题反色。 */
 export const REMOVE_BADGE_BACKGROUND = 'rgba(35, 46, 40, 0.9)';
 export const REMOVE_MARK_COLOR = '#FFFFFF';
+export const REMOVE_BADGE_DIAMETER = 22;
+export const REMOVE_BADGE_INSET = 6;
+export const REMOVE_BADGE_HIT = 48;
+/** 列表封面 1px 内描边。浅色照片和卡片分开。 */
+export const COVER_STROKE_LIGHT = 'rgba(0,0,0,0.10)';
+export const COVER_STROKE_DARK = 'rgba(255,255,255,0.09)';
 
 export type ColorScheme = 'light' | 'dark';
 

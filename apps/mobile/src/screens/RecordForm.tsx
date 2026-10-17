@@ -27,7 +27,7 @@ import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getWork } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
-import { IMAGE_MAX_PER_RECORD, addImageButtonState, coerceDraftImages, draftFromSaved, imagePickFailureMessage, moveDraftImage, removeDraftImage, sameImageList, takeIncomingImages, type DraftImage } from '@/image';
+import { IMAGE_MAX_PER_RECORD, coerceDraftImages, draftFromSaved, imagePickFailureMessage, moveDraftImage, removeDraftImage, sameImageList, takeIncomingImages, type DraftImage } from '@/image';
 import { EntryImageCleanupError, commitEntryImages } from '@/images/commit';
 import { removeImages } from '@/images/files';
 import { DraftThumbs } from '@/screens/DraftThumbs';
@@ -36,8 +36,8 @@ import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
-import { dockedButtonGap, useKeyboardHeight } from '@/keyboard/dock';
-import { paperBlockHeight, paperLineFallback } from '@/text/paperPitch';
+import { dockedButtonGap, keyboardRevealOffset, useKeyboardHeight } from '@/keyboard/dock';
+import { PAPER_MAX_ROWS, paperBlockHeight, paperLineFallback, paperRowCount } from '@/text/paperPitch';
 import { useFontScale, useMeasuredFirstLine, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
@@ -84,7 +84,38 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const paperFontSize = Platform.OS === 'web' ? 17 * fontScale : 17;
   const paperLineHeight = Platform.OS === 'web' ? 30 * fontScale : 30;
   const { height: linePitch, onTextLayout: onPaperLine, generation: paperLineGeneration } = useMeasuredFirstLine(paperLineFallback(30, fontScale));
-  const rows = keyboard ? 3 : 7;
+  const [noteLines, setNoteLines] = useState(1);
+  const [noteScrollLine, setNoteScrollLine] = useState(0);
+  const [viewport, setViewport] = useState(0);
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const paperRef = useRef<View>(null);
+  const imageRef = useRef<View>(null);
+  const rows = paperRowCount(noteLines);
+  const activeGuide = cursorLine - noteScrollLine;
+
+  useEffect(() => {
+    if (!keyboard || viewport <= 0) return;
+    const paper = paperRef.current;
+    const content = contentRef.current;
+    const image = imageRef.current;
+    const scroller = scrollRef.current;
+    if (!paper || !content || !image || !scroller || typeof paper.measureLayout !== 'function') return;
+    paper.measureLayout(
+      content,
+      (_x, y) => {
+        const cursorY = y + Math.min(cursorLine, rows - 1) * linePitch;
+        image.measureLayout(
+          content,
+          (_ix, iy, _iw, ih) => {
+            scroller.scrollTo({ y: keyboardRevealOffset({ cursorY, imageBottom: iy + ih, viewport }), animated: false });
+          },
+          () => {},
+        );
+      },
+      () => {},
+    );
+  }, [keyboard, cursorLine, linePitch, viewport, rows, noteLines, images.length]);
 
   useEffect(() => {
     let cancel = false;
@@ -246,7 +277,6 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const count = noteLiveCount(note);
   const tooLong = noteExceedsLimit(note);
   const shownTime = keyboard ? timeCompact : timeType;
-  const addButton = addImageButtonState(images.length);
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
@@ -257,7 +287,16 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         <Text style={{ flex: 1, textAlign: 'center', color: palette.text, fontSize: barType.fontSize, fontWeight: '700' }}>{editing ? '编辑记录' : '记下这一刻'}</Text>
         <View style={{ width: 48 }} />
       </View>
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 16 }}>
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        onLayout={(event) => {
+          const next = event.nativeEvent.layout.height;
+          setViewport((current) => (current === next ? current : next));
+        }}
+        contentContainerStyle={{ paddingBottom: 16 }}>
+      <View ref={contentRef} collapsable={false}>
       <AdmissionCard palette={palette}>
         <View style={{ paddingTop: 16, paddingRight: 16, paddingBottom: 14, paddingLeft: 18 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
@@ -289,7 +328,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           <Text style={{ color: palette.text2, fontSize: px(12) }}>写一句话</Text>
           <Text style={{ color: palette.text2, fontSize: px(12) }}>选填</Text>
         </View>
-        <View onLayout={(event) => setPaperWidth(event.nativeEvent.layout.width - 36)} style={{ marginTop: 2, marginHorizontal: 18, height: paperBlockHeight(linePitch, rows) }}>
+        <View ref={paperRef} collapsable={false} onLayout={(event) => setPaperWidth(event.nativeEvent.layout.width - 36)} style={{ marginTop: 2, marginHorizontal: 18, height: paperBlockHeight(linePitch, rows) }}>
           {Array.from({ length: rows }).map((_, index) => (
             <View
               key={index}
@@ -299,14 +338,15 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
                 left: 0,
                 right: 0,
                 top: linePitch * (index + 1) - 1,
-                height: focused && index === cursorLine ? 1.5 : 1,
-                backgroundColor: focused && index === cursorLine ? (tooLong || over ? palette.danger : palette.guideOn) : palette.guide,
+                height: focused && index === activeGuide ? 1.5 : 1,
+                backgroundColor: focused && index === activeGuide ? (tooLong || over ? palette.danger : palette.guideOn) : palette.guide,
               }}
             />
           ))}
           <TextInput
             accessibilityLabel="写一句话，选填，最多 1000 个字"
             multiline
+            scrollEnabled={noteLines > PAPER_MAX_ROWS}
             autoFocus={!editing}
             value={note}
             onChangeText={(value) => {
@@ -316,6 +356,10 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             onSelectionChange={(event) => setCursor(event.nativeEvent.selection.start)}
+            onScroll={(event) => {
+              const next = linePitch > 0 ? Math.round(event.nativeEvent.contentOffset.y / linePitch) : 0;
+              setNoteScrollLine((current) => (current === next ? current : next));
+            }}
             placeholder="写一句话吧（可不填）"
             placeholderTextColor={palette.placeholder}
             underlineColorAndroid="transparent"
@@ -352,6 +396,17 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             }}>
             字
           </Text>
+          <MeasureText
+            testID="paper-note-lines"
+            text={note.length > 0 ? note : ' '}
+            width={paperWidth > 0 ? paperWidth : undefined}
+            style={{ fontFamily: serif, fontSize: paperFontSize, lineHeight: paperLineHeight, includeFontPadding: false }}
+            onLines={(next) => {
+              const countLines = note.length === 0 ? 1 : Math.max(1, next.length);
+              setNoteLines((current) => (current === countLines ? current : countLines));
+              if (countLines <= PAPER_MAX_ROWS) setNoteScrollLine(0);
+            }}
+          />
           {paperWidth > 0 ? (
             <MeasureText
               text={note.slice(0, cursor) || ' '}
@@ -364,51 +419,24 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
             />
           ) : null}
         </View>
-        <View style={{ paddingTop: 10, paddingBottom: 14, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-          <Text style={{ flex: 1, color: over ? palette.danger : palette.text2, fontSize: px(12), lineHeight: px(17) }}>
+        <View style={{ paddingTop: 22, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={{ flex: 1, color: over ? palette.danger : palette.text3, fontSize: px(13), lineHeight: px(18) }}>
             {over ? '最多 1000 个字，请删减后再保存' : '也可以不写，只留下一次记录。'}
           </Text>
-          <Text style={{ color: tooLong || over ? palette.danger : palette.text2, fontWeight: tooLong || over ? '600' : '400', fontSize: px(12) }}>{count} / 1000</Text>
+          <Text style={{ color: tooLong || over ? palette.danger : palette.text3, fontWeight: tooLong || over ? '600' : '400', fontSize: px(13), lineHeight: px(18) }}>{count} / 1000</Text>
         </View>
-        <View onLayout={(event) => setImageWidth(event.nativeEvent.layout.width - 36)} style={{ paddingHorizontal: 18, paddingBottom: 16 }}>
+        <View ref={imageRef} collapsable={false} onLayout={(event) => setImageWidth(event.nativeEvent.layout.width - 36)} style={{ marginTop: 20, paddingHorizontal: 18, paddingBottom: 16 }}>
           <DraftThumbs
             images={images}
             width={imageWidth}
             ink={palette.accent}
             onMove={(index, direction) => setImages((current) => moveDraftImage(current, index, direction))}
             onRemove={dropImage}
+            onAdd={() => void addImage()}
           />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={addButton.accessibilityLabel}
-            onPress={() => void addImage()}
-            style={({ pressed }) => {
-              const ink = addButton.greyed ? (pressed ? palette.text2 : palette.text3) : palette.accent;
-              return {
-                marginTop: 8,
-                minHeight: 48,
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: addButton.greyed ? ink : palette.lineField,
-                backgroundColor: pressed ? palette.surfacePressed : 'transparent',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexDirection: 'row',
-                gap: 6,
-              };
-            }}>
-            {({ pressed }) => {
-              const ink = addButton.greyed ? (pressed ? palette.text2 : palette.text3) : palette.accent;
-              return (
-                <>
-                  <Icon name="image" size={18} color={ink} />
-                  <Text style={{ color: ink, fontWeight: '600' }}>添加图片</Text>
-                </>
-              );
-            }}
-          </Pressable>
         </View>
       </AdmissionCard>
+      </View>
       </ScrollView>
       <View style={{ paddingHorizontal: 16, paddingBottom: dockedButtonGap(keyboardHeight, insets.bottom) }}>
         <PrimaryButton label="保存记录" icon="check" busy={busy} busyLabel="正在保存…" onPress={() => void save()} />

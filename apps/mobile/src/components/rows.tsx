@@ -14,7 +14,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 
 import { EntryImages } from '@/components/EntryImages';
 import { TimelineImages } from '@/components/TimelineImages';
-import { COVER_STROKE_DARK, COVER_STROKE_LIGHT, WorkCover } from '@/components/WorkCover';
+import { WorkCover } from '@/components/WorkCover';
 import { Icon } from '@/components/Icon';
 import { EmptyTicketSketch, Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { leadingHead, MORE_LINE_RESERVE, moreFloatingHitSlop } from '@/list/foldYield';
@@ -26,7 +26,7 @@ import { STUB_CLOCK_TEXT, STUB_DATE_TEXT, STUB_TEXT_INSET } from '@/text/stubClo
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useSerif } from '@/theme/font';
 import { useTheme } from '@/theme/Theme';
-import type { Palette } from '@/theme/palette';
+import { COVER_STROKE_DARK, COVER_STROKE_LIGHT, type Palette } from '@/theme/palette';
 
 /** 原生 Text 会把样式里的行高再乘系统字号。点击区和名称占位要用画出来的高度。网页的 useType 已经乘过。 */
 function drawnTextLine(design: number | undefined, fallback: number, fontScale: number): number {

@@ -27,6 +27,17 @@ export function formScrollPadding(): number {
 }
 
 /**
+ * 键盘弹起后，滚动区要把光标行和图片行都露出来。
+ * 两行都放得下时，让图片行底对齐可视区底边；放不下就先保住光标行。
+ */
+export function keyboardRevealOffset(input: { cursorY: number; imageBottom: number; viewport: number }): number {
+  const { cursorY, imageBottom, viewport } = input;
+  if (!(viewport > 0) || !Number.isFinite(viewport)) return 0;
+  if (imageBottom - cursorY <= viewport) return Math.max(0, imageBottom - viewport);
+  return Math.max(0, cursorY - 8);
+}
+
+/**
  * 下拉不能越过的那条横线（y 越小越靠屏幕顶部）。
  * keyboardScreenY 是 Keyboard 事件的 endCoordinates.screenY，buttonTop 是按钮 measureInWindow 的 y。
  * 两者和锚点用同一套窗口/屏幕坐标，取更靠上的一条。不要用窗口高度减键盘高度。

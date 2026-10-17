@@ -11,3 +11,12 @@ export function paperLineFallback(base: number, fontScale: number): number {
 export function paperBlockHeight(linePitch: number, rows: number): number {
   return linePitch * rows;
 }
+
+/** 记下这一刻的横线纸。空的时候 3 行，随正文变高，超过 10 行就在框里滚。 */
+export const PAPER_MIN_ROWS = 3;
+export const PAPER_MAX_ROWS = 10;
+
+export function paperRowCount(contentLines: number): number {
+  const lines = Number.isFinite(contentLines) && contentLines > 0 ? Math.floor(contentLines) : 1;
+  return Math.min(PAPER_MAX_ROWS, Math.max(PAPER_MIN_ROWS, lines));
+}
