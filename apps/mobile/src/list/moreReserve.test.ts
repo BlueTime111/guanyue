@@ -42,6 +42,9 @@ jest.mock('@/components/Icon', () => {
   return { Icon: (props: any) => h('Icon', props) };
 });
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => path }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 jest.mock('@/theme/font', () => ({ useSerif: () => 'serif' }));
 
 const { DetailTicket, TimelineTicket } = require('@/components/rows');

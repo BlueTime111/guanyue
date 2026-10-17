@@ -18,6 +18,9 @@ jest.mock('@/theme/Theme', () => ({
   useTheme: () => ({ palette: { imgMat: '#ECE8DE' } }),
 }));
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => `file:///${path}` }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 44, right: 3, bottom: 20, left: 0 }),
+}));
 
 const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -26,7 +29,7 @@ const { EntryImages } = require('./EntryImages');
 
 type Frame = {
   props: {
-    style?: { aspectRatio?: number; backgroundColor?: string; borderRadius?: number; overflow?: string; height?: number; width?: unknown };
+    style?: { aspectRatio?: number; backgroundColor?: string; borderRadius?: number; overflow?: string; height?: number; width?: unknown; top?: number; right?: number };
     resizeMode?: string;
     fadeDuration?: number;
     accessibilityRole?: string;
@@ -109,7 +112,10 @@ describe('时间线插图', () => {
     expect(opened).toHaveLength(1);
     const full = timeline!.root.findAllByType('Image').find((node) => node.props.source?.uri === 'file:///images/e/long.jpg?v=3-60' && node.props.resizeMode === 'contain');
     expect(full).toBeTruthy();
-    expect(timeline!.root.findAllByType('Pressable').some((node) => node.props.accessibilityLabel === '关闭')).toBe(true);
+    const close = timeline!.root.findAllByType('Pressable').find((node) => node.props.accessibilityLabel === '关闭');
+    expect(close?.props.style?.top).toBe(52);
+    expect(close?.props.style?.right).toBe(19);
+    expect(close?.props.style?.top).not.toBe(48);
     renderer.act(() => {
       timeline.unmount();
       detail.unmount();

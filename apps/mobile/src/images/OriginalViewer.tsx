@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, PanResponder, Pressable, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { REMOVE_MARK_COLOR } from '@/theme/palette';
 import { useTheme } from '@/theme/Theme';
@@ -14,6 +15,7 @@ function touchDistance(touches: readonly { pageX: number; pageY: number }[]): nu
 /** 整张原图。双指缩放，下滑或返回关闭。 */
 export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: () => void }) {
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { palette } = useTheme();
   const [scale, setScale] = useState(1);
   const [offsetY, setOffsetY] = useState(0);
@@ -75,7 +77,7 @@ export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: 
           accessibilityRole="button"
           accessibilityLabel="关闭"
           onPress={onClose}
-          style={{ position: 'absolute', top: 48, right: 16, minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+          style={{ position: 'absolute', top: insets.top + 8, right: insets.right + 16, minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: REMOVE_MARK_COLOR, fontSize: 16 }}>关闭</Text>
         </Pressable>
       </View>
