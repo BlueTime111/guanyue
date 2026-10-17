@@ -214,6 +214,13 @@ describe('qa14 按钮跟着键盘', () => {
     expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400 })).toBe(80);
     expect(dock.keyboardRevealOffset({ cursorY: 100, imageBottom: 700, viewport: 300 })).toBe(92);
     expect(dock.keyboardRevealOffset({ cursorY: 40, imageBottom: 80, viewport: 0 })).toBe(0);
+    expect(dock.caretTopInPage(100, 12, 10, 30, 4)).toBe(100 + 8 * 30);
+    expect(dock.caretRevealScroll({ current: 0, cursorTop: 100, lineHeight: 30, viewport: 400 })).toBe(0);
+    expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400 })).toBe(10);
+    expect(dock.caretRevealScroll({ current: 200, cursorTop: 220, lineHeight: 30, viewport: 400 })).toBe(200);
+    expect(dock.caretRevealScroll({ current: 200, cursorTop: 700, lineHeight: 30, viewport: 400 })).toBe(330);
+    expect(dock.caretRevealScroll({ current: 200, cursorTop: 10, lineHeight: 30, viewport: 400 })).toBe(200);
+    expect(dock.caretRevealScroll({ current: 40, cursorTop: 10, lineHeight: 30, viewport: 0 })).toBe(40);
     expect(dock.dockedButtonOffset(300, INSET)).toBe(312);
     expect(dock.dockedButtonOffset(0, INSET)).toBe(INSET + 16);
   });

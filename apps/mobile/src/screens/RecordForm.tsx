@@ -36,7 +36,7 @@ import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
 import { useSerif } from '@/theme/font';
-import { dockedButtonGap, keyboardRevealOffset, useKeyboardHeight } from '@/keyboard/dock';
+import { caretRevealScroll, caretTopInPage, dockedButtonGap, keyboardRevealOffset, useKeyboardHeight } from '@/keyboard/dock';
 import { PAPER_MAX_ROWS, paperBlockHeight, paperLineFallback, paperRowCount } from '@/text/paperPitch';
 import { useFontScale, useMeasuredFirstLine, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
@@ -88,6 +88,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const [noteScrollLine, setNoteScrollLine] = useState(0);
   const [viewport, setViewport] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
+  const pageScroll = useRef(0);
   const contentRef = useRef<View>(null);
   const paperRef = useRef<View>(null);
   const imageRef = useRef<View>(null);
@@ -104,18 +105,39 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     paper.measureLayout(
       content,
       (_x, y) => {
-        const cursorY = y + Math.min(cursorLine, rows - 1) * linePitch;
+        const cursorY = caretTopInPage(y, cursorLine, rows, linePitch, 0);
         image.measureLayout(
           content,
           (_ix, iy, _iw, ih) => {
-            scroller.scrollTo({ y: keyboardRevealOffset({ cursorY, imageBottom: iy + ih, viewport }), animated: false });
+            const next = keyboardRevealOffset({ cursorY, imageBottom: iy + ih, viewport });
+            pageScroll.current = next;
+            scroller.scrollTo({ y: next, animated: false });
           },
           () => {},
         );
       },
       () => {},
     );
-  }, [keyboard, cursorLine, linePitch, viewport, rows, noteLines, images.length]);
+  }, [keyboard, linePitch, viewport, images.length]);
+
+  useEffect(() => {
+    if (!keyboard || viewport <= 0) return;
+    const paper = paperRef.current;
+    const content = contentRef.current;
+    const scroller = scrollRef.current;
+    if (!paper || !content || !scroller || typeof paper.measureLayout !== 'function') return;
+    paper.measureLayout(
+      content,
+      (_x, y) => {
+        const cursorY = caretTopInPage(y, cursorLine, rows, linePitch, noteScrollLine);
+        const next = caretRevealScroll({ current: pageScroll.current, cursorTop: cursorY, lineHeight: linePitch, viewport });
+        if (next === pageScroll.current) return;
+        pageScroll.current = next;
+        scroller.scrollTo({ y: next, animated: false });
+      },
+      () => {},
+    );
+  }, [keyboard, cursorLine, noteScrollLine, linePitch, viewport, rows]);
 
   useEffect(() => {
     let cancel = false;
@@ -291,6 +313,10 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
         ref={scrollRef}
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={(event) => {
+          pageScroll.current = event.nativeEvent.contentOffset.y;
+        }}
         onLayout={(event) => {
           const next = event.nativeEvent.layout.height;
           setViewport((current) => (current === next ? current : next));

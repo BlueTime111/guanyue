@@ -30,6 +30,30 @@ export function formScrollPadding(): number {
  * 键盘弹起后，滚动区要把光标行和图片行都露出来。
  * 两行都放得下时，让图片行底对齐可视区底边；放不下就先保住光标行。
  */
+/** 纸页里的光标，换成滚动内容里的 y。框内已经滚过的行要减掉。 */
+export function caretTopInPage(paperTop: number, cursorLine: number, rows: number, linePitch: number, noteScrollLine: number): number {
+  const pitch = linePitch > 0 && Number.isFinite(linePitch) ? linePitch : 0;
+  const maxLine = Math.max(0, rows - 1);
+  const scrolled = Number.isFinite(noteScrollLine) ? noteScrollLine : 0;
+  const line = Math.min(maxLine, Math.max(0, cursorLine - scrolled));
+  return paperTop + line * pitch;
+}
+
+/**
+ * 换行时，只有光标会被可视区挡住才往下滚。
+ * 光标已经看得见，或者用户滚得更下面，都停在原地。
+ */
+export function caretRevealScroll(input: { current: number; cursorTop: number; lineHeight: number; viewport: number }): number {
+  const current = Number.isFinite(input.current) ? Math.max(0, input.current) : 0;
+  const viewport = input.viewport;
+  if (!(viewport > 0) || !Number.isFinite(viewport)) return current;
+  const line = input.lineHeight > 0 && Number.isFinite(input.lineHeight) ? input.lineHeight : 0;
+  const caretBottom = input.cursorTop + line;
+  if (input.cursorTop >= current && caretBottom <= current + viewport) return current;
+  if (caretBottom > current + viewport) return Math.max(current, caretBottom - viewport);
+  return current;
+}
+
 export function keyboardRevealOffset(input: { cursorY: number; imageBottom: number; viewport: number }): number {
   const { cursorY, imageBottom, viewport } = input;
   if (!(viewport > 0) || !Number.isFinite(viewport)) return 0;
