@@ -213,27 +213,30 @@ describe('qa14 按钮跟着键盘', () => {
     expect(dock.dockedButtonGap(300, INSET)).toBe(12);
     expect(dock.dockedButtonGap(0, INSET)).toBe(INSET + 16);
     expect(dock.HEADER_CLEARANCE).toBe(8);
-    expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400 })).toBe(80);
-    expect(dock.keyboardRevealOffset({ cursorY: 100, imageBottom: 700, viewport: 300 })).toBe(92);
+    expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400, lineHeight: 30 })).toBe(80);
+    // 光标已经在可视区里，图片行放不下。不再把光标钉到顶栏下 8。
+    expect(dock.keyboardRevealOffset({ cursorY: 100, imageBottom: 700, viewport: 300, lineHeight: 30 })).toBe(0);
     expect(dock.keyboardRevealOffset({ cursorY: 40, imageBottom: 80, viewport: 0 })).toBe(0);
-    // 图片行对齐视口底边会把「写一句话」卷进顶栏。停在标签顶再往上 8。
-    expect(dock.keyboardRevealOffset({ cursorY: 400, imageBottom: 780, viewport: 400, labelTop: 360 })).toBe(352);
-    expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400, labelTop: 100 })).toBe(80);
+    // 标签 8dp 放不下时不再当硬上限。光标行和图片底边放得下，就只滚到图片底边进入可视区。
+    expect(dock.keyboardRevealOffset({ cursorY: 400, imageBottom: 780, viewport: 400, labelTop: 360, lineHeight: 30 })).toBe(380);
+    expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400, labelTop: 100, lineHeight: 30 })).toBe(80);
     expect(dock.caretTopInPage(100, 12, 10, 30, 4)).toBe(100 + 8 * 30);
     expect(dock.caretRevealScroll({ current: 0, cursorTop: 100, lineHeight: 30, viewport: 400 })).toBe(0);
-    expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400 })).toBe(10);
+    // 往下滚：光标行底边离可视区底边留 8，只滚这一段。
+    expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400 })).toBe(18);
     expect(dock.caretRevealScroll({ current: 200, cursorTop: 220, lineHeight: 30, viewport: 400 })).toBe(200);
-    expect(dock.caretRevealScroll({ current: 200, cursorTop: 700, lineHeight: 30, viewport: 400 })).toBe(330);
-    // 光标在顶栏外：往上滚，行顶距顶栏 8。已经看得见的光标不动，往下滚也不被标签拽回去。
+    expect(dock.caretRevealScroll({ current: 200, cursorTop: 700, lineHeight: 30, viewport: 400 })).toBe(338);
+    // 往上滚：行顶距顶栏 8。放得下时把「写一句话」上方 8dp 也滚进可视区。
     expect(dock.caretRevealScroll({ current: 200, cursorTop: 10, lineHeight: 30, viewport: 400 })).toBe(2);
     expect(dock.caretRevealScroll({ current: 400, cursorTop: 70, lineHeight: 30, viewport: 400, labelTop: 40 })).toBe(32);
-    expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400, labelTop: 40 })).toBe(10);
+    expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400, labelTop: 40 })).toBe(18);
     expect(dock.caretRevealScroll({ current: 40, cursorTop: 10, lineHeight: 30, viewport: 0 })).toBe(40);
     const { readFileSync } = require('fs');
     const { join } = require('path');
     const form = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
     expect(form).toContain('ref={labelRef}');
     expect(form).toContain('labelTop');
+    expect(form).toContain('imageTop: iy');
     expect(form).toContain('写一句话</Text>');
     expect(dock.dockedButtonOffset(300, INSET)).toBe(312);
     expect(dock.dockedButtonOffset(0, INSET)).toBe(INSET + 16);
@@ -241,6 +244,80 @@ describe('qa14 按钮跟着键盘', () => {
 
   it('滚动区不再把键盘高度加第二次', () => {
     expect(dock.formScrollPadding()).toBe(16);
+  });
+
+  describe('REC-03 光标行优先于图片行，图片行优先于标签 8dp', () => {
+    const fitted = {
+      viewport: 400,
+      labelTop: 80,
+      cursorTop: 120,
+      lineHeight: 40,
+      imageTop: 200,
+      imageBottom: 460,
+    };
+
+    it('放得下：三条都满足，已经看得见就不滚，不够时只滚最小距离', () => {
+      expect(dock.caretRevealScroll({ current: 70, ...fitted })).toBe(70);
+      expect(dock.keyboardRevealOffset({ current: 0, cursorY: fitted.cursorTop, ...fitted })).toBe(60);
+      const scroll = 60;
+      expect(fitted.labelTop - scroll).toBeGreaterThanOrEqual(8);
+      expect(fitted.cursorTop - scroll).toBeGreaterThanOrEqual(8);
+      expect(fitted.cursorTop + fitted.lineHeight).toBeLessThanOrEqual(scroll + fitted.viewport - 8);
+      expect(fitted.imageTop).toBeGreaterThanOrEqual(scroll);
+      expect(fitted.imageBottom).toBeLessThanOrEqual(scroll + fitted.viewport);
+    });
+
+    it('往下滚：光标贴进底边 8dp 以内才滚，并且不被标签再往上拉', () => {
+      expect(dock.caretRevealScroll({ current: 0, cursorTop: 360, lineHeight: 30, viewport: 400 })).toBe(0);
+      expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400, labelTop: 40 })).toBe(18);
+      expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400, labelTop: 40 })).not.toBe(32);
+    });
+
+    it('往上滚：光标回到前两行时，放得下就把标签上方 8dp 滚进可视区', () => {
+      const page = { viewport: 400, labelTop: 100, lineHeight: 30, imageTop: 220, imageBottom: 400, current: 480 };
+      const firstLine = dock.caretRevealScroll({ ...page, cursorTop: 140 });
+      const secondLine = dock.caretRevealScroll({ ...page, cursorTop: 170 });
+      expect(firstLine).toBe(92);
+      expect(secondLine).toBe(92);
+      expect(page.labelTop - firstLine).toBe(8);
+      expect(140 - firstLine).toBeGreaterThanOrEqual(8);
+      expect(170 + 30).toBeLessThanOrEqual(secondLine + page.viewport - 8);
+      // 只顾光标行会停在 132，标签被顶栏切掉。放得下时不能停在那里。
+      expect(firstLine).toBeLessThan(140 - 8);
+    });
+
+    it('放不下：标签让路，光标行和图片行仍一起可见', () => {
+      const tight = {
+        viewport: 323,
+        labelTop: 70,
+        cursorTop: 180,
+        lineHeight: 40,
+        imageTop: 240,
+        imageBottom: 490,
+      };
+      const scroll = dock.keyboardRevealOffset({ current: 0, cursorY: tight.cursorTop, ...tight });
+      expect(scroll).toBe(167);
+      expect(tight.labelTop - scroll).toBeLessThan(8);
+      expect(tight.cursorTop - scroll).toBeGreaterThanOrEqual(8);
+      expect(tight.cursorTop + tight.lineHeight).toBeLessThanOrEqual(scroll + tight.viewport - 8);
+      expect(tight.imageTop).toBeGreaterThanOrEqual(scroll);
+      expect(tight.imageBottom).toBeLessThanOrEqual(scroll + tight.viewport);
+      expect(dock.caretRevealScroll({ current: 400, ...tight })).toBe(172);
+    });
+
+    it('图片行也放不下时只留光标行，已经看得见的光标不被拽走', () => {
+      const overflow = {
+        current: 0,
+        viewport: 323,
+        labelTop: 20,
+        cursorTop: 40,
+        lineHeight: 30,
+        imageTop: 200,
+        imageBottom: 600,
+      };
+      expect(dock.caretRevealScroll(overflow)).toBe(0);
+      expect(dock.keyboardRevealOffset({ ...overflow, cursorY: overflow.cursorTop })).toBe(0);
+    });
   });
 
   it('下拉天花板用键盘 screenY 和按钮实测上沿，不看窗口高里有没有导航栏', () => {

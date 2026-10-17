@@ -114,11 +114,20 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
         paper.measureLayout(
           content,
           (_x, y) => {
-            const cursorY = caretTopInPage(y, cursorLine, rows, linePitch, 0);
+            const cursorY = caretTopInPage(y, cursorLine, rows, linePitch, noteScrollLine);
             image.measureLayout(
               content,
               (_ix, iy, _iw, ih) => {
-                const next = keyboardRevealOffset({ cursorY, imageBottom: iy + ih, viewport, labelTop });
+                const next = keyboardRevealOffset({
+                  cursorY,
+                  lineHeight: linePitch,
+                  imageTop: iy,
+                  imageBottom: iy + ih,
+                  viewport,
+                  labelTop,
+                  current: pageScroll.current,
+                });
+                if (next === pageScroll.current) return;
                 pageScroll.current = next;
                 scroller.scrollTo({ y: next, animated: false });
               },
@@ -130,7 +139,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
       },
       () => {},
     );
-  }, [keyboard, linePitch, viewport, images.length]);
+  }, [keyboard, linePitch, viewport, images.length, cursorLine, noteScrollLine, rows]);
 
   useEffect(() => {
     if (!keyboard || viewport <= 0) return;
@@ -144,10 +153,26 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
         content,
         (_x, y) => {
           const cursorY = caretTopInPage(y, cursorLine, rows, linePitch, noteScrollLine);
-          const next = caretRevealScroll({ current: pageScroll.current, cursorTop: cursorY, lineHeight: linePitch, viewport, labelTop });
-          if (next === pageScroll.current) return;
-          pageScroll.current = next;
-          scroller.scrollTo({ y: next, animated: false });
+          const apply = (imageTop?: number, imageBottom?: number) => {
+            const next = caretRevealScroll({
+              current: pageScroll.current,
+              cursorTop: cursorY,
+              lineHeight: linePitch,
+              viewport,
+              labelTop,
+              imageTop,
+              imageBottom,
+            });
+            if (next === pageScroll.current) return;
+            pageScroll.current = next;
+            scroller.scrollTo({ y: next, animated: false });
+          };
+          const image = imageRef.current;
+          if (image && typeof image.measureLayout === 'function') {
+            image.measureLayout(content, (_ix, iy, _iw, ih) => apply(iy, iy + ih), () => apply());
+            return;
+          }
+          apply();
         },
         () => {},
       );
