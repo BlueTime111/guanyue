@@ -60,7 +60,9 @@ describe('开发版按选图写入导入缓存静图', () => {
     expect(form).toContain('takeIncomingImages(0, imported)');
     expect(form).toContain('debugImportCachedStills(editing ? undefined : importStill)');
     expect(form).not.toContain('__DEV__');
-    expect(createRoute).toContain('importStill');
+    expect(createRoute).toContain("typeof __DEV__ !== 'undefined' && __DEV__");
+    expect(createRoute).toContain('params.importStill');
+    expect(createRoute.indexOf('params.importStill')).toBeGreaterThan(createRoute.indexOf('__DEV__'));
     expect(editRoute).not.toContain('importStill');
   });
 });

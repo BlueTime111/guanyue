@@ -3,8 +3,18 @@ import { useLocalSearchParams } from 'expo-router';
 import { RecordForm } from '@/screens/RecordForm';
 
 export default function NewRecordScreen() {
-  const { id, debugImages, importStill } = useLocalSearchParams<{ id: string; debugImages?: string; importStill?: string }>();
-  const parsed = typeof debugImages === 'string' ? Number(debugImages) : undefined;
-  const still = typeof importStill === 'string' ? importStill : undefined;
-  return <RecordForm workId={id} debugImages={typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : undefined} importStill={still} />;
+  const params = useLocalSearchParams<{ id: string; debugImages?: string; importStill?: string }>();
+  // 正式包不解析调试参数。开发版才种草稿图、才从缓存静图走选图写入。
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    const parsed = typeof params.debugImages === 'string' ? Number(params.debugImages) : undefined;
+    const still = typeof params.importStill === 'string' ? params.importStill : undefined;
+    return (
+      <RecordForm
+        workId={params.id}
+        debugImages={typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : undefined}
+        importStill={still}
+      />
+    );
+  }
+  return <RecordForm workId={params.id} />;
 }

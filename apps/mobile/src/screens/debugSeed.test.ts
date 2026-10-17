@@ -36,7 +36,9 @@ describe('开发版草稿图', () => {
     expect(helper).toContain("typeof __DEV__ === 'undefined' || !__DEV__");
     expect(form).toContain('debugSeedImages(editing ? undefined : debugImages)');
     expect(form).not.toContain('__DEV__');
-    expect(createRoute).toContain('debugImages');
+    expect(createRoute).toContain("typeof __DEV__ !== 'undefined' && __DEV__");
+    expect(createRoute).toContain('params.debugImages');
+    expect(createRoute.indexOf('params.debugImages')).toBeGreaterThan(createRoute.indexOf('__DEV__'));
     expect(editRoute).not.toContain('debugImages');
   });
 });
