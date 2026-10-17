@@ -5,7 +5,7 @@ import { join } from 'node:path';
 jest.mock('react-native', () => {
   const { createElement: h } = require('react');
   const host = (name: string) => (props: { children?: unknown }) => h(name, props, props.children);
-  return { Image: host('Image'), Text: host('Text'), View: host('View') };
+  return { Image: host('Image'), Text: host('Text'), View: host('View'), StyleSheet: { hairlineWidth: 1 / 3 } };
 });
 jest.mock('@/theme/scale', () => ({ usePx: () => (size: number) => size }));
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => `file:///${path}` }));
@@ -13,6 +13,7 @@ jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => `file://
 const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { WorkCover, COVER_RADIUS, COVER_SIZE, COVER_STROKE_DARK, COVER_STROKE_LIGHT } = require('./WorkCover');
+const { StyleSheet } = require('react-native');
 
 function render(path: string | null, revision: number | null = 1) {
   let tree: {
@@ -76,8 +77,10 @@ describe('作品列表封面', () => {
     expect(image?.props.source).toEqual({ uri: 'file:///images/e1/a.jpg?v=20' });
     expect(image?.props.source?.cache).toBeUndefined();
     expect(image?.props.style).toMatchObject({ width: 40, height: 40 });
-    const stroke = tree.root.findAllByType('View').find((node) => node.props.style?.borderWidth === 1);
-    expect(stroke?.props.style).toMatchObject({ borderRadius: 9, borderColor: COVER_STROKE_LIGHT });
+    const stroke = tree.root.findAllByType('View').find((node) => node.props.style?.borderWidth === StyleSheet.hairlineWidth);
+    expect(stroke?.props.style).toMatchObject({ borderRadius: 9, borderColor: COVER_STROKE_LIGHT, borderWidth: StyleSheet.hairlineWidth });
+    expect(StyleSheet.hairlineWidth).toBeCloseTo(1 / 3);
+    expect(StyleSheet.hairlineWidth).not.toBe(1);
     expect(tree.root.findAllByType('Text')).toHaveLength(0);
     expect(COVER_STROKE_LIGHT).toBe('rgba(0,0,0,0.10)');
     expect(COVER_STROKE_DARK).toBe('rgba(255,255,255,0.09)');
@@ -97,7 +100,7 @@ describe('作品列表封面', () => {
     });
     expect(broken.root.findAllByType('Image')).toHaveLength(0);
     expect(broken.root.findAllByType('Text')[0]?.props.children).toBe('葬');
-    expect(broken.root.findAllByType('View').some((node) => node.props.style?.borderWidth === 1)).toBe(false);
+    expect(broken.root.findAllByType('View').some((node) => node.props.style?.borderWidth === StyleSheet.hairlineWidth)).toBe(false);
     renderer.act(() => broken.unmount());
   });
 
@@ -123,7 +126,7 @@ describe('作品列表封面', () => {
     expect(image?.props.source?.uri).toBe('file:///images/e1/new.jpg?v=2');
     expect(image?.props.source?.cache).toBeUndefined();
     expect(tree.root.findAllByType('Text')).toHaveLength(0);
-    const stroke = tree.root.findAllByType('View').find((node) => node.props.style?.borderWidth === 1);
+    const stroke = tree.root.findAllByType('View').find((node) => node.props.style?.borderWidth === StyleSheet.hairlineWidth);
     expect(stroke?.props.style?.borderColor).toBe(COVER_STROKE_DARK);
     renderer.act(() => tree.unmount());
   });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { imageDisplayUri } from '@/images/files';
 import { withImageRevision } from '@/images/uriRevision';
@@ -70,7 +70,7 @@ export function WorkCover({
             right: 0,
             bottom: 0,
             borderRadius: COVER_RADIUS,
-            borderWidth: 1,
+            borderWidth: StyleSheet.hairlineWidth,
             borderColor: stroke,
           }}
         />
