@@ -44,6 +44,11 @@ jest.mock('@/images/frame', () => {
   const { createElement: h } = require('react');
   return { ImageFrame: (props: { children?: unknown }) => h('ImageFrame', props) };
 });
+jest.mock('react-native-svg', () => {
+  const { createElement: h } = require('react');
+  const host = (name: string) => (props: { children?: unknown }) => h(name, props, props.children);
+  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Line: host('Line') };
+});
 
 const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -80,7 +85,8 @@ function removeBadges(tree: { root: { findAllByType: (type: string) => Styled[] 
     .filter((node) => node.props.style?.width === 22 && node.props.style?.height === 22)
     .map((node) => ({
       backgroundColor: node.props.style?.backgroundColor,
-      mark: node.findAllByType('Text')[0]?.props.style?.color,
+      marks: node.findAllByType('Line').map((line) => line.props.stroke),
+      widths: node.findAllByType('Line').map((line) => line.props.strokeWidth),
     }));
 }
 
@@ -94,6 +100,9 @@ type Styled = {
     width?: unknown;
     height?: unknown;
     radius?: unknown;
+    stroke?: unknown;
+    strokeWidth?: unknown;
+    size?: unknown;
   };
   findAllByType: (type: string) => Styled[];
 };
@@ -107,9 +116,9 @@ function childList(children: unknown): Styled[] {
 describe('编辑页缩略图', () => {
   it('删除按钮圆底和 × 在深色浅色下是同一套', () => {
     const expected = [
-      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
-      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
-      { backgroundColor: REMOVE_BADGE_BACKGROUND, mark: REMOVE_MARK_COLOR },
+      { backgroundColor: REMOVE_BADGE_BACKGROUND, marks: [REMOVE_MARK_COLOR, REMOVE_MARK_COLOR], widths: [1.75, 1.75] },
+      { backgroundColor: REMOVE_BADGE_BACKGROUND, marks: [REMOVE_MARK_COLOR, REMOVE_MARK_COLOR], widths: [1.75, 1.75] },
+      { backgroundColor: REMOVE_BADGE_BACKGROUND, marks: [REMOVE_MARK_COLOR, REMOVE_MARK_COLOR], widths: [1.75, 1.75] },
     ];
     theme.__setThemePalette(lightPalette);
     const lightTree = render();
@@ -180,9 +189,7 @@ describe('编辑页缩略图', () => {
   it('IMG-A10 IMG-24 360×640 下字号 1.3 并排、2.0 上下排，点击区不压出本格', () => {
     const screen = { width: 360, height: 640 };
     expect(CONTENT_WIDTH).toBe(screen.width - 16 * 2 - 18 * 2);
-    const source = readFileSync(join(process.cwd(), 'src/screens/DraftThumbs.tsx'), 'utf8');
     const imageSource = readFileSync(join(process.cwd(), 'src/image.ts'), 'utf8');
-    expect(source).not.toContain('maxFontSizeMultiplier');
     expect(imageSource).not.toContain('maxFontSizeMultiplier');
     const cell = Math.floor((CONTENT_WIDTH - EDIT_IMAGE_GAP * 2) / 3);
     const parent = editThumbFrame(cell).width;
@@ -328,6 +335,47 @@ describe('编辑页缩略图', () => {
       backgroundColor: REMOVE_BADGE_BACKGROUND,
     });
     expect(REMOVE_BADGE_BACKGROUND).toBe('rgba(35, 46, 40, 0.9)');
+    const marks = full.root.findAllByType('Line');
+    expect(marks).toHaveLength(6);
+    for (const mark of marks) {
+      expect(mark.props.strokeWidth).toBe(1.75);
+      expect(mark.props.stroke).toBe(REMOVE_MARK_COLOR);
+    }
+    expect(full.root.findAllByType('Text').some((node) => node.props.children === '×')).toBe(false);
+    const badgeSvg = full.root.findAllByType('Svg')[0];
+    expect(badgeSvg?.props.width).toBe(22);
+    expect(badgeSvg?.props.height).toBe(22);
     renderer.act(() => full.unmount());
+  });
+
+  it('REC-02 360dp 字号 1 显示图标和「添加」，字号 2 只留 24dp 图标，格子大小不变', () => {
+    const { addTileShowsLabel, ADD_TILE_ICON, ADD_TILE_FONT_CAP } = require('./addTile');
+    const cell = Math.floor((CONTENT_WIDTH - 16) / 3);
+    expect(cell).toBe(92);
+    expect(addTileShowsLabel(1, cell)).toBe(true);
+    expect(addTileShowsLabel(1.3, cell)).toBe(true);
+    expect(addTileShowsLabel(2, cell)).toBe(false);
+    expect(addTileShowsLabel(2, 400)).toBe(false);
+
+    const atOne = render(1, CONTENT_WIDTH, images.slice(0, 1));
+    const addOne = atOne.root.findAllByType('Pressable').find((node) => node.props.accessibilityLabel === '添加图片');
+    expect(addOne?.props.style).toMatchObject({ width: cell, aspectRatio: 1, overflow: 'hidden' });
+    expect(atOne.root.findAllByType('Icon')[0]?.props.size).toBe(ADD_TILE_ICON);
+    const label = atOne.root.findAllByType('Text').find((node) => node.props.children === '添加');
+    expect(label?.props.maxFontSizeMultiplier).toBe(ADD_TILE_FONT_CAP);
+    expect(label?.props.numberOfLines).toBe(1);
+    expect(addOne?.props.accessibilityLabel).toBe('添加图片');
+    renderer.act(() => atOne.unmount());
+
+    const atTwo = render(2, CONTENT_WIDTH, images.slice(0, 2));
+    const addTwo = atTwo.root.findAllByType('Pressable').find((node) => node.props.accessibilityLabel === '添加图片');
+    expect(addTwo?.props.style).toMatchObject({ width: cell, aspectRatio: 1 });
+    expect(atTwo.root.findAllByType('Icon')[0]?.props.size).toBe(24);
+    expect(atTwo.root.findAllByType('Text').some((node) => node.props.children === '添加' || node.props.children === '添加图片')).toBe(false);
+    expect(addTwo?.props.accessibilityLabel).toBe('添加图片');
+    const grown = atTwo.root.findAllByType('Svg')[0];
+    expect(grown?.props.width).toBe(22);
+    expect(grown?.props.height).toBe(22);
+    renderer.act(() => atTwo.unmount());
   });
 });

@@ -1,6 +1,8 @@
 import { Pressable, Text, View } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 
 import { Icon } from '@/components/Icon';
+import { ADD_TILE_FONT, ADD_TILE_FONT_CAP, ADD_TILE_GAP, ADD_TILE_ICON, ADD_TILE_LABEL, ADD_TILE_LINE, addTileShowsLabel } from '@/screens/addTile';
 import { EDIT_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, IMAGE_MAX_PER_RECORD, draftImageActions, editMoveAxis, editMoveButtonStyle, editThumbFrame } from '@/image';
 import { imageDisplayUri } from '@/images/files';
 import { ImageFrame } from '@/images/frame';
@@ -9,6 +11,16 @@ import { useFontScale } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 
 const BADGE_SHIFT = REMOVE_BADGE_INSET - (REMOVE_BADGE_HIT - REMOVE_BADGE_DIAMETER) / 2;
+
+/** 白色 ×。两条线，线宽固定，不跟系统字号变大。 */
+function RemoveMark() {
+  return (
+    <Svg width={REMOVE_BADGE_DIAMETER} height={REMOVE_BADGE_DIAMETER} viewBox="0 0 22 22">
+      <Line x1={6.5} y1={6.5} x2={15.5} y2={15.5} stroke={REMOVE_MARK_COLOR} strokeWidth={1.75} strokeLinecap="round" />
+      <Line x1={15.5} y1={6.5} x2={6.5} y2={15.5} stroke={REMOVE_MARK_COLOR} strokeWidth={1.75} strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 /** 编辑页一行三格。正方形 cover，圆角 12，间距 8。字号大于 1.3，或按钮行窄于 96，前移/后移上下排。 */
 export function DraftThumbs({
@@ -29,8 +41,10 @@ export function DraftThumbs({
   const { palette } = useTheme();
   const cell = width > 0 ? Math.floor((width - EDIT_IMAGE_GAP * 2) / 3) : 0;
   const frame = editThumbFrame(cell);
-  const axis = editMoveAxis(useFontScale(), cell);
+  const fontScale = useFontScale();
+  const axis = editMoveAxis(fontScale, cell);
   const moveStyle = editMoveButtonStyle(axis);
+  const showAddLabel = addTileShowsLabel(fontScale, cell);
   const thumbs = images.map((image, index) => {
         const path = image.path;
         const actions = draftImageActions(index, images.length);
@@ -49,7 +63,7 @@ export function DraftThumbs({
                 onPress={() => onRemove(index)}
                 style={{ position: 'absolute', top: BADGE_SHIFT, right: BADGE_SHIFT, width: REMOVE_BADGE_HIT, height: REMOVE_BADGE_HIT, alignItems: 'center', justifyContent: 'center' }}>
                 <View style={{ width: REMOVE_BADGE_DIAMETER, height: REMOVE_BADGE_DIAMETER, borderRadius: REMOVE_BADGE_DIAMETER / 2, backgroundColor: REMOVE_BADGE_BACKGROUND, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ color: REMOVE_MARK_COLOR, fontSize: 14, lineHeight: 16, fontWeight: '700' }}>×</Text>
+                  <RemoveMark />
                 </View>
               </Pressable>
             </View>
@@ -96,10 +110,15 @@ export function DraftThumbs({
               backgroundColor: pressed ? palette.surfacePressed : 'transparent',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 4,
+              gap: ADD_TILE_GAP,
+              overflow: 'hidden',
             })}>
-            <Icon name="image" size={22} color={palette.text} />
-            <Text style={{ color: palette.text, fontSize: 13, lineHeight: 18 }}>添加图片</Text>
+            <Icon name="image" size={ADD_TILE_ICON} color={palette.text} />
+            {showAddLabel ? (
+              <Text numberOfLines={1} maxFontSizeMultiplier={ADD_TILE_FONT_CAP} style={{ color: palette.text, fontSize: ADD_TILE_FONT, lineHeight: ADD_TILE_LINE }}>
+                {ADD_TILE_LABEL}
+              </Text>
+            ) : null}
           </Pressable>
         </View>
     ) : null;
