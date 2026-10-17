@@ -8,6 +8,8 @@ import { useTheme } from '@/theme/Theme';
 
 /** 看原图的关闭钮。44dp 圆，半透明黑底，白叉不跟字号变。位置让在挖孔和安全区下面。 */
 export const ORIGINAL_CLOSE_SIZE = 44;
+/** 视觉仍是 44dp。四周各扩 2dp，点击区变成 48dp。 */
+export const ORIGINAL_CLOSE_HIT_SLOP = 2;
 
 function touchDistance(touches: readonly { pageX: number; pageY: number }[]): number {
   const first = touches[0];
@@ -80,6 +82,7 @@ export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="关闭"
+          hitSlop={ORIGINAL_CLOSE_HIT_SLOP}
           onPress={onClose}
           style={{
             position: 'absolute',

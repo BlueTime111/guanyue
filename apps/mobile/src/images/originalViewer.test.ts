@@ -50,6 +50,8 @@ describe('看原图关闭按钮', () => {
     expect(style.top).toBeGreaterThan(44);
     expect(style.width).toBe(44);
     expect(style.height).toBe(44);
+    expect(close?.props.hitSlop).toBe(2);
+    expect((style.width ?? 0) + 2 * (close?.props.hitSlop as number)).toBeGreaterThanOrEqual(48);
     expect(style.borderRadius).toBe(22);
     expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0.5)');
     const lines = tree!.root.findAllByType('Line');

@@ -305,6 +305,46 @@ describe('qa14 按钮跟着键盘', () => {
       expect(dock.caretRevealScroll({ current: 400, ...tight })).toBe(172);
     });
 
+    it('图片行单独放得下，但和光标行合不进一屏时，丢掉图片行', () => {
+      const page = {
+        viewport: 300,
+        labelTop: 400,
+        cursorTop: 40,
+        lineHeight: 40,
+        imageTop: 250,
+        imageBottom: 520,
+      };
+      expect(page.imageBottom - page.imageTop).toBeLessThanOrEqual(page.viewport);
+      const caretOnly = dock.caretRevealScroll({ current: 250, cursorTop: page.cursorTop, lineHeight: page.lineHeight, viewport: page.viewport });
+      const withImage = dock.caretRevealScroll({ current: 250, ...page });
+      expect(withImage).toBe(caretOnly);
+      expect(withImage).toBe(32);
+      expect(page.cursorTop - withImage).toBeGreaterThanOrEqual(8);
+      expect(page.cursorTop + page.lineHeight).toBeLessThanOrEqual(withImage + page.viewport - 8);
+      expect(page.imageBottom).toBeGreaterThan(withImage + page.viewport);
+      expect(withImage).toBeLessThan(page.imageBottom - page.viewport);
+      expect(dock.keyboardRevealOffset({ current: 0, cursorY: page.cursorTop, ...page })).toBe(0);
+    });
+
+    it('光标行比可视区还高时，钉在行顶离顶栏 8dp，不再顾图片行和标签', () => {
+      const page = {
+        current: 400,
+        viewport: 200,
+        labelTop: 30,
+        cursorTop: 100,
+        lineHeight: 220,
+        imageTop: 340,
+        imageBottom: 500,
+      };
+      expect(page.lineHeight).toBeGreaterThan(page.viewport - 16);
+      expect(page.imageBottom - page.imageTop).toBeLessThanOrEqual(page.viewport);
+      const scroll = dock.caretRevealScroll(page);
+      expect(scroll).toBe(page.cursorTop - 8);
+      expect(scroll).toBe(dock.keyboardRevealOffset({ ...page, cursorY: page.cursorTop, current: page.current }));
+      expect(scroll).not.toBe(page.imageTop);
+      expect(scroll).not.toBe(page.labelTop - 8);
+    });
+
     it('图片行也放不下时只留光标行，已经看得见的光标不被拽走', () => {
       const overflow = {
         current: 0,
