@@ -212,16 +212,29 @@ describe('qa14 按钮跟着键盘', () => {
   it('键盘弹起时按钮距键盘上沿 12，收起 = insets.bottom + 16；窗口底边距还要加上键盘高度', () => {
     expect(dock.dockedButtonGap(300, INSET)).toBe(12);
     expect(dock.dockedButtonGap(0, INSET)).toBe(INSET + 16);
+    expect(dock.HEADER_CLEARANCE).toBe(8);
     expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400 })).toBe(80);
     expect(dock.keyboardRevealOffset({ cursorY: 100, imageBottom: 700, viewport: 300 })).toBe(92);
     expect(dock.keyboardRevealOffset({ cursorY: 40, imageBottom: 80, viewport: 0 })).toBe(0);
+    // 图片行对齐视口底边会把「写一句话」卷进顶栏。停在标签顶再往上 8。
+    expect(dock.keyboardRevealOffset({ cursorY: 400, imageBottom: 780, viewport: 400, labelTop: 360 })).toBe(352);
+    expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400, labelTop: 100 })).toBe(80);
     expect(dock.caretTopInPage(100, 12, 10, 30, 4)).toBe(100 + 8 * 30);
     expect(dock.caretRevealScroll({ current: 0, cursorTop: 100, lineHeight: 30, viewport: 400 })).toBe(0);
     expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400 })).toBe(10);
     expect(dock.caretRevealScroll({ current: 200, cursorTop: 220, lineHeight: 30, viewport: 400 })).toBe(200);
     expect(dock.caretRevealScroll({ current: 200, cursorTop: 700, lineHeight: 30, viewport: 400 })).toBe(330);
-    expect(dock.caretRevealScroll({ current: 200, cursorTop: 10, lineHeight: 30, viewport: 400 })).toBe(200);
+    // 光标在顶栏外：往上滚，行顶距顶栏 8。已经看得见的光标不动，往下滚也不被标签拽回去。
+    expect(dock.caretRevealScroll({ current: 200, cursorTop: 10, lineHeight: 30, viewport: 400 })).toBe(2);
+    expect(dock.caretRevealScroll({ current: 400, cursorTop: 70, lineHeight: 30, viewport: 400, labelTop: 40 })).toBe(32);
+    expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400, labelTop: 40 })).toBe(10);
     expect(dock.caretRevealScroll({ current: 40, cursorTop: 10, lineHeight: 30, viewport: 0 })).toBe(40);
+    const { readFileSync } = require('fs');
+    const { join } = require('path');
+    const form = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
+    expect(form).toContain('ref={labelRef}');
+    expect(form).toContain('labelTop');
+    expect(form).toContain('写一句话</Text>');
     expect(dock.dockedButtonOffset(300, INSET)).toBe(312);
     expect(dock.dockedButtonOffset(0, INSET)).toBe(INSET + 16);
   });

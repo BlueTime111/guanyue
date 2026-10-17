@@ -3,6 +3,8 @@ import { Keyboard, type KeyboardEvent } from 'react-native';
 
 /** 设计稿上的主按钮最小高度。下拉天花板不用这个数，2× 时按钮更高，上沿以实测为准。 */
 export const DOCK_BUTTON_HEIGHT = 52;
+/** 键盘弹起时，写一句话和光标行都要落在顶栏下至少这么多。 */
+export const HEADER_CLEARANCE = 8;
 /** 键盘弹起时，按钮底边停在键盘上沿再往上这么多。 */
 export const DOCK_ABOVE_KEYBOARD = 12;
 /** 键盘收起时，按钮底边是安全区再往上这么多。 */
@@ -40,25 +42,36 @@ export function caretTopInPage(paperTop: number, cursorLine: number, rows: numbe
 }
 
 /**
- * 换行时，只有光标会被可视区挡住才往下滚。
- * 光标已经看得见，或者用户滚得更下面，都停在原地。
+ * 光标被键盘挡住才往下滚。被顶栏挡住就往上滚，并在顶栏下留 8。
+ * 光标已经在可视区里就停住，打下一行不会把页面拽回去。
+ * labelTop 只约束往上滚：写一句话不能被顶栏切掉。往下滚仍以光标为准。
  */
-export function caretRevealScroll(input: { current: number; cursorTop: number; lineHeight: number; viewport: number }): number {
+export function caretRevealScroll(input: { current: number; cursorTop: number; lineHeight: number; viewport: number; labelTop?: number }): number {
   const current = Number.isFinite(input.current) ? Math.max(0, input.current) : 0;
   const viewport = input.viewport;
   if (!(viewport > 0) || !Number.isFinite(viewport)) return current;
   const line = input.lineHeight > 0 && Number.isFinite(input.lineHeight) ? input.lineHeight : 0;
-  const caretBottom = input.cursorTop + line;
-  if (input.cursorTop >= current && caretBottom <= current + viewport) return current;
+  const cursorTop = Number.isFinite(input.cursorTop) ? input.cursorTop : 0;
+  const caretBottom = cursorTop + line;
+  if (cursorTop >= current && caretBottom <= current + viewport) return current;
   if (caretBottom > current + viewport) return Math.max(current, caretBottom - viewport);
-  return current;
+  let next = Math.max(0, cursorTop - HEADER_CLEARANCE);
+  const labelTop = input.labelTop;
+  if (typeof labelTop === 'number' && Number.isFinite(labelTop)) {
+    const ceiling = Math.max(0, labelTop - HEADER_CLEARANCE);
+    if (next > ceiling) next = ceiling;
+  }
+  return next;
 }
 
-export function keyboardRevealOffset(input: { cursorY: number; imageBottom: number; viewport: number }): number {
+export function keyboardRevealOffset(input: { cursorY: number; imageBottom: number; viewport: number; labelTop?: number }): number {
   const { cursorY, imageBottom, viewport } = input;
   if (!(viewport > 0) || !Number.isFinite(viewport)) return 0;
-  if (imageBottom - cursorY <= viewport) return Math.max(0, imageBottom - viewport);
-  return Math.max(0, cursorY - 8);
+  const next = imageBottom - cursorY <= viewport ? Math.max(0, imageBottom - viewport) : Math.max(0, cursorY - HEADER_CLEARANCE);
+  const labelTop = input.labelTop;
+  if (typeof labelTop !== 'number' || !Number.isFinite(labelTop)) return next;
+  const ceiling = Math.max(0, labelTop - HEADER_CLEARANCE);
+  return next > ceiling ? ceiling : next;
 }
 
 /**

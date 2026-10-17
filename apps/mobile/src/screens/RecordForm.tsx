@@ -92,6 +92,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
   const scrollRef = useRef<ScrollView>(null);
   const pageScroll = useRef(0);
   const contentRef = useRef<View>(null);
+  const labelRef = useRef<View>(null);
   const paperRef = useRef<View>(null);
   const imageRef = useRef<View>(null);
   const rows = paperRowCount(noteLines);
@@ -102,18 +103,25 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     const paper = paperRef.current;
     const content = contentRef.current;
     const image = imageRef.current;
+    const label = labelRef.current;
     const scroller = scrollRef.current;
-    if (!paper || !content || !image || !scroller || typeof paper.measureLayout !== 'function') return;
-    paper.measureLayout(
+    if (!paper || !content || !image || !label || !scroller || typeof paper.measureLayout !== 'function') return;
+    label.measureLayout(
       content,
-      (_x, y) => {
-        const cursorY = caretTopInPage(y, cursorLine, rows, linePitch, 0);
-        image.measureLayout(
+      (_lx, labelTop) => {
+        paper.measureLayout(
           content,
-          (_ix, iy, _iw, ih) => {
-            const next = keyboardRevealOffset({ cursorY, imageBottom: iy + ih, viewport });
-            pageScroll.current = next;
-            scroller.scrollTo({ y: next, animated: false });
+          (_x, y) => {
+            const cursorY = caretTopInPage(y, cursorLine, rows, linePitch, 0);
+            image.measureLayout(
+              content,
+              (_ix, iy, _iw, ih) => {
+                const next = keyboardRevealOffset({ cursorY, imageBottom: iy + ih, viewport, labelTop });
+                pageScroll.current = next;
+                scroller.scrollTo({ y: next, animated: false });
+              },
+              () => {},
+            );
           },
           () => {},
         );
@@ -126,19 +134,27 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
     if (!keyboard || viewport <= 0) return;
     const paper = paperRef.current;
     const content = contentRef.current;
+    const label = labelRef.current;
     const scroller = scrollRef.current;
     if (!paper || !content || !scroller || typeof paper.measureLayout !== 'function') return;
-    paper.measureLayout(
-      content,
-      (_x, y) => {
-        const cursorY = caretTopInPage(y, cursorLine, rows, linePitch, noteScrollLine);
-        const next = caretRevealScroll({ current: pageScroll.current, cursorTop: cursorY, lineHeight: linePitch, viewport });
-        if (next === pageScroll.current) return;
-        pageScroll.current = next;
-        scroller.scrollTo({ y: next, animated: false });
-      },
-      () => {},
-    );
+    const reveal = (labelTop?: number) => {
+      paper.measureLayout(
+        content,
+        (_x, y) => {
+          const cursorY = caretTopInPage(y, cursorLine, rows, linePitch, noteScrollLine);
+          const next = caretRevealScroll({ current: pageScroll.current, cursorTop: cursorY, lineHeight: linePitch, viewport, labelTop });
+          if (next === pageScroll.current) return;
+          pageScroll.current = next;
+          scroller.scrollTo({ y: next, animated: false });
+        },
+        () => {},
+      );
+    };
+    if (label && typeof label.measureLayout === 'function') {
+      label.measureLayout(content, (_x, labelTop) => reveal(labelTop), () => reveal());
+      return;
+    }
+    reveal();
   }, [keyboard, cursorLine, noteScrollLine, linePitch, viewport, rows]);
 
   useEffect(() => {
@@ -354,7 +370,7 @@ export function RecordForm({ workId, entryId }: { workId?: string; entryId?: str
           <Text style={{ color: work.type === 'MOVIE' ? palette.movie : work.type === 'SERIES' ? palette.series : palette.manga, fontSize: px(12), fontWeight: '700' }}>{WORK_TYPE_LABEL[work.type]}</Text>
           <Text style={{ flex: 1, color: palette.text, fontFamily: serif, fontSize: px(17), lineHeight: px(24), includeFontPadding: false }}>{work.title}</Text>
         </View>
-        <View style={{ marginTop: 12, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View ref={labelRef} collapsable={false} style={{ marginTop: 12, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: palette.text2, fontSize: px(12) }}>写一句话</Text>
           <Text style={{ color: palette.text2, fontSize: px(12) }}>选填</Text>
         </View>
