@@ -162,6 +162,8 @@ export const darkPalette: Palette = {
 /** 编辑页删除钮。深浅色同一套：圆底 #232E28、不透明度 0.9，× 为白色，不跟着主题反色。 */
 export const REMOVE_BADGE_BACKGROUND = 'rgba(35, 46, 40, 0.9)';
 export const REMOVE_MARK_COLOR = '#FFFFFF';
+/** 看原图关闭钮底。#000 的 50%，叉本身用 REMOVE_MARK_COLOR，不跟着变淡。 */
+export const ORIGINAL_CLOSE_BACKGROUND = 'rgba(0, 0, 0, 0.5)';
 export const REMOVE_BADGE_DIAMETER = 22;
 export const REMOVE_BADGE_INSET = 6;
 export const REMOVE_BADGE_HIT = 48;

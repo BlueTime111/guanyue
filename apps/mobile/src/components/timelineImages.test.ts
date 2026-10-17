@@ -21,6 +21,11 @@ jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => `file://
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, right: 3, bottom: 20, left: 0 }),
 }));
+jest.mock('react-native-svg', () => {
+  const { createElement: h } = require('react');
+  const host = (name: string) => (props: { children?: unknown }) => h(name, props, props.children);
+  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Line: host('Line') };
+});
 
 const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -113,9 +118,14 @@ describe('时间线插图', () => {
     const full = timeline!.root.findAllByType('Image').find((node) => node.props.source?.uri === 'file:///images/e/long.jpg?v=3-60' && node.props.resizeMode === 'contain');
     expect(full).toBeTruthy();
     const close = timeline!.root.findAllByType('Pressable').find((node) => node.props.accessibilityLabel === '关闭');
+    expect(close?.props.accessibilityRole).toBe('button');
     expect(close?.props.style?.top).toBe(52);
     expect(close?.props.style?.right).toBe(19);
     expect(close?.props.style?.top).not.toBe(48);
+    expect(close?.props.style?.width).toBe(44);
+    expect(close?.props.style?.height).toBe(44);
+    expect(close?.props.style?.borderRadius).toBe(22);
+    expect(close?.props.style?.backgroundColor).toBe('rgba(0, 0, 0, 0.5)');
     renderer.act(() => {
       timeline.unmount();
       detail.unmount();

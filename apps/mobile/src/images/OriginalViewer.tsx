@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Modal, PanResponder, Pressable, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { Image, Modal, PanResponder, Pressable, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Line } from 'react-native-svg';
 
-import { REMOVE_MARK_COLOR } from '@/theme/palette';
+import { ORIGINAL_CLOSE_BACKGROUND, REMOVE_MARK_COLOR } from '@/theme/palette';
 import { useTheme } from '@/theme/Theme';
+
+/** 看原图的关闭钮。44dp 圆，半透明黑底，白叉不跟字号变。位置让在挖孔和安全区下面。 */
+export const ORIGINAL_CLOSE_SIZE = 44;
 
 function touchDistance(touches: readonly { pageX: number; pageY: number }[]): number {
   const first = touches[0];
@@ -77,8 +81,21 @@ export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: 
           accessibilityRole="button"
           accessibilityLabel="关闭"
           onPress={onClose}
-          style={{ position: 'absolute', top: insets.top + 8, right: insets.right + 16, minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: REMOVE_MARK_COLOR, fontSize: 16 }}>关闭</Text>
+          style={{
+            position: 'absolute',
+            top: insets.top + 8,
+            right: insets.right + 16,
+            width: ORIGINAL_CLOSE_SIZE,
+            height: ORIGINAL_CLOSE_SIZE,
+            borderRadius: ORIGINAL_CLOSE_SIZE / 2,
+            backgroundColor: ORIGINAL_CLOSE_BACKGROUND,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <Svg width={ORIGINAL_CLOSE_SIZE} height={ORIGINAL_CLOSE_SIZE} viewBox="0 0 44 44">
+            <Line x1={15} y1={15} x2={29} y2={29} stroke={REMOVE_MARK_COLOR} strokeWidth={2} strokeLinecap="round" />
+            <Line x1={29} y1={15} x2={15} y2={29} stroke={REMOVE_MARK_COLOR} strokeWidth={2} strokeLinecap="round" />
+          </Svg>
         </Pressable>
       </View>
     </Modal>
