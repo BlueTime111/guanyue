@@ -95,6 +95,7 @@ jest.mock('@/db/repository', () => ({
   deleteEntry: async () => [],
   getMeta: async () => null,
   setMeta: async () => {},
+  readImageCacheRevision: async () => 0,
 }));
 jest.mock('@/images/files', () => ({ removeImages: async () => {} }));
 jest.mock('@/share/SharePreview', () => ({ SharePreview: () => null }));

@@ -51,7 +51,7 @@ describe('记录表单添加图片', () => {
   const thumbs = readFileSync(join(process.cwd(), 'src/screens/DraftThumbs.tsx'), 'utf8');
 
   it('IMG-17 添加图片是虚线格，调顺序是前移和后移', () => {
-    const cell = thumbs.slice(thumbs.indexOf('accessibilityLabel="添加图片"'), thumbs.indexOf('>添加图片</Text>'));
+    const cell = thumbs.slice(thumbs.indexOf('accessibilityLabel="添加图片"'), thumbs.indexOf('{ADD_TILE_LABEL}'));
     expect(cell).toContain("borderStyle: 'dashed'");
     expect(cell).toContain('palette.perf');
     expect(cell).toContain('palette.surfacePressed');
@@ -61,7 +61,8 @@ describe('记录表单添加图片', () => {
     expect(thumbs).toContain('images.length < IMAGE_MAX_PER_RECORD');
     expect(thumbs).toContain('>前移</Text>');
     expect(thumbs).toContain('>后移</Text>');
-    expect(thumbs).toContain('>×</Text>');
+    expect(thumbs).toContain('strokeWidth={1.75}');
+    expect(thumbs).not.toContain('>×</Text>');
     expect(thumbs).toContain('accessibilityLabel={`删除第 ${order} 张图片`}');
     expect(thumbs).toContain('REMOVE_BADGE_DIAMETER');
     expect(source).toContain('imagePickFailureMessage');
@@ -75,7 +76,9 @@ describe('记录表单添加图片', () => {
     expect(source + thumbs).not.toContain('>下移</Text>');
     expect(source).toContain("message: '每条记录最多 3 张'");
     expect(source).not.toContain('>添加图片</Text>');
-    expect(thumbs).toContain('>添加图片</Text>');
+    expect(thumbs).toContain('accessibilityLabel="添加图片"');
+    expect(thumbs).toContain('{ADD_TILE_LABEL}');
+    expect(thumbs).not.toContain('>添加图片</Text>');
     expect(source).toContain('paperRowCount');
     expect(source).toContain('keyboardRevealOffset');
   });

@@ -35,7 +35,7 @@ type Frame = {
     accessibilityRole?: string;
     accessibilityLabel?: string;
     onPress?: () => void;
-    source?: { uri?: string };
+    source?: { uri?: string; cache?: string };
     children?: unknown;
   };
 };

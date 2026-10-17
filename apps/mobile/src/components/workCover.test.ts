@@ -15,7 +15,7 @@ const renderer = require('react-test-renderer');
 const { WorkCover, COVER_RADIUS, COVER_SIZE, COVER_STROKE_DARK, COVER_STROKE_LIGHT } = require('./WorkCover');
 const { StyleSheet } = require('react-native');
 
-function render(path: string | null, revision: number | null = 1) {
+function render(path: string | null, revision: number | string | null = 1) {
   let tree: {
     root: { findAllByType: (type: string) => Styled[] };
     unmount: () => void;

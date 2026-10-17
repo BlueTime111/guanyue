@@ -199,8 +199,9 @@ export default function SettingsScreen() {
         if (committed && !revised) {
           try {
             await bumpImageCacheRevision(db, nowMs());
-          } catch {
+          } catch (revisionError) {
             // 文件已经盖住而修订号没加上时，下一轮恢复还会再加。
+            void revisionError;
           }
         }
         if (!committed) await clearIncoming(nextPaths);
