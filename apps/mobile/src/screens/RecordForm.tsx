@@ -32,7 +32,7 @@ import { EntryImageCleanupError, commitEntryImages } from '@/images/commit';
 import { removeImages } from '@/images/files';
 import { createImageIntake, type IntakeSlot } from '@/images/intake';
 import { imageContentRevision } from '@/images/uriRevision';
-import { debugImportCachedStills } from '@/screens/debugImport';
+import { debugImportCachedStills, debugStageCachedStills } from '@/screens/debugImport';
 import { debugSeedImages } from '@/screens/debugSeed';
 import { DraftThumbs } from '@/screens/DraftThumbs';
 import { launchRecordImagePicker, storePickedStill } from '@/images/pick';
@@ -57,7 +57,7 @@ function imagesFromSlots(slots: readonly IntakeSlot[]): FormImage[] {
   );
 }
 
-export function RecordForm({ workId, entryId, debugImages, importStill }: { workId?: string; entryId?: string; debugImages?: number; importStill?: string }) {
+export function RecordForm({ workId, entryId, debugImages, importStill, stageStill }: { workId?: string; entryId?: string; debugImages?: number; importStill?: string; stageStill?: string }) {
   const editing = Boolean(entryId);
   const db = useSQLiteContext();
   const { palette } = useTheme();
@@ -270,12 +270,14 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
       setInitialNote(nextInitialNote);
       setInitialImages(nextInitial);
       intakeRef.current?.seed(nextImages);
+      const staged = debugStageCachedStills(editing ? undefined : stageStill);
+      if (staged.length > 0) intakeRef.current?.accept(staged, Date.now());
       setReady(true);
     })();
     return () => {
       cancel = true;
     };
-  }, [db, draftKey, debugImages, importStill, editing, entryId, workId]);
+  }, [db, draftKey, debugImages, importStill, stageStill, editing, entryId, workId]);
 
   useEffect(() => {
     const intake = intakeRef.current;

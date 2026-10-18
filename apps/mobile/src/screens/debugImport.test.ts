@@ -20,7 +20,7 @@ jest.mock('expo-file-system', () => {
 
 import { storePickedStill } from '@/images/pick';
 
-import { debugImportCachedStills } from './debugImport';
+import { debugImportCachedStills, debugStageCachedStills } from './debugImport';
 
 describe('开发版按选图写入导入缓存静图', () => {
   const saved = (globalThis as { __DEV__?: boolean }).__DEV__;
@@ -64,5 +64,22 @@ describe('开发版按选图写入导入缓存静图', () => {
     expect(createRoute).toContain('params.importStill');
     expect(createRoute.indexOf('params.importStill')).toBeGreaterThan(createRoute.indexOf('__DEV__'));
     expect(editRoute).not.toContain('importStill');
+  });
+
+  it('暂存只交出缓存地址，不在打开页面前写完，正式包没有这个入口', () => {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+    expect(debugStageCachedStills('vc15d-pick.jpg')).toEqual([]);
+    (globalThis as { __DEV__?: boolean }).__DEV__ = true;
+    expect(debugStageCachedStills('missing.jpg')).toEqual([]);
+    expect(debugStageCachedStills('a/b.jpg,vc15d-pick.jpg')).toEqual([{ uri: 'file:///cache/vc15d-pick.jpg', width: 0, height: 0 }]);
+    expect(storePickedStill).not.toHaveBeenCalled();
+    const form = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
+    const createRoute = readFileSync(join(process.cwd(), 'src/app/work/[id]/record.tsx'), 'utf8');
+    const editRoute = readFileSync(join(process.cwd(), 'src/app/entry/[id].tsx'), 'utf8');
+    expect(form).toContain('debugStageCachedStills(editing ? undefined : stageStill)');
+    expect(form).toContain('accept(staged, Date.now())');
+    expect(createRoute).toContain('params.stageStill');
+    expect(createRoute.indexOf('params.stageStill')).toBeGreaterThan(createRoute.indexOf('__DEV__'));
+    expect(editRoute).not.toContain('stageStill');
   });
 });
