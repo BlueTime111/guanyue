@@ -1,4 +1,4 @@
-import { deflateSync, inflateSync, unzlibSync } from 'fflate';
+import { inflateSync, unzlibSync, zlibSync } from 'fflate';
 
 const PNG_SIGNATURE = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -434,7 +434,7 @@ function encodeRgbPng(width: number, height: number, rgb: Uint8Array): Uint8Arra
   view.setUint32(4, height);
   ihdr[8] = 8;
   ihdr[9] = 2;
-  return concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', new Uint8Array())]);
+  return concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', zlibSync(raw)), pngChunk('IEND', new Uint8Array())]);
 }
 
 /**

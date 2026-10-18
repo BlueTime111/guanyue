@@ -1,4 +1,4 @@
-import { deflateSync, inflateSync, zlibSync } from 'fflate';
+import { deflateSync, inflateSync, unzlibSync, zlibSync } from 'fflate';
 
 import { flattenIfTransparent, gifFirstFrame, pngMayBeTransparent, prepareStillBytes, routeStill, webpFirstFrame } from './still';
 
@@ -123,7 +123,12 @@ function inflatedIdat(png: Uint8Array): Uint8Array {
   for (let index = 4; index + 8 < png.length; index += 1) {
     if (png[index] === 73 && png[index + 1] === 68 && png[index + 2] === 65 && png[index + 3] === 84) {
       const length = new DataView(png.buffer, png.byteOffset + index - 4, 4).getUint32(0);
-      return inflateSync(png.subarray(index + 4, index + 4 + length));
+      const idat = png.subarray(index + 4, index + 4 + length);
+      try {
+        return unzlibSync(idat);
+      } catch {
+        return inflateSync(idat);
+      }
     }
   }
   throw new Error('没有 IDAT');
