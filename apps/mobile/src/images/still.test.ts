@@ -1,4 +1,4 @@
-import { deflateSync, inflateSync } from 'fflate';
+import { deflateSync, inflateSync, zlibSync } from 'fflate';
 
 import { gifFirstFrame, prepareStillBytes, webpFirstFrame } from './still';
 
@@ -70,6 +70,22 @@ function rgbaPng(alpha: number): Uint8Array {
   ]);
 }
 
+function rgbaPngZlib(alpha: number): Uint8Array {
+  const ihdr = new Uint8Array(13);
+  const view = new DataView(ihdr.buffer);
+  view.setUint32(0, 1);
+  view.setUint32(4, 1);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const raw = Uint8Array.from([0, 0, 0, 0, alpha]);
+  return concat([
+    Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', zlibSync(raw)),
+    pngChunk('IEND', new Uint8Array()),
+  ]);
+}
+
 function inflatedIdat(png: Uint8Array): Uint8Array {
   for (let index = 4; index + 8 < png.length; index += 1) {
     if (png[index] === 73 && png[index + 1] === 68 && png[index + 2] === 65 && png[index + 3] === 84) {
@@ -121,6 +137,20 @@ describe('静图', () => {
     expect(inflatedIdat(flat)).toEqual(Uint8Array.from([0, 255, 255, 255]));
     const half = prepareStillBytes(rgbaPng(128));
     expect(inflatedIdat(half)[1]).toBe(over(0, 128));
+  });
+
+  it('系统截图这种 zlib 压缩的透明 PNG 也能铺白', () => {
+    const flat = prepareStillBytes(rgbaPngZlib(0));
+    expect(inflatedIdat(flat)).toEqual(Uint8Array.from([0, 255, 255, 255]));
+  });
+
+  it('1080×2400 的截图不在 JS 线程整张铺白', () => {
+    const png = rgbaPngZlib(0);
+    const big = png.slice();
+    const view = new DataView(big.buffer, big.byteOffset);
+    view.setUint32(16, 1080);
+    view.setUint32(20, 2400);
+    expect(prepareStillBytes(big)).toBe(big);
   });
 
   it('HEIC 原样交回去，读失败的文案仍是无法读取这个文件', () => {

@@ -1,4 +1,4 @@
-import { deflateSync, inflateSync } from 'fflate';
+import { deflateSync, inflateSync, unzlibSync } from 'fflate';
 
 const PNG_SIGNATURE = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -355,6 +355,16 @@ function encodeRgbPng(width: number, height: number, rgb: Uint8Array): Uint8Arra
   return concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', new Uint8Array())]);
 }
 
+/**
+ * 只有小图才在 JS 里把透明铺成白色。
+ * 1080×2400 的系统截图整张解开、再滤镜、再压回去，会把 JS 线程占满几十秒，缩略图就出不来。
+ * 大图原样交给后面的原生解码，由它缩到最长边再存。
+ */
+export function flattenPngInJs(width: number, height: number): boolean {
+  if (!(width > 0) || !(height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) return false;
+  return width * height <= 800 * 800;
+}
+
 /** 透明像素铺到 #FFFFFF，再写成不带 alpha 的 PNG。没有透明就返回 null，调用方沿用原字节。 */
 export function pngOnWhite(bytes: Uint8Array): Uint8Array | null {
   const image = readPng(bytes);
@@ -364,7 +374,12 @@ export function pngOnWhite(bytes: Uint8Array): Uint8Array | null {
   if (!channels) return null;
   let raw: Uint8Array;
   try {
-    raw = inflateSync(image.idat);
+    // 系统截图的 IDAT 是 zlib。自己铺白后再写回去的是裸 deflate，两种都要能解开。
+    try {
+      raw = unzlibSync(image.idat);
+    } catch {
+      raw = inflateSync(image.idat);
+    }
   } catch {
     return null;
   }
@@ -399,6 +414,7 @@ export function prepareStillBytes(bytes: Uint8Array): Uint8Array {
   if (isPng(bytes)) {
     const image = readPng(bytes);
     if (image && pngHasAlpha(image)) {
+      if (!flattenPngInJs(image.width, image.height)) return bytes;
       const flat = pngOnWhite(bytes);
       if (!flat) throw new Error('png');
       return flat;
