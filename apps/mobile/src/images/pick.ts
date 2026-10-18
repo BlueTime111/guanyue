@@ -7,7 +7,7 @@ import { stripJpegExif } from '@/images/exif';
 import { removeImages, tempImageRelative, writeImageBytes } from '@/images/files';
 import { singleSideResize } from '@/images/orient';
 import { storedPixelSize } from '@/images/pixels';
-import { pngHasTransparentPixel, routeStill } from '@/images/still';
+import { routeStill } from '@/images/still';
 import { createId } from '@/lib/id';
 
 export class ImagePickError extends Error {
@@ -20,9 +20,6 @@ export class ImagePickError extends Error {
  * `manipulate(uri)` 只有源地址，没有 maxWidth。上限在第一次 renderAsync 之前用 resize 传进去，
  * 这样不会先按全尺寸渲染再缩第二次。最长边不超过 1920，只传长边，避免拉变形。
  */
-/** 探测图最长边。只扫这一张的 alpha，不扫 1920 的整图。 */
-export const ALPHA_PROBE_EDGE = 128;
-
 export function manipulateBounds(width: number, height: number): {
   maxWidth: number;
   maxHeight: number;
@@ -74,6 +71,14 @@ async function saveRendered(
     : await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.PNG });
 }
 
+function discardTemp(uri: string) {
+  try {
+    new File(uri).delete();
+  } catch {
+    // 探测图清不掉也不改写入结果。冷启动没有引用。
+  }
+}
+
 async function renderBounded(uri: string, width: number, height: number, format: SaveFormat): Promise<{ uri: string; width: number; height: number; bytes: Uint8Array }> {
   const bounds = manipulateBounds(width, height);
   const context = openManipulator(uri);
@@ -82,7 +87,9 @@ async function renderBounded(uri: string, width: number, height: number, format:
     const rendered = await draw(context);
     try {
       const saved = await saveRendered(rendered, format);
-      return { uri: saved.uri, width: saved.width, height: saved.height, bytes: await new File(saved.uri).bytes() };
+      const bytes = await new File(saved.uri).bytes();
+      discardTemp(saved.uri);
+      return { uri: saved.uri, width: saved.width, height: saved.height, bytes };
     } finally {
       rendered.release();
     }
@@ -97,6 +104,7 @@ async function persistRendered(
 ): Promise<DraftImage> {
   const saved = await saveRendered(rendered, format);
   const bytes = await new File(saved.uri).bytes();
+  discardTemp(saved.uri);
   const payload = format === SaveFormat.JPEG ? stripJpegExif(bytes) : bytes;
   const measured = format === SaveFormat.JPEG ? storedPixelSize(saved, payload) : { width: saved.width, height: saved.height };
   const relative = tempImageRelative(format === SaveFormat.PNG ? 'png' : 'jpg');
@@ -114,27 +122,20 @@ async function persistRendered(
 }
 
 /**
- * 可能透明的大图先缩到最长边 1920，再在同一张已解码的图上缩一张最长边 128 的探测图。
- * 探测图全不透明就把 1920 那张转成 JPEG。有透明像素就存 PNG，展示时铺在白底上，不在 JS 里铺白。
+ * 文件头带 alpha 的大图缩到最长边 1920 后直接存 PNG。
+ *
+ * 不拿缩小后的探测图做决定。1920 缩到 128 时，十几像素内的圆角和小孔会被平均掉，
+ * 探测说不透明就会存成 JPEG，透明处变黑。四条 16px 边或加大探测图也仍会漏掉框内的小孔。
+ * 文件头有 alpha 就是不确定，一律存 PNG。没有 alpha 的图仍走 JPEG。
  */
-async function storeProbed(uri: string, width: number, height: number): Promise<DraftImage> {
+async function storeAlphaMaster(uri: string, width: number, height: number): Promise<DraftImage> {
   const bounds = manipulateBounds(width, height);
   const context = openManipulator(uri);
   try {
     applyBounds(context, bounds);
     const master = await draw(context);
     try {
-      const probe = singleSideResize(master.width, master.height, ALPHA_PROBE_EDGE);
-      if (probe) context.resize(probe.resize);
-      const sample = await draw(context);
-      let transparent = false;
-      try {
-        const saved = await saveRendered(sample, SaveFormat.PNG);
-        transparent = pngHasTransparentPixel(await new File(saved.uri).bytes());
-      } finally {
-        sample.release();
-      }
-      return await persistRendered(master, transparent ? SaveFormat.PNG : SaveFormat.JPEG);
+      return await persistRendered(master, SaveFormat.PNG);
     } finally {
       master.release();
     }
@@ -166,7 +167,7 @@ async function storeCropped(uri: string, width: number, height: number): Promise
   try {
     const raw = await new File(uri).bytes();
     const route = routeStill(raw);
-    if (route.kind === 'alpha-probe') return await storeProbed(uri, route.width, route.height);
+    if (route.kind === 'alpha-probe') return await storeAlphaMaster(uri, route.width, route.height);
     if (route.bytes !== raw) {
       const prepared = writeTemp(route.bytes);
       cleanup = prepared.cleanup;
