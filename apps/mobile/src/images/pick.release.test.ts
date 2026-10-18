@@ -54,13 +54,12 @@ jest.mock('expo-file-system', () => {
   return { File, Directory, Paths: { document: { uri: 'file:///doc' }, cache: { uri: 'file:///cache' } } };
 });
 
-import { pickRecordImages } from '@/images/pick';
+import { storePickedStill } from '@/images/pick';
 
 describe('选图保存失败', () => {
   it('saveAsync 抛错时仍然 release 渲染结果，并记成读取失败', async () => {
     mockReleases.length = 0;
-    const result = await pickRecordImages(1);
-    expect(result).toEqual({ images: [], overflow: false, failure: 'read' });
+    await expect(storePickedStill('file:///picked.jpg', 100, 80)).rejects.toMatchObject({ kind: 'read' });
     expect(mockReleases).toEqual(['rendered', 'context']);
   });
 });

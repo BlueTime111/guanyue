@@ -91,7 +91,6 @@ describe('缺图占位', () => {
   });
 
   it('contain 的超长透明 PNG 白底只在图上，框仍是 img-mat', () => {
-    const { containFractions } = require('./timelineFrame');
     let tree: { root: { findAllByType: (type: string) => { props: { style?: { backgroundColor?: string; position?: string; left?: string; top?: string; width?: string; height?: string; aspectRatio?: number } } }[] }; unmount: () => void };
     renderer.act(() => {
       tree = renderer.create(
@@ -108,15 +107,40 @@ describe('缺图占位', () => {
       );
     });
     expect(tree!.root.findAllByType('View')[0]?.props.style?.backgroundColor).toBe('#ECE8DE');
-    const rect = containFractions(400 / 2000, 200 / 500);
     const white = tree!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
+    const { containPixels } = require('./timelineFrame');
+    const pixels = containPixels(400 / 2000, 200, 500);
     expect(white?.props.style).toMatchObject({
       position: 'absolute',
-      left: `${rect.left * 100}%`,
-      top: `${rect.top * 100}%`,
-      width: `${rect.width * 100}%`,
-      height: `${rect.height * 100}%`,
+      left: pixels.left,
+      top: pixels.top,
+      width: pixels.width,
+      height: pixels.height,
     });
+    expect(`${white?.props.style?.left ?? ''}`).not.toContain('%');
+    renderer.act(() => tree!.unmount());
+  });
+
+  it('contain 且没传尺寸时，onLoad 之前不垫白', () => {
+    let tree: { root: { findAllByType: (type: string) => { props: { style?: { backgroundColor?: string }; onLoad?: (event: { nativeEvent: { source: { width: number; height: number } } }) => void } }[] }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(
+        createElement(ImageFrame, {
+          uri: 'file:///images/e/sticker.png',
+          width: 200,
+          height: 500,
+          radius: 12,
+          resizeMode: 'contain',
+          mat: '#ECE8DE',
+        }),
+      );
+    });
+    expect(tree!.root.findAllByType('View')[0]?.props.style?.backgroundColor).toBe('#ECE8DE');
+    expect(tree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => {
+      tree!.root.findAllByType('Image')[0]?.props.onLoad?.({ nativeEvent: { source: { width: 400, height: 2000 } } });
+    });
+    expect(tree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(true);
     renderer.act(() => tree!.unmount());
   });
 

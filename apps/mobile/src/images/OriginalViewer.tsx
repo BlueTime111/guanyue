@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
 
 import { backedOnWhite } from '@/images/frame';
-import { containFractions } from '@/images/timelineFrame';
+import { containPixels } from '@/images/timelineFrame';
 import { ORIGINAL_CLOSE_BACKGROUND, REMOVE_MARK_COLOR } from '@/theme/palette';
 import { useTheme } from '@/theme/Theme';
 
@@ -52,10 +52,9 @@ export function OriginalViewer({
 
   const pixelWidth = imageWidth != null && imageWidth > 0 ? imageWidth : natural?.width;
   const pixelHeight = imageHeight != null && imageHeight > 0 ? imageHeight : natural?.height;
-  const fitted =
-    pixelWidth != null && pixelHeight != null && width > 0 && height > 0 ? containFractions(pixelWidth / pixelHeight, width / height) : null;
-  const layerWidth = fitted ? fitted.width * width : 0;
-  const layerHeight = fitted ? fitted.height * height : 0;
+  const fitted = pixelWidth != null && pixelHeight != null && width > 0 && height > 0 ? containPixels(pixelWidth / pixelHeight, width, height) : null;
+  const layerWidth = fitted ? fitted.width : 0;
+  const layerHeight = fitted ? fitted.height : 0;
 
   const responder = useMemo(
     () =>
@@ -91,8 +90,8 @@ export function OriginalViewer({
   const layerStyle = fitted
     ? {
         position: 'absolute' as const,
-        left: fitted.left * width,
-        top: fitted.top * height,
+        left: fitted.left,
+        top: fitted.top,
         width: layerWidth,
         height: layerHeight,
         backgroundColor: uri && backedOnWhite(uri) ? palette.alphaMat : 'transparent',

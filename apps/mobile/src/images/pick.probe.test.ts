@@ -116,6 +116,7 @@ jest.mock('expo-file-system', () => {
       this.uri = typeof uri === 'string' ? (name ? `${uri}/${name}` : uri) : `${uri.uri}/${name ?? ''}`;
     }
     async bytes() {
+      if ((globalThis as { __gyThrowBytes?: boolean }).__gyThrowBytes && this.uri.startsWith('file:///out-')) throw new Error('bytes');
       const table = (globalThis as { __gyBytes?: Map<string, Uint8Array> }).__gyBytes;
       return table?.get(this.uri) ?? mockHeaderPng(mockState().width, mockState().height);
     }
@@ -224,5 +225,14 @@ describe('文件头带 alpha 的大图直接存 PNG', () => {
     expect(mockCalls.some((call) => call.op === 'save' && ((call.width ?? 999) <= 128 || (call.height ?? 999) <= 128))).toBe(false);
     const left = [...((globalThis as { __gyBytes?: Map<string, Uint8Array> }).__gyBytes?.keys() ?? [])];
     expect(left.filter((uri) => uri.includes('/cache/') || uri.includes('strip') || uri.includes('probe') || uri.startsWith('file:///out-'))).toEqual([]);
+  });
+
+  it('读出保存结果失败时也删掉临时文件', async () => {
+    prepare(255, 1080, 2400);
+    (globalThis as { __gyThrowBytes?: boolean }).__gyThrowBytes = true;
+    await expect(storePickedStill('file:///shot.png', 1080, 2400)).rejects.toBeTruthy();
+    const left = [...((globalThis as { __gyBytes?: Map<string, Uint8Array> }).__gyBytes?.keys() ?? [])];
+    expect(left.filter((uri) => uri.startsWith('file:///out-'))).toEqual([]);
+    (globalThis as { __gyThrowBytes?: boolean }).__gyThrowBytes = false;
   });
 });

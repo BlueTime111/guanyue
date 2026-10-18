@@ -43,3 +43,14 @@ export function containFractions(imageAspect: number, frameAspect: number): Cont
   const width = imageAspect / frameAspect;
   return { left: (1 - width) / 2, top: 0, width, height: 1 };
 }
+
+/** 白底的整数 dp。左右或上下的边取整后相减，避免百分比出 1px 缝。 */
+export function containPixels(imageAspect: number, frameWidth: number, frameHeight: number): ContainRect {
+  if (!(frameWidth > 0) || !(frameHeight > 0)) return { left: 0, top: 0, width: 0, height: 0 };
+  const fractions = containFractions(imageAspect, frameWidth / frameHeight);
+  const left = Math.round(fractions.left * frameWidth);
+  const top = Math.round(fractions.top * frameHeight);
+  const right = Math.round((fractions.left + fractions.width) * frameWidth);
+  const bottom = Math.round((fractions.top + fractions.height) * frameHeight);
+  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Text, View } from 'react-native';
 
 import { IMAGE_MISSING_LABEL } from '@/image';
-import { containFractions } from '@/images/timelineFrame';
+import { containPixels } from '@/images/timelineFrame';
 import { useTheme } from '@/theme/Theme';
 
 /** 透明 PNG 的洞要落在白底上。JPEG 不带 alpha，沿用原来的底色。 */
@@ -45,16 +45,18 @@ export function ImageFrame({
   const { palette } = useTheme();
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState<{ width: number; height: number } | null>(null);
+  const explicit = width != null && height != null && width > 0 && height > 0 ? { width, height } : null;
+  const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
+  const frame = explicit ?? measured;
   const slot = mat ?? palette.surface2;
   const white = backedOnWhite(uri);
   const knownWidth = imageWidth != null && imageWidth > 0 ? imageWidth : loaded?.width;
   const knownHeight = imageHeight != null && imageHeight > 0 ? imageHeight : loaded?.height;
-  const frameAspect = aspectRatio ?? (width != null && height != null && width > 0 && height > 0 ? width / height : null);
   const imageAspect = knownWidth != null && knownHeight != null && knownWidth > 0 && knownHeight > 0 ? knownWidth / knownHeight : null;
-  const fitted = white && resizeMode === 'contain' && frameAspect != null && imageAspect != null ? containFractions(imageAspect, frameAspect) : null;
-  const fillsFrame = fitted == null || (fitted.width === 1 && fitted.height === 1);
-  const backgroundColor = white && (resizeMode !== 'contain' || (fitted != null && fillsFrame)) ? palette.alphaMat : slot;
-  const inset = fitted != null && !fillsFrame ? fitted : null;
+  const pixels = white && resizeMode === 'contain' && imageAspect != null && frame != null ? containPixels(imageAspect, frame.width, frame.height) : null;
+  const fillsFrame = pixels != null && pixels.left === 0 && pixels.top === 0 && pixels.width === frame?.width && pixels.height === frame?.height;
+  const backgroundColor = white && resizeMode !== 'contain' ? palette.alphaMat : white && fillsFrame ? palette.alphaMat : slot;
+  const inset = pixels != null && !fillsFrame ? pixels : null;
   const box =
     aspectRatio != null
       ? { width: '100%' as const, aspectRatio, borderRadius: radius, overflow: 'hidden' as const, backgroundColor }
@@ -70,16 +72,27 @@ export function ImageFrame({
     );
   }
   return (
-    <View style={box}>
+    <View
+      style={box}
+      onLayout={
+        explicit
+          ? undefined
+          : (event) => {
+              const nextWidth = Math.round(event.nativeEvent.layout.width);
+              const nextHeight = Math.round(event.nativeEvent.layout.height);
+              if (!(nextWidth > 0) || !(nextHeight > 0)) return;
+              setMeasured((current) => (current?.width === nextWidth && current.height === nextHeight ? current : { width: nextWidth, height: nextHeight }));
+            }
+      }>
       {inset ? (
         <View
           pointerEvents="none"
           style={{
             position: 'absolute',
-            left: `${inset.left * 100}%`,
-            top: `${inset.top * 100}%`,
-            width: `${inset.width * 100}%`,
-            height: `${inset.height * 100}%`,
+            left: inset.left,
+            top: inset.top,
+            width: inset.width,
+            height: inset.height,
             backgroundColor: palette.alphaMat,
           }}
         />

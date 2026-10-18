@@ -40,6 +40,7 @@ type Frame = {
     accessibilityRole?: string;
     accessibilityLabel?: string;
     onPress?: () => void;
+    onLayout?: (event: { nativeEvent: { layout: { x: number; y: number; width: number; height: number } } }) => void;
     source?: { uri?: string; cache?: string };
     children?: unknown;
   };
@@ -68,7 +69,6 @@ describe('透明 PNG 的白底', () => {
   });
 
   it('超长竖 PNG 的白底只盖住 contain 出来的图，左右留 img-mat', () => {
-    const { containFractions } = require('@/images/timelineFrame');
     let timeline: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
     let detail: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
     renderer.act(() => {
@@ -77,28 +77,38 @@ describe('透明 PNG 的白底', () => {
     });
     const timelineFrame = timeline!.root.findAllByType('View').find((node) => node.props.style?.aspectRatio != null);
     expect(timelineFrame?.props.style?.backgroundColor).toBe('#ECE8DE');
+    const timelinePress = timeline!.root.findAllByType('Pressable')[0];
+    renderer.act(() => {
+      timelinePress?.props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 500 } } });
+    });
+    const { containPixels } = require('@/images/timelineFrame');
     const timelineWhite = timeline!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
-    const timelineRect = containFractions(900 / 1950, 0.8);
+    const timelinePixels = containPixels(900 / 1950, 400, 500);
     expect(timelineWhite?.props.style).toMatchObject({
       position: 'absolute',
       backgroundColor: '#FFFFFF',
-      left: `${timelineRect.left * 100}%`,
-      top: `${timelineRect.top * 100}%`,
-      width: `${timelineRect.width * 100}%`,
-      height: `${timelineRect.height * 100}%`,
+      left: timelinePixels.left,
+      top: timelinePixels.top,
+      width: timelinePixels.width,
+      height: timelinePixels.height,
     });
+    expect(`${timelineWhite?.props.style?.left ?? ''}`).not.toContain('%');
     expect(timeline!.root.findAllByType('Image')[0]?.props.style?.backgroundColor).not.toBe('#FFFFFF');
     const detailFrame = detail!.root.findAllByType('View').find((node) => node.props.style?.aspectRatio != null);
     expect(detailFrame?.props.style?.backgroundColor).toBe('#ECE8DE');
+    const detailHost = detail!.root.findAllByType('View').find((node) => node.props.style?.aspectRatio != null);
+    renderer.act(() => {
+      detailHost?.props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 1000 } } });
+    });
     const detailWhite = detail!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
-    const detailRect = containFractions(400 / 2000, 0.4);
+    const detailPixels = containPixels(400 / 2000, 400, 1000);
     expect(detailWhite?.props.style).toMatchObject({
       position: 'absolute',
       backgroundColor: '#FFFFFF',
-      left: `${detailRect.left * 100}%`,
-      top: `${detailRect.top * 100}%`,
-      width: `${detailRect.width * 100}%`,
-      height: `${detailRect.height * 100}%`,
+      left: detailPixels.left,
+      top: detailPixels.top,
+      width: detailPixels.width,
+      height: detailPixels.height,
     });
     renderer.act(() => {
       timeline!.unmount();

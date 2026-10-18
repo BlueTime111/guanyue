@@ -6,7 +6,7 @@ import { backedOnWhite } from '@/images/frame';
 import { imageDisplayUri } from '@/images/files';
 import { logDisplayedImage, withImageRevision } from '@/images/uriRevision';
 import { OriginalViewer } from '@/images/OriginalViewer';
-import { TIMELINE_ASPECT_MIN, containFractions } from '@/images/timelineFrame';
+import { TIMELINE_ASPECT_MIN, containPixels } from '@/images/timelineFrame';
 import { useTheme } from '@/theme/Theme';
 
 function knownRatio(width?: number | null, height?: number | null): number | null {
@@ -36,6 +36,7 @@ export function TimelineImages({
     for (const uri of shown.split('\n')) logDisplayedImage(uri);
   }, [shown]);
   const [frameHeights, setFrameHeights] = useState<readonly number[]>([]);
+  const [measuredFrames, setMeasuredFrames] = useState<readonly ({ width: number; height: number } | null)[]>([]);
   if (paths.length === 0) return null;
   return (
     <View style={{ marginTop: ENTRY_IMAGE_GAP, width: '100%' }}>
@@ -45,8 +46,11 @@ export function TimelineImages({
         const ratio = knownRatio(size?.width, size?.height);
         const aspect = ratio == null ? 16 / 9 : Math.max(ratio, TIMELINE_ASPECT_MIN);
         const white = backedOnWhite(path);
-        const fitted = white && ratio != null ? containFractions(ratio, aspect) : null;
-        const inset = fitted != null && !(fitted.width === 1 && fitted.height === 1) ? fitted : null;
+        const measuredBox = measuredFrames[index];
+        const pixels = white && ratio != null && measuredBox != null ? containPixels(ratio, measuredBox.width, measuredBox.height) : null;
+        const fills = pixels != null && pixels.left === 0 && pixels.top === 0 && pixels.width === measuredBox?.width && pixels.height === measuredBox?.height;
+        const inset = pixels != null && !fills ? pixels : null;
+        const letterbox = white && ratio != null && Math.abs(ratio - aspect) > 1e-4;
         const measured = frameHeights[index] ?? 0;
         const radius = measured > 0 ? frameCornerRadius(IMAGE_DISPLAY_RADIUS_DP, measured) : IMAGE_DISPLAY_RADIUS_DP;
         return (
@@ -56,6 +60,17 @@ export function TimelineImages({
             accessibilityLabel="图片，点按查看大图"
             onPress={() => setOpen(path)}
             onLayout={(event: LayoutChangeEvent) => {
+              const nextWidth = Math.round(event.nativeEvent.layout.width);
+              const nextHeight = Math.round(event.nativeEvent.layout.height);
+              if (nextWidth > 0 && nextHeight > 0) {
+                setMeasuredFrames((current) => {
+                  const stored = current[index];
+                  if (stored?.width === nextWidth && stored.height === nextHeight) return current;
+                  const copy = current.slice();
+                  copy[index] = { width: nextWidth, height: nextHeight };
+                  return copy;
+                });
+              }
               const next = event.nativeEvent.layout.height;
               setFrameHeights((current) => {
                 const stored = current[index] ?? 0;
@@ -76,7 +91,7 @@ export function TimelineImages({
               style={{
                 width: '100%',
                 aspectRatio: aspect,
-                backgroundColor: inset ? palette.imgMat : white ? palette.alphaMat : palette.imgMat,
+                backgroundColor: inset || letterbox ? palette.imgMat : white ? palette.alphaMat : palette.imgMat,
                 borderRadius: radius,
                 overflow: 'hidden',
               }}>
@@ -85,10 +100,10 @@ export function TimelineImages({
                   pointerEvents="none"
                   style={{
                     position: 'absolute',
-                    left: `${inset.left * 100}%`,
-                    top: `${inset.top * 100}%`,
-                    width: `${inset.width * 100}%`,
-                    height: `${inset.height * 100}%`,
+                    left: inset.left,
+                    top: inset.top,
+                    width: inset.width,
+                    height: inset.height,
                     backgroundColor: palette.alphaMat,
                   }}
                 />

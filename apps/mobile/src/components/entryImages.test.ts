@@ -107,7 +107,7 @@ describe('正文插图', () => {
       );
     });
     const frames = () => tree.root.findAllByType('View').filter((node) => node.props.style?.aspectRatio != null);
-    const slots = () => tree.root.findAllByType('View').filter((node) => typeof node.props.onLayout === 'function');
+    const slots = () => tree.root.findAllByType('View').filter((node) => typeof node.props.onLayout === 'function' && node.props.style?.aspectRatio == null);
     expect(frames().map((node) => node.props.style?.borderRadius)).toEqual([12, 12]);
     expect(slots()).toHaveLength(2);
     renderer.act(() => {

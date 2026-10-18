@@ -2,7 +2,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 
-import { IMAGE_JPEG_QUALITY, IMAGE_MASTER_MAX_EDGE, preferImagePickFailure, type DraftImage } from '@/image';
+import { IMAGE_JPEG_QUALITY, IMAGE_MASTER_MAX_EDGE, type DraftImage } from '@/image';
 import { stripJpegExif } from '@/images/exif';
 import { removeImages, tempImageRelative, writeImageBytes } from '@/images/files';
 import { singleSideResize } from '@/images/orient';
@@ -87,9 +87,12 @@ async function renderBounded(uri: string, width: number, height: number, format:
     const rendered = await draw(context);
     try {
       const saved = await saveRendered(rendered, format);
-      const bytes = await new File(saved.uri).bytes();
-      discardTemp(saved.uri);
-      return { uri: saved.uri, width: saved.width, height: saved.height, bytes };
+      try {
+        const bytes = await new File(saved.uri).bytes();
+        return { uri: saved.uri, width: saved.width, height: saved.height, bytes };
+      } finally {
+        discardTemp(saved.uri);
+      }
     } finally {
       rendered.release();
     }
@@ -103,8 +106,12 @@ async function persistRendered(
   format: SaveFormat,
 ): Promise<DraftImage> {
   const saved = await saveRendered(rendered, format);
-  const bytes = await new File(saved.uri).bytes();
-  discardTemp(saved.uri);
+  let bytes: Uint8Array;
+  try {
+    bytes = await new File(saved.uri).bytes();
+  } finally {
+    discardTemp(saved.uri);
+  }
   const payload = format === SaveFormat.JPEG ? stripJpegExif(bytes) : bytes;
   const measured = format === SaveFormat.JPEG ? storedPixelSize(saved, payload) : { width: saved.width, height: saved.height };
   const relative = tempImageRelative(format === SaveFormat.PNG ? 'png' : 'jpg');
@@ -209,22 +216,3 @@ export async function launchRecordImagePicker(remaining: number): Promise<{ asse
   return { assets, canceled: assets.length === 0 };
 }
 
-/** 相册选图，最多 remaining 张。取消时 images 为空。不打开相机。读失败或写盘失败时带上已处理好的图。 */
-export async function pickRecordImages(remaining: number): Promise<{ images: DraftImage[]; overflow: boolean; failure: 'read' | 'write' | null }> {
-  if (remaining <= 0) return { images: [], overflow: false, failure: null };
-  const picked = await launchRecordImagePicker(remaining);
-  if (picked.canceled) return { images: [], overflow: false, failure: null };
-  const chosen = picked.assets;
-  const overflow = chosen.length > remaining;
-  const images: DraftImage[] = [];
-  let failure: 'read' | 'write' | null = null;
-  for (const asset of chosen.slice(0, remaining)) {
-    if (!asset.uri) continue;
-    try {
-      images.push(await storeCropped(asset.uri, asset.width, asset.height));
-    } catch (error) {
-      failure = preferImagePickFailure(failure, error instanceof ImagePickError ? error.kind : 'read');
-    }
-  }
-  return { images, overflow, failure };
-}

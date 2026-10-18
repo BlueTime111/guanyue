@@ -30,8 +30,8 @@ const { OriginalViewer } = require('./OriginalViewer');
 
 describe('看原图的底', () => {
   it('透明 PNG 的白底只盖住 contain 出来的图，周围仍是黑幕', () => {
-    const { containFractions } = require('./timelineFrame');
-    let pngTree: { root: { findAllByType: (type: string) => Array<{ props: { style?: { backgroundColor?: string; position?: string; left?: number; top?: number; width?: number; height?: number; transform?: unknown }; onLoad?: (event: { nativeEvent: { source: { width: number; height: number } } }) => void; onPanResponderMove?: unknown } }> }; unmount: () => void };
+    const { containPixels } = require('./timelineFrame');
+    let pngTree: { root: { findAllByType: (type: string) => Array<{ props: { style?: { backgroundColor?: string; position?: string; left?: number; top?: number; width?: number; height?: number; transform?: unknown }; pointerEvents?: string; onLoad?: (event: { nativeEvent: { source: { width: number; height: number } } }) => void; onPanResponderMove?: unknown } }> }; unmount: () => void };
     let jpegTree: { root: { findAllByType: (type: string) => Array<{ props: { style?: { backgroundColor?: string } } }> }; unmount: () => void };
     renderer.act(() => {
       pngTree = renderer.create(createElement(OriginalViewer, { uri: 'file:///images/e/sticker.png?v=1', imageWidth: 400, imageHeight: 2000, onClose: () => {} }));
@@ -40,23 +40,23 @@ describe('看原图的底', () => {
     const scrim = pngTree!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#111111');
     expect(scrim).toBeTruthy();
     expect(pngTree!.root.findAllByType('Image')[0]?.props.style?.backgroundColor).toBeUndefined();
-    const rect = containFractions(400 / 2000, 1080 / 2400);
+    const rect = containPixels(400 / 2000, 1080, 2400);
     const white = pngTree!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
     expect(white?.props.style).toMatchObject({
       position: 'absolute',
       backgroundColor: '#FFFFFF',
-      left: rect.left * 1080,
-      top: rect.top * 2400,
-      width: rect.width * 1080,
-      height: rect.height * 2400,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
       transform: [{ translateY: 0 }, { scale: 1 }],
     });
     expect(white?.props.pointerEvents).toBe('none');
     expect(white?.props.onPanResponderMove).toBeUndefined();
     expect(scrim?.props.onPanResponderMove).toEqual(expect.any(Function));
     expect(pngTree!.root.findAllByType('Image')[0]?.props.style).toMatchObject({
-      width: rect.width * 1080,
-      height: rect.height * 2400,
+      width: rect.width,
+      height: rect.height,
     });
     expect(jpegTree!.root.findAllByType('Image')[0]?.props.style?.backgroundColor).toBeUndefined();
     expect(jpegTree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
@@ -67,7 +67,7 @@ describe('看原图的底', () => {
   });
 
   it('还不知道像素尺寸时，onLoad 之后才垫上那一块白', () => {
-    const { containFractions } = require('./timelineFrame');
+    const { containPixels } = require('./timelineFrame');
     let tree: { root: { findAllByType: (type: string) => Array<{ props: { style?: { backgroundColor?: string; left?: number }; onLoad?: (event: { nativeEvent: { source: { width: number; height: number } } }) => void } }> }; unmount: () => void };
     renderer.act(() => {
       tree = renderer.create(createElement(OriginalViewer, { uri: 'file:///images/e/sticker.png', onClose: () => {} }));
@@ -77,13 +77,13 @@ describe('看原图的底', () => {
     renderer.act(() => {
       tree!.root.findAllByType('Image')[0]?.props.onLoad?.({ nativeEvent: { source: { width: 1000, height: 1000 } } });
     });
-    const rect = containFractions(1, 1080 / 2400);
+    const rect = containPixels(1, 1080, 2400);
     const white = tree!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
     expect(white?.props.style).toMatchObject({
-      left: rect.left * 1080,
-      top: rect.top * 2400,
-      width: rect.width * 1080,
-      height: rect.height * 2400,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
     });
     renderer.act(() => tree!.unmount());
   });
