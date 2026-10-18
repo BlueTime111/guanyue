@@ -131,10 +131,10 @@ export function PrimaryButton({
       })}>
       {busy && !showBusyText ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={ink} size={18} />
+          <ActivityIndicator color={ink} size={20} />
         </View>
       ) : null}
-      {showBusyText ? <ActivityIndicator color={palette.text2} size={20} /> : null}
+      {showBusyText ? <ActivityIndicator color={ink} size={20} /> : null}
       {icon && !showBusyText ? <Icon name={icon} size={20} color={ink} style={busy ? { opacity: 0 } : undefined} /> : null}
       <Text
         style={{
