@@ -134,7 +134,7 @@ export function PrimaryButton({
           <ActivityIndicator color={ink} size={18} />
         </View>
       ) : null}
-      {showBusyText ? <ActivityIndicator color={ink} size={18} /> : null}
+      {showBusyText ? <ActivityIndicator color={palette.text2} size={20} /> : null}
       {icon && !showBusyText ? <Icon name={icon} size={20} color={ink} style={busy ? { opacity: 0 } : undefined} /> : null}
       <Text
         style={{

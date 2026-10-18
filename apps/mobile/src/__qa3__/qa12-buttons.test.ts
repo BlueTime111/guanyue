@@ -172,6 +172,8 @@ describe('qa12 按钮规格', () => {
     const [b] = buttons(t);
     const sp = b.findAll((n: any) => n.type === 'ActivityIndicator');
     expect(sp).toHaveLength(1);
+    expect(sp[0].props.size).toBe(20);
+    expect(sp[0].props.color).toBe('#5E5A50');
     let par = sp[0].parent;
     while (par && par.type !== 'View' && par.type !== 'Pressable') par = par.parent;
     expect(par.type).toBe('Pressable');

@@ -28,6 +28,7 @@ jest.mock('@/theme/Theme', () => {
       surfacePressed: '#E8E4DA',
       imgMat: '#ECE8DE',
       accent: '#345E48',
+      text2: '#5E5A50',
     },
   };
   return {
@@ -98,6 +99,7 @@ type Styled = {
     children?: unknown;
     accessibilityLabel?: unknown;
     accessibilityState?: unknown;
+    accessible?: unknown;
     disabled?: unknown;
     color?: unknown;
     numberOfLines?: unknown;
@@ -138,6 +140,8 @@ describe('编辑页缩略图', () => {
     });
     const placeholder = tree!.root.findAllByType('View').find((node) => node.props.accessibilityLabel === '正在添加图片');
     expect(placeholder).toBeTruthy();
+    expect(placeholder?.props.accessible).toBe(true);
+    expect(placeholder?.props.accessibilityLabel).toBe('正在添加图片');
     expect(placeholder?.props.accessibilityState).toEqual({ busy: true });
     const mat = placeholder?.props.style;
     const frame = Array.isArray(mat) ? Object.assign({}, ...mat) : mat;
@@ -146,7 +150,7 @@ describe('编辑页缩略图', () => {
     expect(frame.width).toBe(frame.height);
     const spinner = placeholder?.findAllByType('ActivityIndicator')[0];
     expect(spinner?.props.size).toBe(20);
-    expect(spinner?.props.color).toBe('#345E48');
+    expect(spinner?.props.color).toBe('#5E5A50');
     const labels = tree!.root.findAllByType('Pressable').map((node) => node.props.accessibilityLabel);
     expect(labels).toContain('删除第 1 张图片');
     expect(labels.some((label) => String(label).includes('第 2 张'))).toBe(false);
@@ -166,6 +170,7 @@ describe('编辑页缩略图', () => {
       surfacePressed: '#343B44',
       imgMat: '#1E242B',
       accent: '#86BC9A',
+      text2: '#B9B4A8',
     });
     mockFontScale.value = 1;
     let tree: { root: { findAllByType: (type: string) => Styled[] } };
@@ -185,7 +190,9 @@ describe('编辑页缩略图', () => {
     const mats = tree!.root.findAllByType('View').filter((node) => node.props.accessibilityLabel === '正在添加图片');
     expect(mats).toHaveLength(3);
     expect(mats[0]?.props.style?.backgroundColor ?? (Array.isArray(mats[0]?.props.style) ? mats[0]?.props.style.find((item: { backgroundColor?: string }) => item?.backgroundColor)?.backgroundColor : undefined)).toBe('#1E242B');
-    expect(mats[0]?.findAllByType('ActivityIndicator')[0]?.props.color).toBe('#86BC9A');
+    expect(mats[0]?.props.accessible).toBe(true);
+    expect(mats[0]?.findAllByType('ActivityIndicator')[0]?.props.color).toBe('#B9B4A8');
+    expect(mats[0]?.findAllByType('ActivityIndicator')[0]?.props.size).toBe(20);
     expect(tree!.root.findAllByType('Pressable').some((node) => node.props.accessibilityLabel === '添加图片')).toBe(false);
     theme.__setThemePalette({
       surface2: '#eee',
@@ -197,6 +204,7 @@ describe('编辑页缩略图', () => {
       surfacePressed: '#E8E4DA',
       imgMat: '#ECE8DE',
       accent: '#345E48',
+      text2: '#5E5A50',
     });
   });
 

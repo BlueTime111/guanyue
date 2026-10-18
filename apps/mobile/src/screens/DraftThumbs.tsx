@@ -63,6 +63,7 @@ export function DraftThumbs({
             <View style={{ marginHorizontal: EDIT_IMAGE_GAP / 2 }}>
               {pending ? (
                 <View
+                  accessible
                   accessibilityLabel="正在添加图片"
                   accessibilityState={{ busy: true }}
                   style={{
@@ -74,7 +75,7 @@ export function DraftThumbs({
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}>
-                  <ActivityIndicator color={palette.accent} size={20} />
+                  <ActivityIndicator color={palette.text2} size={20} />
                 </View>
               ) : cell > 0 ? (
                 <ImageFrame uri={withImageRevision(imageDisplayUri(path), revision)} width={cell} height={cell} radius={IMAGE_DISPLAY_RADIUS_DP} />
