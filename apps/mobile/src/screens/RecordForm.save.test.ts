@@ -17,7 +17,7 @@ jest.mock('react-native', () => {
     C.displayName = name;
     return C;
   };
-  const Pressable = React.forwardRef((props, ref) => {
+  const Pressable = React.forwardRef((props: any, ref: any) => {
     const style = typeof props.style === 'function' ? props.style({ pressed: false }) : props.style;
     const children = typeof props.children === 'function' ? props.children({ pressed: false }) : props.children;
     return h('Pressable', { ...props, style, ref }, children);
@@ -73,7 +73,7 @@ jest.mock('@/db/repository', () => ({
 }));
 jest.mock('@/images/commit', () => ({
   EntryImageCleanupError: class EntryImageCleanupError extends Error {},
-  commitEntryImages: async (input) => {
+  commitEntryImages: async (input: any) => {
     mockCommits.push({ draft: input.draft.slice() });
   },
 }));
@@ -117,15 +117,17 @@ async function settle() {
   });
 }
 
+type SaveNode = { type: string; props: { accessibilityLabel?: string; onPress?: () => void | Promise<void>; children?: unknown } };
+
 function renderForm(stageStill?: string) {
-  let tree: { root: { findAll: (pred: (node: { type: string; props: Record<string, unknown> }) => boolean) => Array<{ props: Record<string, unknown> }> }; unmount: () => void };
+  let tree: { root: { findAll: (pred: (node: SaveNode) => boolean) => SaveNode[] }; unmount: () => void };
   act(() => {
     tree = renderer.create(createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: 1 }, createElement(RecordForm, { workId: 'w1', stageStill }))));
   });
   return tree!;
 }
 
-function saveButton(tree: { root: { findAll: (pred: (node: { type: string; props: Record<string, unknown> }) => boolean) => Array<{ props: Record<string, unknown> }> } }) {
+function saveButton(tree: { root: { findAll: (pred: (node: SaveNode) => boolean) => SaveNode[] } }) {
   return tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === '保存记录' || node.type === 'Pressable' && node.props.accessibilityLabel === '正在保存…')[0];
 }
 
