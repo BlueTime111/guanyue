@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Text, View } from 'react-native';
 
 import { IMAGE_MISSING_LABEL } from '@/image';
-import { containPixels } from '@/images/timelineFrame';
+import { containPixels, roundDevicePx } from '@/images/timelineFrame';
 import { useTheme } from '@/theme/Theme';
 
 /** 透明 PNG 的洞要落在白底上。JPEG 不带 alpha，沿用原来的底色。 */
@@ -23,6 +23,8 @@ export function ImageFrame({
   imageWidth,
   imageHeight,
   onSettle,
+  onLoaded,
+  onFail,
   fadeDuration = 0,
 }: {
   uri: string;
@@ -39,6 +41,9 @@ export function ImageFrame({
   imageWidth?: number | null;
   imageHeight?: number | null;
   onSettle?: () => void;
+  /** 只有 onLoad 成功才调用。失败走 onFail，不能当成这张图已经好了。 */
+  onLoaded?: () => void;
+  onFail?: () => void;
   /** 默认 0。不传时安卓会把 file:// 淡入 300ms，截图会截到发灰的一帧。 */
   fadeDuration?: number;
 }) {
@@ -81,8 +86,8 @@ export function ImageFrame({
         explicit
           ? undefined
           : (event) => {
-              const nextWidth = Math.round(event.nativeEvent.layout.width);
-              const nextHeight = Math.round(event.nativeEvent.layout.height);
+              const nextWidth = roundDevicePx(event.nativeEvent.layout.width);
+              const nextHeight = roundDevicePx(event.nativeEvent.layout.height);
               if (!(nextWidth > 0) || !(nextHeight > 0)) return;
               setMeasured((current) => (current?.width === nextWidth && current.height === nextHeight ? current : { width: nextWidth, height: nextHeight }));
             }
@@ -107,12 +112,14 @@ export function ImageFrame({
         resizeMode={resizeMode}
         onError={() => {
           setSettled({ uri, ok: false });
+          onFail?.();
           onSettle?.();
         }}
         onLoad={(event) => {
           const source = event?.nativeEvent?.source;
           if (source && source.width > 0 && source.height > 0) setLoaded({ uri, width: source.width, height: source.height });
           setSettled({ uri, ok: true });
+          onLoaded?.();
           onSettle?.();
         }}
         fadeDuration={fadeDuration}

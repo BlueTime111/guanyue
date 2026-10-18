@@ -89,27 +89,31 @@ const { act } = TR;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { ThemeProvider } = require('@/theme/Theme');
-const { SharePreview, SHARE_IMAGE_LOAD_TIMEOUT_MS } = require('./SharePreview');
+const { SharePreview, SHARE_IMAGE_FAILED_BANNER, SHARE_IMAGE_LOAD_TIMEOUT_MS, SHARE_IMAGE_MISSING_BANNER, SHARE_IMAGE_RETRY_LABEL } = require('./SharePreview');
+
+function previewElement(images: string[]) {
+  return createElement(
+    ThemeProvider,
+    { forced: 'light' },
+    createElement(SharePreview, {
+      visible: true,
+      onClose() {},
+      title: '葬送的芙莉莲',
+      type: 'MANGA',
+      note: '',
+      recordedAt: 1_700_000_000_000,
+      images,
+    }),
+  );
+}
 
 function renderPreview(images: string[]) {
-  let tree: { root: { findAll: (predicate: (node: { type: string; props: Record<string, unknown> }) => boolean) => Array<{ props: Record<string, unknown> }> } };
+  let tree: {
+    root: { findAll: (predicate: (node: { type: string; props: Record<string, unknown> }) => boolean) => Array<{ props: Record<string, unknown> }> };
+    update: (element: unknown) => void;
+  };
   act(() => {
-    tree = TR.create(
-      createElement(
-        ThemeProvider,
-        { forced: 'light' },
-        createElement(SharePreview, {
-          visible: true,
-          onClose() {},
-          title: '葬送的芙莉莲',
-          type: 'MANGA',
-          note: '',
-          recordedAt: 1_700_000_000_000,
-          images,
-        }),
-      ),
-      { createNodeMock: () => ({}) },
-    );
+    tree = TR.create(previewElement(images), { createNodeMock: () => ({}) });
   });
   return tree!;
 }
@@ -121,6 +125,25 @@ function shotOf(tree: ReturnType<typeof renderPreview>) {
 function loadSlot(tree: ReturnType<typeof renderPreview>, key: string) {
   const listening = tree.root.findAll((node) => node.type === 'ShareTicket' && typeof node.props.onImageLoad === 'function')[0];
   (listening?.props.onImageLoad as (slot: string) => void)(key);
+}
+
+function failSlot(tree: ReturnType<typeof renderPreview>, key: string) {
+  const listening = tree.root.findAll((node) => node.type === 'ShareTicket' && typeof node.props.onImageError === 'function')[0];
+  (listening?.props.onImageError as (slot: string) => void)(key);
+}
+
+function texts(tree: ReturnType<typeof renderPreview>): string[] {
+  return tree.root.findAll((node) => node.type === 'Text').map((node) => (typeof node.props.children === 'string' ? node.props.children : ''));
+}
+
+function shareButton(tree: ReturnType<typeof renderPreview>) {
+  return tree.root.findAll((node) => node.props.label === '分享')[0];
+}
+
+function layout(tree: ReturnType<typeof renderPreview>, height = 1440) {
+  act(() => {
+    (shotOf(tree)?.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height } } });
+  });
 }
 
 async function flushFrame() {
@@ -147,9 +170,7 @@ describe('分享截图时机', () => {
 
   it('share capture waits for all images to load', async () => {
     const tree = renderPreview(['a.png', 'b.png']);
-    act(() => {
-      (shotOf(tree)?.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
-    });
+    layout(tree);
     await flushFrame();
     expect(mockCaptureRef).not.toHaveBeenCalled();
     act(() => {
@@ -163,33 +184,118 @@ describe('分享截图时机', () => {
     expect(mockCaptureRef).not.toHaveBeenCalled();
     await flushFrame();
     expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    expect(shareButton(tree)?.props.disabled).toBe(false);
   });
 
-  it('加载失败沿用原回调放行，超时后不再干等', async () => {
-    const failed = renderPreview(['bad.png']);
-    act(() => {
-      (shotOf(failed)?.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 1440 } } });
-    });
-    act(() => {
-      loadSlot(failed, 'bad.png-0');
-    });
-    expect(mockCaptureRef).not.toHaveBeenCalled();
-    await flushFrame();
-    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
-
-    mockCaptureRef.mockClear();
-    const hung = renderPreview(['slow.png']);
-    act(() => {
-      (shotOf(hung)?.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: 1080, height: 900 } } });
-    });
+  it('超时不算加载完成，不截图', async () => {
+    const tree = renderPreview(['slow.png']);
+    layout(tree, 900);
     await act(async () => {
       jest.advanceTimersByTime(SHARE_IMAGE_LOAD_TIMEOUT_MS - 1);
     });
+    expect(texts(tree)).not.toContain(SHARE_IMAGE_MISSING_BANNER);
     expect(mockCaptureRef).not.toHaveBeenCalled();
     await act(async () => {
       jest.advanceTimersByTime(1);
     });
+    expect(texts(tree)).toContain(SHARE_IMAGE_MISSING_BANNER);
+    expect(texts(tree)).toContain(SHARE_IMAGE_RETRY_LABEL);
+    expect(shareButton(tree)?.props.disabled).toBe(true);
+    await flushFrame();
+    act(() => {
+      loadSlot(tree, 'slow.png-0');
+    });
+    await flushFrame();
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+  });
+
+  it('同一组图片重新渲染不重置超时', async () => {
+    const tree = renderPreview(['slow.png']);
+    layout(tree, 900);
+    await act(async () => {
+      jest.advanceTimersByTime(SHARE_IMAGE_LOAD_TIMEOUT_MS - 1);
+    });
+    act(() => {
+      tree.update(previewElement(['slow.png']));
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(texts(tree)).toContain(SHARE_IMAGE_MISSING_BANNER);
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+  });
+
+  it('onError 不算完成，立刻失败且不截图', async () => {
+    const tree = renderPreview(['bad.png']);
+    layout(tree);
+    act(() => {
+      failSlot(tree, 'bad.png-0');
+    });
+    expect(texts(tree)).toContain(SHARE_IMAGE_MISSING_BANNER);
+    expect(shareButton(tree)?.props.disabled).toBe(true);
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(SHARE_IMAGE_LOAD_TIMEOUT_MS);
+    });
+    await flushFrame();
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+  });
+
+  it('重试后全部加载才截一次', async () => {
+    const tree = renderPreview(['a.png', 'b.png']);
+    layout(tree);
+    act(() => {
+      failSlot(tree, 'a.png-0');
+    });
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+    const retry = tree.root.findAll((node) => node.props.accessibilityLabel === SHARE_IMAGE_RETRY_LABEL)[0];
+    act(() => {
+      (retry?.props.onPress as () => void)();
+    });
+    expect(texts(tree)).not.toContain(SHARE_IMAGE_MISSING_BANNER);
+    await flushFrame();
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+    act(() => {
+      loadSlot(tree, 'a.png-0');
+    });
+    await flushFrame();
+    expect(mockCaptureRef).not.toHaveBeenCalled();
+    act(() => {
+      loadSlot(tree, 'b.png-1');
+    });
     await flushFrame();
     expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      jest.advanceTimersByTime(SHARE_IMAGE_LOAD_TIMEOUT_MS);
+    });
+    expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+  });
+
+  it('第二次失败换文案，不再自动截图', async () => {
+    const tree = renderPreview(['bad.png']);
+    layout(tree);
+    await act(async () => {
+      jest.advanceTimersByTime(SHARE_IMAGE_LOAD_TIMEOUT_MS);
+    });
+    expect(texts(tree)).toContain(SHARE_IMAGE_MISSING_BANNER);
+    const retry = tree.root.findAll((node) => node.props.accessibilityLabel === SHARE_IMAGE_RETRY_LABEL)[0];
+    act(() => {
+      (retry?.props.onPress as () => void)();
+    });
+    act(() => {
+      failSlot(tree, 'bad.png-0');
+    });
+    expect(texts(tree)).toContain(SHARE_IMAGE_FAILED_BANNER);
+    expect(texts(tree)).not.toContain(SHARE_IMAGE_RETRY_LABEL);
+    expect(tree.root.findAll((node) => node.props.accessibilityLabel === SHARE_IMAGE_RETRY_LABEL)).toHaveLength(0);
+    expect(shareButton(tree)?.props.disabled).toBe(true);
+    await act(async () => {
+      jest.advanceTimersByTime(SHARE_IMAGE_LOAD_TIMEOUT_MS);
+    });
+    act(() => {
+      loadSlot(tree, 'bad.png-0');
+    });
+    await flushFrame();
+    expect(mockCaptureRef).not.toHaveBeenCalled();
   });
 });

@@ -139,6 +139,8 @@ export function ShareTicket({
   imageRevision,
   onMeasure,
   onImageLoad,
+  onImageError,
+  imageEpoch = 0,
 }: {
   palette: Palette;
   title: string;
@@ -153,6 +155,9 @@ export function ShareTicket({
   imageRevision?: number | string | null;
   onMeasure?: (lines: readonly string[]) => void;
   onImageLoad?: (slotKey: string) => void;
+  onImageError?: (slotKey: string) => void;
+  /** 重试时加一，让图片重新挂载并再等一轮 onLoad。 */
+  imageEpoch?: number;
 }) {
   const [titleLines, setTitleLines] = useState(1);
   const [stubHeight, setStubHeight] = useState(SHARE_STUB_HEIGHT_PX);
@@ -217,6 +222,7 @@ export function ShareTicket({
         return (
           <View key={path} style={{ marginTop: index === 0 ? SHARE_IMAGE_GAP_BEFORE_PX : SHARE_IMAGE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX }}>
             <ImageFrame
+              key={imageEpoch}
               uri={withImageRevision(imageDisplayUri(path), imageRevision)}
               width={SHARE_IMAGE_WIDTH_PX}
               height={slotHeight}
@@ -226,7 +232,8 @@ export function ShareTicket({
               imageWidth={size?.width}
               imageHeight={size?.height}
               fadeDuration={0}
-              onSettle={() => onImageLoad?.(`${path}-${index}`)}
+              onLoaded={() => onImageLoad?.(`${path}-${index}`)}
+              onFail={() => onImageError?.(`${path}-${index}`)}
             />
           </View>
         );

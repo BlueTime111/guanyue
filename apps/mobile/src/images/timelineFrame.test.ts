@@ -10,7 +10,10 @@ import { ASPECT_MIN, clampAspect } from '@guanyue/shared';
 
 import { SHARE_IMAGE_WIDTH_PX, SHARE_SLOT_MAX_HEIGHT_PX, entryImageAspect, shareSlotHeight } from '@/image';
 
-import { TIMELINE_ASPECT_MIN, containFractions, containPixels, frameHeight, timelineFrameAspect, timelineSideMat, timelineSideMatFraction } from './timelineFrame';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+import { TIMELINE_ASPECT_MIN, containFractions, containPixels, frameHeight, roundDevicePx, timelineFrameAspect, timelineSideMat, timelineSideMatFraction } from './timelineFrame';
 
 const COL = 296;
 
@@ -78,6 +81,22 @@ describe('时间线图框高度', () => {
     expect(bars.width).toBe(331);
     expect(bars.top).toBeGreaterThan(0);
     expect(Math.abs(414 - (bars.top + bars.height) - bars.top)).toBeLessThanOrEqual(1);
+  });
+
+  it('图框宽高和白底矩形都用 PixelRatio.roundToNearestPixel', () => {
+    mockRoundToNearestPixel.mockClear();
+    mockRoundToNearestPixel.mockImplementation((value: number) => Math.round(value * 2) / 2);
+    expect(roundDevicePx(10.2)).toBe(10);
+    expect(mockRoundToNearestPixel).toHaveBeenCalledWith(10.2);
+    const frame = readFileSync(join(__dirname, 'frame.tsx'), 'utf8');
+    const timeline = readFileSync(join(__dirname, '../components/TimelineImages.tsx'), 'utf8');
+    expect(frame).toContain('roundDevicePx(event.nativeEvent.layout.width)');
+    expect(frame).toContain('roundDevicePx(event.nativeEvent.layout.height)');
+    expect(timeline).toContain('roundDevicePx(event.nativeEvent.layout.width)');
+    expect(timeline).toContain('roundDevicePx(event.nativeEvent.layout.height)');
+    expect(frame).not.toContain('Math.round(event.nativeEvent.layout.width)');
+    expect(timeline).not.toContain('Math.round(event.nativeEvent.layout.width)');
+    mockRoundToNearestPixel.mockImplementation((value: number) => Math.round(value));
   });
 
   it('白底矩形用 PixelRatio.roundToNearestPixel', () => {

@@ -51,6 +51,7 @@ export default function SettingsScreen() {
   const [pending, setPending] = useState<BackupPackage | null>(null);
   const [busy, setBusy] = useState(false);
   const exporting = useRef(false);
+  const largeDecide = useRef<((accepted: boolean) => void) | null>(null);
   const [bad, setBad] = useState<string | null>(null);
   const [watchlog, setWatchlog] = useState(false);
   const [licenseOpen, setLicenseOpen] = useState(false);
@@ -67,6 +68,12 @@ export default function SettingsScreen() {
   useEffect(() => {
     void refresh();
   }, [refresh, versionSignal]);
+
+  useEffect(() => () => {
+    const decide = largeDecide.current;
+    largeDecide.current = null;
+    decide?.(false);
+  }, []);
 
   async function exportCurrent() {
     if (!tryEnter(exporting)) return;
@@ -101,8 +108,10 @@ export default function SettingsScreen() {
       const decide = (accepted: boolean) => {
         if (settled) return;
         settled = true;
+        if (largeDecide.current === decide) largeDecide.current = null;
         resolve(accepted);
       };
+      largeDecide.current = decide;
       Alert.alert(LARGE_BACKUP_TITLE, LARGE_BACKUP_MESSAGE, largeBackupAlertButtons(decide), { cancelable: true, onDismiss: () => decide(false) });
     });
   }

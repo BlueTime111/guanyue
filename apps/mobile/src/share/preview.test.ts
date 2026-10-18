@@ -23,7 +23,10 @@ describe('分享预览文案', () => {
     expect(ticket).not.toContain('记录了一次');
     expect(ticket).not.toContain('shareEmptyBodyLabel');
     expect(ticket).not.toContain('已编辑');
-    expect(ticket).toContain('onSettle={() => onImageLoad?.(`${path}-${index}`)}');
+    expect(ticket).toContain('onLoaded={() => onImageLoad?.(`${path}-${index}`)}');
+    expect(ticket).toContain('onFail={() => onImageError?.(`${path}-${index}`)}');
+    expect(ticket).toContain('imageEpoch');
+    expect(ticket).not.toContain('onSettle={() => onImageLoad?.(`${path}-${index}`)}');
     expect(ticket).not.toContain('还有');
     expect(ticket).not.toContain('切换主题');
   });

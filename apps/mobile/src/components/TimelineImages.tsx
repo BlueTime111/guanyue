@@ -6,7 +6,7 @@ import { backedOnWhite } from '@/images/frame';
 import { imageDisplayUri } from '@/images/files';
 import { logDisplayedImage, withImageRevision } from '@/images/uriRevision';
 import { OriginalViewer } from '@/images/OriginalViewer';
-import { TIMELINE_ASPECT_MIN, containPixels } from '@/images/timelineFrame';
+import { TIMELINE_ASPECT_MIN, containPixels, roundDevicePx } from '@/images/timelineFrame';
 import { useTheme } from '@/theme/Theme';
 
 function knownRatio(width?: number | null, height?: number | null): number | null {
@@ -72,8 +72,8 @@ export function TimelineImages({
             accessibilityLabel="图片，点按查看大图"
             onPress={() => setOpen(path)}
             onLayout={(event: LayoutChangeEvent) => {
-              const nextWidth = Math.round(event.nativeEvent.layout.width);
-              const nextHeight = Math.round(event.nativeEvent.layout.height);
+              const nextWidth = roundDevicePx(event.nativeEvent.layout.width);
+              const nextHeight = roundDevicePx(event.nativeEvent.layout.height);
               if (nextWidth > 0 && nextHeight > 0) {
                 setMeasuredFrames((current) => {
                   const stored = current[index];

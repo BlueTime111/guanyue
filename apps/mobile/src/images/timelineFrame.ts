@@ -47,7 +47,7 @@ export function containFractions(imageAspect: number, frameAspect: number): Cont
 }
 
 /** 按设备像素取整。没有 PixelRatio 时退回整数 dp。左右或上下的边取整后相减，避免百分比出 1px 缝。 */
-function roundDevicePx(value: number): number {
+export function roundDevicePx(value: number): number {
   const round = PixelRatio?.roundToNearestPixel;
   return typeof round === 'function' ? round(value) : Math.round(value);
 }

@@ -53,6 +53,8 @@ describe('备份体积确认', () => {
     expect(body.indexOf('if (!accepted) return;')).toBeGreaterThan(gate);
     expect(write).toBeGreaterThan(body.indexOf('if (!accepted) return;'));
     expect(alertCall).toBeGreaterThan(ask);
+    expect(settings).toContain('cancelable: true, onDismiss: () => decide(false)');
+    expect(settings).toContain('decide?.(false)');
     expect(settings).not.toContain('title={LARGE_BACKUP_MESSAGE}');
     expect(settings).not.toContain('confirmLabel="继续"');
   });

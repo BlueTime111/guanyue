@@ -30,8 +30,14 @@ function imageSlotKey(path: string, index: number): string {
   return `${path}-${index}`;
 }
 
-/** 图片一直不回调时放行截图，避免预览一直停在未就绪。 */
+/** 这一轮图片超过这个时间还没全部 onLoad，算失败，不截图。 */
 export const SHARE_IMAGE_LOAD_TIMEOUT_MS = 8000;
+
+export const SHARE_IMAGE_MISSING_BANNER = '有图片没加载出来';
+
+export const SHARE_IMAGE_RETRY_LABEL = '重试';
+
+export const SHARE_IMAGE_FAILED_BANNER = '有图片加载失败，可以先去掉这张图再分享';
 
 /** 删掉这一代分享图所在的缓存目录。只认 share- 开头的目录，避免误删整个缓存。 */
 function deleteShareDir(fileUri: string): void {
@@ -168,6 +174,8 @@ function SharePreviewBody({
   const [ellipsisFits, setEllipsisFits] = useState(true);
   const [probeDone, setProbeDone] = useState(false);
   const [loadedSlots, setLoadedSlots] = useState<LoadedSlots>({ shotKey: '', slots: new Set() });
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadPhase, setLoadPhase] = useState<'wait' | 'fail'>('wait');
   const [height, setHeight] = useState(0);
   const [fittedKey, setFittedKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -192,7 +200,7 @@ function SharePreviewBody({
   }
   const sized = layout != null && fittedKey === layoutKey && height > 0;
   const slotsMatch = loadedSlots.shotKey === shotKey;
-  const ready = sized && slotsMatch && images.every((path, index) => loadedSlots.slots.has(imageSlotKey(path, index)));
+  const ready = loadPhase === 'wait' && sized && slotsMatch && images.every((path, index) => loadedSlots.slots.has(imageSlotKey(path, index)));
   const readyRef = useRef(ready);
   readyRef.current = ready;
   const imageKey = images.join('\n');
@@ -227,6 +235,8 @@ function SharePreviewBody({
     }
     if (imagesChanged) {
       setLoadedSlots((current) => ({ shotKey: current.shotKey, slots: retainLoadedSlots(current.slots, images) }));
+      setLoadAttempt(0);
+      setLoadPhase('wait');
     }
   }, [captureKey, imageKey, note]);
 
@@ -239,18 +249,22 @@ function SharePreviewBody({
     return () => clearTimeout(timer);
   }, [visible, ready]);
 
+  const imageCountRef = useRef(images.length);
+  imageCountRef.current = images.length;
+
   useEffect(() => {
-    if (!visible || ready || images.length === 0) return;
+    if (!visible || ready || loadPhase !== 'wait' || imageCountRef.current === 0) return;
     const timer = setTimeout(() => {
-      setLoadedSlots((current) => {
-        const slots = new Set(current.shotKey === shotKey ? current.slots : []);
-        images.forEach((path, index) => slots.add(imageSlotKey(path, index)));
-        if (current.shotKey === shotKey && slots.size === current.slots.size) return current;
-        return { shotKey, slots };
-      });
+      if (readyRef.current) return;
+      setLoadPhase('fail');
     }, SHARE_IMAGE_LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [visible, ready, imageKey, shotKey, images]);
+  }, [visible, ready, imageKey, loadAttempt, loadPhase]);
+
+  useEffect(() => {
+    if (loadPhase !== 'fail') return;
+    pendingReady.current.splice(0).forEach((resume) => resume());
+  }, [loadPhase]);
 
   useEffect(() => {
     if (!ready) return;
@@ -483,6 +497,7 @@ function SharePreviewBody({
       imageSizes={layout ? imageSizes : undefined}
       imageRevision={imageRevision}
       onMeasure={listen && layout == null && note.trim() ? measure : undefined}
+      imageEpoch={loadAttempt}
       onImageLoad={
         listen && layout
           ? (key: string) => {
@@ -490,8 +505,24 @@ function SharePreviewBody({
             }
           : undefined
       }
+      onImageError={
+        listen && layout
+          ? () => {
+              setLoadPhase('fail');
+            }
+          : undefined
+      }
     />
   );
+
+  function retryImages() {
+    if (loadPhase !== 'fail' || loadAttempt !== 0) return;
+    setLoadedSlots({ shotKey, slots: new Set() });
+    setLoadAttempt(1);
+    setLoadPhase('wait');
+  }
+
+  const loadBanner = loadPhase !== 'fail' ? null : loadAttempt >= 1 ? SHARE_IMAGE_FAILED_BANNER : SHARE_IMAGE_MISSING_BANNER;
 
   const previewLabel = sharePreviewAccessibilityLabel({
     title,
@@ -515,6 +546,30 @@ function SharePreviewBody({
           <View style={{ width: 48 }} />
         </View>
         <ScrollView contentContainerStyle={{ alignItems: 'center', paddingBottom: 12, flexGrow: 1, justifyContent: 'center' }}>
+          {loadBanner ? (
+            <View
+              accessibilityRole="alert"
+              style={{
+                alignSelf: 'stretch',
+                marginHorizontal: 24,
+                marginBottom: 12,
+                paddingVertical: 10,
+                paddingLeft: 14,
+                paddingRight: 8,
+                borderRadius: 12,
+                backgroundColor: palette.dangerSoft,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+              }}>
+              <Text style={{ flex: 1, color: palette.danger, fontSize: 14, lineHeight: 20 }}>{loadBanner}</Text>
+              {loadAttempt === 0 ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={SHARE_IMAGE_RETRY_LABEL} onPress={retryImages} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }}>
+                  <Text style={{ color: palette.accent, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>{SHARE_IMAGE_RETRY_LABEL}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           {sized ? (
             <View
               testID="share-preview-frame"
@@ -551,7 +606,7 @@ function SharePreviewBody({
           )}
         </ScrollView>
         <View onLayout={(event) => onBarHeight(event.nativeEvent.layout.height)} style={{ backgroundColor: palette.card, borderTopWidth: 1, borderTopColor: palette.cardLine, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
-          <PrimaryButton label="分享" icon="share" busy={busy} disabled={!ready} onPress={() => void sharePng()} />
+          <PrimaryButton label="分享" icon="share" busy={busy} disabled={loadPhase === 'fail' || !ready} onPress={() => void sharePng()} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {showSave ? <OutlineButton label="保存到相册" icon="download" busy={saveBusy} onPress={() => void saveAlbum()} /> : null}
             <OutlineButton label="复制文字" icon="copy" onPress={() => void copyText()} />
