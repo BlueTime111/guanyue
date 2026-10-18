@@ -30,6 +30,9 @@ function imageSlotKey(path: string, index: number): string {
   return `${path}-${index}`;
 }
 
+/** 图片一直不回调时放行截图，避免预览一直停在未就绪。 */
+export const SHARE_IMAGE_LOAD_TIMEOUT_MS = 8000;
+
 /** 删掉这一代分享图所在的缓存目录。只认 share- 开头的目录，避免误删整个缓存。 */
 function deleteShareDir(fileUri: string): void {
   const cut = fileUri.lastIndexOf('/');
@@ -237,6 +240,19 @@ function SharePreviewBody({
   }, [visible, ready]);
 
   useEffect(() => {
+    if (!visible || ready || images.length === 0) return;
+    const timer = setTimeout(() => {
+      setLoadedSlots((current) => {
+        const slots = new Set(current.shotKey === shotKey ? current.slots : []);
+        images.forEach((path, index) => slots.add(imageSlotKey(path, index)));
+        if (current.shotKey === shotKey && slots.size === current.slots.size) return current;
+        return { shotKey, slots };
+      });
+    }, SHARE_IMAGE_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [visible, ready, imageKey, shotKey, images]);
+
+  useEffect(() => {
     if (!ready) return;
     const waiters = pendingReady.current.splice(0);
     waiters.forEach((resume) => resume());
@@ -274,6 +290,7 @@ function SharePreviewBody({
     slowTimer.current = slowHandle;
     const promise = (async (): Promise<string | null> => {
       try {
+        // onLoad 提交白底之后再等一帧，避免截到垫白之前的画面。
         await new Promise((resolve) => setTimeout(resolve, 32));
         if (ticket !== generation.current || !shot.current) return null;
         const box = measuredBox.current;
