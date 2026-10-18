@@ -49,6 +49,7 @@ type Styled = {
     importantForAccessibility?: string;
     source?: { uri?: string; cache?: string };
     onError?: () => void;
+    onLoad?: () => void;
     children?: unknown;
   };
   findAllByType: (type: string) => Styled[];
@@ -90,14 +91,33 @@ describe('作品列表封面', () => {
     renderer.act(() => tree.unmount());
   });
 
-  it('透明 PNG 封面整格垫白，JPEG 仍用类型色', () => {
+  it('透明 PNG 封面等 onLoad 才整格垫白，失败或未加载仍用类型色', () => {
     const png = render('images/e1/sticker.png');
+    expect(box(png)?.props.style?.backgroundColor).toBe('#E5F0E8');
+    expect(png.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => {
+      png.root.findAllByType('Image')[0]?.props.onLoad?.();
+    });
     expect(box(png)?.props.style?.backgroundColor).toBe('#FFFFFF');
     expect(png.root.findAllByType('Image')[0]?.props.resizeMode).toBe('cover');
+    renderer.act(() => {
+      png.update(
+        createElement(WorkCover, {
+          title: '葬送的芙莉莲',
+          path: 'images/e1/next.png',
+          revision: 2,
+          background: '#E5F0E8',
+          foreground: '#345E48',
+          stroke: COVER_STROKE_LIGHT,
+        }),
+      );
+    });
+    expect(box(png)?.props.style?.backgroundColor).toBe('#E5F0E8');
     renderer.act(() => {
       png.root.findAllByType('Image')[0]?.props.onError?.();
     });
     expect(box(png)?.props.style?.backgroundColor).toBe('#E5F0E8');
+    expect(png.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
     renderer.act(() => png.unmount());
 
     const jpeg = render('images/e1/a.jpg');

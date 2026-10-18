@@ -37,6 +37,16 @@ export function TimelineImages({
   }, [shown]);
   const [frameHeights, setFrameHeights] = useState<readonly number[]>([]);
   const [measuredFrames, setMeasuredFrames] = useState<readonly ({ width: number; height: number } | null)[]>([]);
+  const [painted, setPainted] = useState<ReadonlySet<string>>(new Set());
+  function markPainted(slot: string, ok: boolean) {
+    setPainted((current) => {
+      if (ok === current.has(slot)) return current;
+      const next = new Set(current);
+      if (ok) next.add(slot);
+      else next.delete(slot);
+      return next;
+    });
+  }
   if (paths.length === 0) return null;
   return (
     <View style={{ marginTop: ENTRY_IMAGE_GAP, width: '100%' }}>
@@ -46,10 +56,12 @@ export function TimelineImages({
         const ratio = knownRatio(size?.width, size?.height);
         const aspect = ratio == null ? 16 / 9 : Math.max(ratio, TIMELINE_ASPECT_MIN);
         const white = backedOnWhite(path);
+        const slot = `${index}\0${uri}`;
+        const shownWhite = white && painted.has(slot);
         const measuredBox = measuredFrames[index];
         const pixels = white && ratio != null && measuredBox != null ? containPixels(ratio, measuredBox.width, measuredBox.height) : null;
         const fills = pixels != null && pixels.left === 0 && pixels.top === 0 && pixels.width === measuredBox?.width && pixels.height === measuredBox?.height;
-        const inset = pixels != null && !fills ? pixels : null;
+        const inset = shownWhite && pixels != null && !fills ? pixels : null;
         const letterbox = white && ratio != null && Math.abs(ratio - aspect) > 1e-4;
         const measured = frameHeights[index] ?? 0;
         const radius = measured > 0 ? frameCornerRadius(IMAGE_DISPLAY_RADIUS_DP, measured) : IMAGE_DISPLAY_RADIUS_DP;
@@ -91,7 +103,7 @@ export function TimelineImages({
               style={{
                 width: '100%',
                 aspectRatio: aspect,
-                backgroundColor: inset || letterbox ? palette.imgMat : white ? palette.alphaMat : palette.imgMat,
+                backgroundColor: inset || letterbox || !shownWhite ? palette.imgMat : palette.alphaMat,
                 borderRadius: radius,
                 overflow: 'hidden',
               }}>
@@ -114,6 +126,8 @@ export function TimelineImages({
                 source={{ uri }}
                 resizeMode={ratio == null ? 'cover' : 'contain'}
                 fadeDuration={0}
+                onLoad={() => markPainted(slot, true)}
+                onError={() => markPainted(slot, false)}
                 style={{ width: '100%', height: '100%', backgroundColor: 'transparent' }}
               />
             </View>

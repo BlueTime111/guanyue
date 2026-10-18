@@ -43,8 +43,16 @@ type Frame = {
     onLayout?: (event: { nativeEvent: { layout: { x: number; y: number; width: number; height: number } } }) => void;
     source?: { uri?: string; cache?: string };
     children?: unknown;
+    onLoad?: () => void;
+    onError?: () => void;
   };
 };
+
+function loadImages(tree: { root: { findAllByType: (type: string) => Frame[] } }) {
+  renderer.act(() => {
+    for (const image of tree.root.findAllByType('Image')) image.props.onLoad?.();
+  });
+}
 
 function frames(tree: { root: { findAllByType: (type: string) => Frame[] } }) {
   return tree.root.findAllByType('View').filter((node: Frame) => node.props.style?.aspectRatio != null);
@@ -52,16 +60,26 @@ function frames(tree: { root: { findAllByType: (type: string) => Frame[] } }) {
 
 describe('透明 PNG 的白底', () => {
   it('时间线和详情把 PNG 放在白底上，JPEG 仍用 img-mat', () => {
-    let timeline: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
-    let detail: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
+    let timeline: { root: { findAllByType: (type: string) => Frame[] }; update: (node: unknown) => void; unmount: () => void };
+    let detail: { root: { findAllByType: (type: string) => Frame[] }; update: (node: unknown) => void; unmount: () => void };
     renderer.act(() => {
       timeline = renderer.create(createElement(TimelineImages, { paths: ['images/e/sticker.png'], sizes: [{ width: 1920, height: 1920 }] }));
       detail = renderer.create(createElement(EntryImages, { paths: ['images/e/sticker.png'], sizes: [{ width: 1920, height: 1920 }] }));
     });
+    expect(timeline!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    expect(detail!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    loadImages(timeline!);
+    loadImages(detail!);
     const timelineBox = timeline!.root.findAllByType('View').find((node) => node.props.style?.aspectRatio != null);
     expect(timelineBox?.props.style?.backgroundColor).toBe('#FFFFFF');
     const detailBox = detail!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
     expect(detailBox).toBeTruthy();
+    renderer.act(() => {
+      timeline!.update(createElement(TimelineImages, { paths: ['images/e/next.png'], sizes: [{ width: 1920, height: 1920 }] }));
+      detail!.update(createElement(EntryImages, { paths: ['images/e/next.png'], sizes: [{ width: 1920, height: 1920 }] }));
+    });
+    expect(timeline!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    expect(detail!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
     renderer.act(() => {
       timeline!.unmount();
       detail!.unmount();
@@ -81,6 +99,12 @@ describe('透明 PNG 的白底', () => {
     renderer.act(() => {
       timelinePress?.props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 500 } } });
     });
+    expect(timeline!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => {
+      timeline!.root.findAllByType('Image')[0]?.props.onError?.();
+    });
+    expect(timeline!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    loadImages(timeline!);
     const { containPixels } = require('@/images/timelineFrame');
     const timelineWhite = timeline!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
     const timelinePixels = containPixels(900 / 1950, 400, 500);
@@ -100,6 +124,8 @@ describe('透明 PNG 的白底', () => {
     renderer.act(() => {
       detailHost?.props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 1000 } } });
     });
+    expect(detail!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    loadImages(detail!);
     const detailWhite = detail!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
     const detailPixels = containPixels(400 / 2000, 400, 1000);
     expect(detailWhite?.props.style).toMatchObject({

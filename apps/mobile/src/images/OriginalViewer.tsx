@@ -38,6 +38,7 @@ export function OriginalViewer({
   const [scale, setScale] = useState(1);
   const [offsetY, setOffsetY] = useState(0);
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const [paintedUri, setPaintedUri] = useState<string | null>(null);
   const scaleRef = useRef(1);
   const origin = useRef({ dist: 0, scale: 1 });
   const onCloseRef = useRef(onClose);
@@ -48,6 +49,7 @@ export function OriginalViewer({
     setScale(1);
     setOffsetY(0);
     setNatural(null);
+    setPaintedUri(null);
   }, [uri]);
 
   const pixelWidth = imageWidth != null && imageWidth > 0 ? imageWidth : natural?.width;
@@ -94,7 +96,7 @@ export function OriginalViewer({
         top: fitted.top,
         width: layerWidth,
         height: layerHeight,
-        backgroundColor: uri && backedOnWhite(uri) ? palette.alphaMat : 'transparent',
+        backgroundColor: uri && paintedUri === uri && backedOnWhite(uri) ? palette.alphaMat : 'transparent',
         transform: [{ translateY: offsetY }, { scale }],
       }
     : {
@@ -113,9 +115,11 @@ export function OriginalViewer({
               source={{ uri }}
               resizeMode="contain"
               fadeDuration={0}
+              onError={() => setPaintedUri(null)}
               onLoad={(event) => {
                 const source = event?.nativeEvent?.source;
                 if (source && source.width > 0 && source.height > 0) setNatural({ width: source.width, height: source.height });
+                setPaintedUri(uri);
               }}
               style={fitted ? { width: layerWidth, height: layerHeight } : { width, height }}
             />

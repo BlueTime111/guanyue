@@ -31,7 +31,7 @@ const { OriginalViewer } = require('./OriginalViewer');
 describe('看原图的底', () => {
   it('透明 PNG 的白底只盖住 contain 出来的图，周围仍是黑幕', () => {
     const { containPixels } = require('./timelineFrame');
-    let pngTree: { root: { findAllByType: (type: string) => Array<{ props: { style?: { backgroundColor?: string; position?: string; left?: number; top?: number; width?: number; height?: number; transform?: unknown }; pointerEvents?: string; onLoad?: (event: { nativeEvent: { source: { width: number; height: number } } }) => void; onPanResponderMove?: unknown } }> }; unmount: () => void };
+    let pngTree: { root: { findAllByType: (type: string) => Array<{ props: { style?: { backgroundColor?: string; position?: string; left?: number; top?: number; width?: number; height?: number; transform?: unknown }; pointerEvents?: string; onLoad?: (event: { nativeEvent: { source: { width: number; height: number } } }) => void; onError?: () => void; onPanResponderMove?: unknown } }> }; update: (node: unknown) => void; unmount: () => void };
     let jpegTree: { root: { findAllByType: (type: string) => Array<{ props: { style?: { backgroundColor?: string } } }> }; unmount: () => void };
     renderer.act(() => {
       pngTree = renderer.create(createElement(OriginalViewer, { uri: 'file:///images/e/sticker.png?v=1', imageWidth: 400, imageHeight: 2000, onClose: () => {} }));
@@ -40,6 +40,10 @@ describe('看原图的底', () => {
     const scrim = pngTree!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#111111');
     expect(scrim).toBeTruthy();
     expect(pngTree!.root.findAllByType('Image')[0]?.props.style?.backgroundColor).toBeUndefined();
+    expect(pngTree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => {
+      pngTree!.root.findAllByType('Image')[0]?.props.onLoad?.({ nativeEvent: { source: { width: 400, height: 2000 } } });
+    });
     const rect = containPixels(400 / 2000, 1080, 2400);
     const white = pngTree!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
     expect(white?.props.style).toMatchObject({
@@ -60,6 +64,14 @@ describe('看原图的底', () => {
     });
     expect(jpegTree!.root.findAllByType('Image')[0]?.props.style?.backgroundColor).toBeUndefined();
     expect(jpegTree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => {
+      pngTree!.update(createElement(OriginalViewer, { uri: 'file:///images/e/next.png?v=2', imageWidth: 400, imageHeight: 2000, onClose: () => {} }));
+    });
+    expect(pngTree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => {
+      pngTree!.root.findAllByType('Image')[0]?.props.onError?.();
+    });
+    expect(pngTree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
     renderer.act(() => {
       pngTree!.unmount();
       jpegTree!.unmount();
@@ -104,11 +116,15 @@ describe('看原图的手势在黑幕上', () => {
       tree = renderer.create(createElement(OriginalViewer, { uri: 'file:///images/e/sticker.png', imageWidth: 400, imageHeight: 2000, onClose }));
     });
     const scrim = scrimOf(tree!);
-    const white = () => tree.root.findAllByType('View').find((node) => (node.props.style as { backgroundColor?: string } | undefined)?.backgroundColor === '#FFFFFF');
+    expect(tree!.root.findAllByType('View').some((node) => (node.props.style as { backgroundColor?: string } | undefined)?.backgroundColor === '#FFFFFF')).toBe(false);
     renderer.act(() => {
       (scrim?.props.onPanResponderRelease as (event: unknown, gesture: { dy: number }) => void)?.({}, { dy: 80 });
     });
     expect(onClose).toHaveBeenCalledTimes(1);
+    renderer.act(() => {
+      (tree!.root.findAllByType('Image')[0]?.props.onLoad as ((event: { nativeEvent: { source: { width: number; height: number } } }) => void) | undefined)?.({ nativeEvent: { source: { width: 400, height: 2000 } } });
+    });
+    const white = () => tree.root.findAllByType('View').find((node) => (node.props.style as { backgroundColor?: string } | undefined)?.backgroundColor === '#FFFFFF');
     renderer.act(() => {
       (scrim?.props.onPanResponderGrant as (event: { nativeEvent: { touches: { pageX: number; pageY: number }[] } }) => void)?.({
         nativeEvent: { touches: [{ pageX: 0, pageY: 0 }, { pageX: 100, pageY: 0 }] },

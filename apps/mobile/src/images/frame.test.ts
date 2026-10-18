@@ -81,17 +81,32 @@ describe('缺图占位', () => {
     mockScheme = 'light';
   });
 
-  it('正方形 cover 的透明 PNG 整格垫白', () => {
-    let tree: { root: { findAllByType: (type: string) => { props: { style?: { backgroundColor?: string; width?: number; height?: number } } }[] }; unmount: () => void };
+  it('传了尺寸也要等 onLoad 才垫白，加载失败或换图都不垫白', () => {
+    type Node = { props: { style?: { backgroundColor?: string; width?: number; height?: number }; onLoad?: () => void; onError?: () => void } };
+    let tree: { root: { findAllByType: (type: string) => Node[] }; update: (node: unknown) => void; unmount: () => void };
     renderer.act(() => {
-      tree = renderer.create(createElement(ImageFrame, { uri: 'file:///images/e/sticker.png', width: 80, height: 80, radius: 12 }));
+      tree = renderer.create(createElement(ImageFrame, { uri: 'file:///images/e/sticker.png', width: 80, height: 80, radius: 12, imageWidth: 80, imageHeight: 80 }));
+    });
+    expect(tree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    expect(tree!.root.findAllByType('View')[0]?.props.style?.backgroundColor).toBe('#ECE8DE');
+    renderer.act(() => {
+      tree!.root.findAllByType('Image')[0]?.props.onLoad?.();
     });
     expect(tree!.root.findAllByType('View')[0]?.props.style?.backgroundColor).toBe('#FFFFFF');
+    renderer.act(() => {
+      tree!.update(createElement(ImageFrame, { uri: 'file:///images/e/next.png', width: 80, height: 80, radius: 12, imageWidth: 80, imageHeight: 80 }));
+    });
+    expect(tree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => {
+      tree!.root.findAllByType('Image')[0]?.props.onError?.();
+    });
+    expect(tree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    expect(tree!.root.findAllByType('View')[0]?.props.style?.backgroundColor).toBe('#E8E4DC');
     renderer.act(() => tree!.unmount());
   });
 
   it('contain 的超长透明 PNG 白底只在图上，框仍是 img-mat', () => {
-    let tree: { root: { findAllByType: (type: string) => { props: { style?: { backgroundColor?: string; position?: string; left?: string; top?: string; width?: string; height?: string; aspectRatio?: number } } }[] }; unmount: () => void };
+    let tree: { root: { findAllByType: (type: string) => { props: { style?: { backgroundColor?: string; position?: string; left?: string; top?: string; width?: string; height?: string; aspectRatio?: number }; onLoad?: () => void; onError?: () => void } }[] }; unmount: () => void };
     renderer.act(() => {
       tree = renderer.create(
         createElement(ImageFrame, {
@@ -105,6 +120,30 @@ describe('缺图占位', () => {
           imageHeight: 2000,
         }),
       );
+    });
+    expect(tree!.root.findAllByType('View')[0]?.props.style?.backgroundColor).toBe('#ECE8DE');
+    expect(tree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => {
+      tree!.root.findAllByType('Image')[0]?.props.onError?.();
+    });
+    expect(tree!.root.findAllByType('View').some((node) => node.props.style?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => tree!.unmount());
+    renderer.act(() => {
+      tree = renderer.create(
+        createElement(ImageFrame, {
+          uri: 'file:///images/e/sticker.png',
+          width: 200,
+          height: 500,
+          radius: 12,
+          resizeMode: 'contain',
+          mat: '#ECE8DE',
+          imageWidth: 400,
+          imageHeight: 2000,
+        }),
+      );
+    });
+    renderer.act(() => {
+      tree!.root.findAllByType('Image')[0]?.props.onLoad?.();
     });
     expect(tree!.root.findAllByType('View')[0]?.props.style?.backgroundColor).toBe('#ECE8DE');
     const white = tree!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');

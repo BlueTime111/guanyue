@@ -43,20 +43,23 @@ export function ImageFrame({
   fadeDuration?: number;
 }) {
   const { palette } = useTheme();
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState<{ width: number; height: number } | null>(null);
+  const [settled, setSettled] = useState<{ uri: string; ok: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<{ uri: string; width: number; height: number } | null>(null);
   const explicit = width != null && height != null && width > 0 && height > 0 ? { width, height } : null;
   const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
   const frame = explicit ?? measured;
   const slot = mat ?? palette.surface2;
   const white = backedOnWhite(uri);
-  const knownWidth = imageWidth != null && imageWidth > 0 ? imageWidth : loaded?.width;
-  const knownHeight = imageHeight != null && imageHeight > 0 ? imageHeight : loaded?.height;
+  const failed = settled?.uri === uri && !settled.ok;
+  const painted = Boolean(white && settled?.uri === uri && settled.ok);
+  const knownFromLoad = loaded?.uri === uri ? loaded : null;
+  const knownWidth = imageWidth != null && imageWidth > 0 ? imageWidth : knownFromLoad?.width;
+  const knownHeight = imageHeight != null && imageHeight > 0 ? imageHeight : knownFromLoad?.height;
   const imageAspect = knownWidth != null && knownHeight != null && knownWidth > 0 && knownHeight > 0 ? knownWidth / knownHeight : null;
   const pixels = white && resizeMode === 'contain' && imageAspect != null && frame != null ? containPixels(imageAspect, frame.width, frame.height) : null;
   const fillsFrame = pixels != null && pixels.left === 0 && pixels.top === 0 && pixels.width === frame?.width && pixels.height === frame?.height;
-  const backgroundColor = white && resizeMode !== 'contain' ? palette.alphaMat : white && fillsFrame ? palette.alphaMat : slot;
-  const inset = pixels != null && !fillsFrame ? pixels : null;
+  const backgroundColor = painted && (resizeMode !== 'contain' || fillsFrame) ? palette.alphaMat : white ? palette.imgMat : slot;
+  const inset = painted && pixels != null && !fillsFrame ? pixels : null;
   const box =
     aspectRatio != null
       ? { width: '100%' as const, aspectRatio, borderRadius: radius, overflow: 'hidden' as const, backgroundColor }
@@ -103,12 +106,13 @@ export function ImageFrame({
         source={{ uri }}
         resizeMode={resizeMode}
         onError={() => {
-          setFailed(true);
+          setSettled({ uri, ok: false });
           onSettle?.();
         }}
         onLoad={(event) => {
           const source = event?.nativeEvent?.source;
-          if (source && source.width > 0 && source.height > 0) setLoaded({ width: source.width, height: source.height });
+          if (source && source.width > 0 && source.height > 0) setLoaded({ uri, width: source.width, height: source.height });
+          setSettled({ uri, ok: true });
           onSettle?.();
         }}
         fadeDuration={fadeDuration}

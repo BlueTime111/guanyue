@@ -31,12 +31,15 @@ export function WorkCover({
   const px = usePx();
   const { palette } = useTheme();
   const [failed, setFailed] = useState(false);
+  const [paintedUri, setPaintedUri] = useState<string | null>(null);
+  const uri = path ? withImageRevision(imageDisplayUri(path), revision) : '';
   useEffect(() => {
     setFailed(false);
-    if (path) logDisplayedImage(withImageRevision(imageDisplayUri(path), revision));
-  }, [path, revision]);
+    setPaintedUri(null);
+    if (path) logDisplayedImage(uri);
+  }, [path, revision, uri]);
   const showImage = path != null && path.length > 0 && !failed;
-  const coverMat = showImage && backedOnWhite(path) ? palette.alphaMat : background;
+  const coverMat = showImage && paintedUri === uri && backedOnWhite(path) ? palette.alphaMat : background;
   return (
     <View
       accessible={false}
@@ -59,6 +62,7 @@ export function WorkCover({
           source={{ uri: withImageRevision(imageDisplayUri(path), revision) }}
           resizeMode="cover"
           fadeDuration={0}
+          onLoad={() => setPaintedUri(uri)}
           onError={() => setFailed(true)}
           style={{ width: COVER_SIZE, height: COVER_SIZE }}
         />
