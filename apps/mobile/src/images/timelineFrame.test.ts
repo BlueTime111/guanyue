@@ -1,3 +1,11 @@
+const mockRoundToNearestPixel = jest.fn((value: number) => Math.round(value));
+
+jest.mock('react-native', () => ({
+  PixelRatio: {
+    roundToNearestPixel: (value: number) => mockRoundToNearestPixel(value),
+  },
+}));
+
 import { ASPECT_MIN, clampAspect } from '@guanyue/shared';
 
 import { SHARE_IMAGE_WIDTH_PX, SHARE_SLOT_MAX_HEIGHT_PX, entryImageAspect, shareSlotHeight } from '@/image';
@@ -70,6 +78,18 @@ describe('时间线图框高度', () => {
     expect(bars.width).toBe(331);
     expect(bars.top).toBeGreaterThan(0);
     expect(Math.abs(414 - (bars.top + bars.height) - bars.top)).toBeLessThanOrEqual(1);
+  });
+
+  it('白底矩形用 PixelRatio.roundToNearestPixel', () => {
+    mockRoundToNearestPixel.mockImplementation((value: number) => Math.round(value));
+    const integer = containPixels(0.792, 100, 100);
+    expect(integer.left).toBe(10);
+    mockRoundToNearestPixel.mockImplementation((value: number) => Math.round(value * 2) / 2);
+    const device = containPixels(0.792, 100, 100);
+    expect(mockRoundToNearestPixel).toHaveBeenCalled();
+    expect(device.left).toBe(10.5);
+    expect(device.left).not.toBe(integer.left);
+    mockRoundToNearestPixel.mockImplementation((value: number) => Math.round(value));
   });
 
   it('9:19.5 长截图框高是列宽 / 0.8，详情和分享仍按 0.4', () => {

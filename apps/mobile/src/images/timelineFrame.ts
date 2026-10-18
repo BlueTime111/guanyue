@@ -1,3 +1,5 @@
+import { PixelRatio } from 'react-native';
+
 /**
  * 时间线图框比例下限。r = 宽 / 高。
  * 只改这一处。详情页和分享图仍用 §2.18 的 0.4。
@@ -44,13 +46,18 @@ export function containFractions(imageAspect: number, frameAspect: number): Cont
   return { left: (1 - width) / 2, top: 0, width, height: 1 };
 }
 
-/** 白底的整数 dp。左右或上下的边取整后相减，避免百分比出 1px 缝。 */
+/** 按设备像素取整。没有 PixelRatio 时退回整数 dp。左右或上下的边取整后相减，避免百分比出 1px 缝。 */
+function roundDevicePx(value: number): number {
+  const round = PixelRatio?.roundToNearestPixel;
+  return typeof round === 'function' ? round(value) : Math.round(value);
+}
+
 export function containPixels(imageAspect: number, frameWidth: number, frameHeight: number): ContainRect {
   if (!(frameWidth > 0) || !(frameHeight > 0)) return { left: 0, top: 0, width: 0, height: 0 };
   const fractions = containFractions(imageAspect, frameWidth / frameHeight);
-  const left = Math.round(fractions.left * frameWidth);
-  const top = Math.round(fractions.top * frameHeight);
-  const right = Math.round((fractions.left + fractions.width) * frameWidth);
-  const bottom = Math.round((fractions.top + fractions.height) * frameHeight);
+  const left = roundDevicePx(fractions.left * frameWidth);
+  const top = roundDevicePx(fractions.top * frameHeight);
+  const right = roundDevicePx((fractions.left + fractions.width) * frameWidth);
+  const bottom = roundDevicePx((fractions.top + fractions.height) * frameHeight);
   return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
