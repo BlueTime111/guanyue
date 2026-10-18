@@ -20,7 +20,7 @@ function touchDistance(touches: readonly { pageX: number; pageY: number }[]): nu
   return Math.hypot(first.pageX - second.pageX, first.pageY - second.pageY);
 }
 
-/** 整张原图。双指缩放，下滑或返回关闭。透明图的白底只盖住 contain 出来的那一块，四周仍是黑幕。 */
+/** 整张原图。手势在全屏黑幕上：黑区也能双指缩放、下滑关闭。白底只负责显示，不接触摸。 */
 export function OriginalViewer({
   uri,
   onClose,
@@ -88,21 +88,27 @@ export function OriginalViewer({
     [],
   );
 
+  const layerStyle = fitted
+    ? {
+        position: 'absolute' as const,
+        left: fitted.left * width,
+        top: fitted.top * height,
+        width: layerWidth,
+        height: layerHeight,
+        backgroundColor: uri && backedOnWhite(uri) ? palette.alphaMat : 'transparent',
+        transform: [{ translateY: offsetY }, { scale }],
+      }
+    : {
+        width,
+        height,
+        transform: [{ translateY: offsetY }, { scale }],
+      };
+
   return (
     <Modal visible={uri != null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: palette.viewerScrim }}>
-        {uri && fitted ? (
-          <View
-            {...responder.panHandlers}
-            style={{
-              position: 'absolute',
-              left: fitted.left * width,
-              top: fitted.top * height,
-              width: layerWidth,
-              height: layerHeight,
-              backgroundColor: backedOnWhite(uri) ? palette.alphaMat : 'transparent',
-              transform: [{ translateY: offsetY }, { scale }],
-            }}>
+      <View style={{ flex: 1, backgroundColor: palette.viewerScrim }} {...responder.panHandlers}>
+        {uri ? (
+          <View pointerEvents="none" style={layerStyle}>
             <Image
               accessible={false}
               source={{ uri }}
@@ -112,21 +118,9 @@ export function OriginalViewer({
                 const source = event?.nativeEvent?.source;
                 if (source && source.width > 0 && source.height > 0) setNatural({ width: source.width, height: source.height });
               }}
-              style={{ width: layerWidth, height: layerHeight }}
+              style={fitted ? { width: layerWidth, height: layerHeight } : { width, height }}
             />
           </View>
-        ) : uri ? (
-          <Image
-            accessible={false}
-            source={{ uri }}
-            resizeMode="contain"
-            fadeDuration={0}
-            onLoad={(event) => {
-              const source = event?.nativeEvent?.source;
-              if (source && source.width > 0 && source.height > 0) setNatural({ width: source.width, height: source.height });
-            }}
-            style={{ width, height }}
-          />
         ) : null}
         <Pressable
           accessibilityRole="button"

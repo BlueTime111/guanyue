@@ -51,8 +51,9 @@ describe('看原图的底', () => {
       height: rect.height * 2400,
       transform: [{ translateY: 0 }, { scale: 1 }],
     });
-    expect(white?.props.onPanResponderMove).toEqual(expect.any(Function));
-    expect(scrim?.props.onPanResponderMove).toBeUndefined();
+    expect(white?.props.pointerEvents).toBe('none');
+    expect(white?.props.onPanResponderMove).toBeUndefined();
+    expect(scrim?.props.onPanResponderMove).toEqual(expect.any(Function));
     expect(pngTree!.root.findAllByType('Image')[0]?.props.style).toMatchObject({
       width: rect.width * 1080,
       height: rect.height * 2400,
@@ -83,6 +84,77 @@ describe('看原图的底', () => {
       top: rect.top * 2400,
       width: rect.width * 1080,
       height: rect.height * 2400,
+    });
+    renderer.act(() => tree!.unmount());
+  });
+});
+
+describe('看原图的手势在黑幕上', () => {
+  function scrimOf(tree: { root: { findAllByType: (type: string) => Array<{ props: Record<string, unknown> }> } }) {
+    return tree.root.findAllByType('View').find((node) => {
+      const style = node.props.style as { backgroundColor?: string } | undefined;
+      return style?.backgroundColor === '#111111';
+    });
+  }
+
+  it('从黑色区域起手下滑会关闭，双指缩放作用在图和白底上', () => {
+    const onClose = jest.fn();
+    let tree: { root: { findAllByType: (type: string) => Array<{ props: Record<string, unknown>; parent?: { props: Record<string, unknown> } }> }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(createElement(OriginalViewer, { uri: 'file:///images/e/sticker.png', imageWidth: 400, imageHeight: 2000, onClose }));
+    });
+    const scrim = scrimOf(tree!);
+    const white = () => tree.root.findAllByType('View').find((node) => (node.props.style as { backgroundColor?: string } | undefined)?.backgroundColor === '#FFFFFF');
+    renderer.act(() => {
+      (scrim?.props.onPanResponderRelease as (event: unknown, gesture: { dy: number }) => void)?.({}, { dy: 80 });
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    renderer.act(() => {
+      (scrim?.props.onPanResponderGrant as (event: { nativeEvent: { touches: { pageX: number; pageY: number }[] } }) => void)?.({
+        nativeEvent: { touches: [{ pageX: 0, pageY: 0 }, { pageX: 100, pageY: 0 }] },
+      });
+      (scrim?.props.onPanResponderMove as (event: { nativeEvent: { touches: { pageX: number; pageY: number }[] } }, gesture: { dy: number }) => void)?.(
+        { nativeEvent: { touches: [{ pageX: 0, pageY: 0 }, { pageX: 200, pageY: 0 }] } },
+        { dy: 0 },
+      );
+    });
+    expect((white()?.props.style as { transform?: unknown }).transform).toEqual([{ translateY: 0 }, { scale: 2 }]);
+    expect(tree!.root.findAllByType('Image')[0]?.props.style).toMatchObject({
+      width: (white()?.props.style as { width?: number }).width,
+      height: (white()?.props.style as { height?: number }).height,
+    });
+    renderer.act(() => tree!.unmount());
+  });
+
+  it('还不知道尺寸时，黑幕上的下滑和缩放仍然可用', () => {
+    const onClose = jest.fn();
+    let tree: { root: { findAllByType: (type: string) => Array<{ props: Record<string, unknown>; parent?: unknown }> }; unmount: () => void };
+    renderer.act(() => {
+      tree = renderer.create(createElement(OriginalViewer, { uri: 'file:///images/e/sticker.png', onClose }));
+    });
+    const scrim = scrimOf(tree!);
+    expect(scrim?.props.onPanResponderMove).toEqual(expect.any(Function));
+    expect(tree!.root.findAllByType('View').some((node) => (node.props.style as { backgroundColor?: string } | undefined)?.backgroundColor === '#FFFFFF')).toBe(false);
+    renderer.act(() => {
+      (scrim?.props.onPanResponderRelease as (event: unknown, gesture: { dy: number }) => void)?.({}, { dy: 90 });
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    renderer.act(() => {
+      (scrim?.props.onPanResponderGrant as (event: { nativeEvent: { touches: { pageX: number; pageY: number }[] } }) => void)?.({
+        nativeEvent: { touches: [{ pageX: 10, pageY: 10 }, { pageX: 110, pageY: 10 }] },
+      });
+      (scrim?.props.onPanResponderMove as (event: { nativeEvent: { touches: { pageX: number; pageY: number }[] } }, gesture: { dy: number }) => void)?.(
+        { nativeEvent: { touches: [{ pageX: 10, pageY: 10 }, { pageX: 210, pageY: 10 }] } },
+        { dy: 0 },
+      );
+    });
+    const scaled = tree!.root.findAllByType('View').find((node) => JSON.stringify((node.props.style as { transform?: unknown } | undefined)?.transform)?.includes('"scale":2'));
+    expect(scaled?.props.pointerEvents).toBe('none');
+    expect((scaled?.props.style as { transform?: unknown }).transform).toEqual([{ translateY: 0 }, { scale: 2 }]);
+    const image = tree!.root.findAllByType('Image')[0];
+    expect(image?.props.style).toMatchObject({
+      width: (scaled?.props.style as { width?: number }).width,
+      height: (scaled?.props.style as { height?: number }).height,
     });
     renderer.act(() => tree!.unmount());
   });
