@@ -16,6 +16,7 @@ import { listAutoBackups, writeAutoBackup, type AutoBackupRow } from '@/backup/a
 import { restoreHasRoom } from '@/backup/room';
 import { backupDirectory } from '@/backup/directory';
 import { pickBackupBytes, saveBackupBytes, saveBackupFile } from '@/backup/transfer';
+import { confirmLargeBackup, estimateBackupBytes, LARGE_BACKUP_MESSAGE } from '@/backup/estimate';
 import { entriesForExport } from '@/backup/sizes';
 import { interpretBackup, packBackupZip, type BackupPackage } from '@/backup/zip';
 import { Icon } from '@/components/Icon';
@@ -50,6 +51,8 @@ export default function SettingsScreen() {
   const [pending, setPending] = useState<BackupPackage | null>(null);
   const [busy, setBusy] = useState(false);
   const exporting = useRef(false);
+  const largeAsk = useRef<((accepted: boolean) => void) | null>(null);
+  const [largeOpen, setLargeOpen] = useState(false);
   const [bad, setBad] = useState<string | null>(null);
   const [watchlog, setWatchlog] = useState(false);
   const [licenseOpen, setLicenseOpen] = useState(false);
@@ -78,8 +81,11 @@ export default function SettingsScreen() {
       }
       const stamp = nowMs();
       const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: entriesForExport(library.entries, images) };
+      const json = JSON.stringify(file);
       const filename = exportFileName(stamp, timeZone);
-      const result = await saveBackupBytes(filename, packBackupZip(JSON.stringify(file), images));
+      const accepted = await confirmLargeBackup(estimateBackupBytes(json, images), askLargeExport);
+      if (!accepted) return;
+      const result = await saveBackupBytes(filename, packBackupZip(json, images));
       if (!result.ok) {
         if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
         return;
@@ -89,6 +95,20 @@ export default function SettingsScreen() {
     } finally {
       leave(exporting);
     }
+  }
+
+  function askLargeExport(): Promise<boolean> {
+    return new Promise((resolve) => {
+      largeAsk.current = resolve;
+      setLargeOpen(true);
+    });
+  }
+
+  function finishLarge(accepted: boolean) {
+    setLargeOpen(false);
+    const resolve = largeAsk.current;
+    largeAsk.current = null;
+    resolve?.(accepted);
   }
 
   async function exportOne(row: AutoBackupRow) {
@@ -283,6 +303,14 @@ export default function SettingsScreen() {
         </Pressable>
         {licenseOpen ? <Text style={{ color: palette.text2, fontSize: px(12), lineHeight: px(18) }}>{OFL_TEXT}</Text> : null}
       </ScrollView>
+      <Dialog
+        visible={largeOpen}
+        title={LARGE_BACKUP_MESSAGE}
+        cancelLabel="取消"
+        confirmLabel="继续"
+        onCancel={() => finishLarge(false)}
+        onConfirm={() => finishLarge(true)}
+      />
       <Dialog
         visible={pending != null}
         title="用这份备份恢复？"
