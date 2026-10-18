@@ -2,12 +2,12 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 
-import { IMAGE_JPEG_QUALITY, preferImagePickFailure, type DraftImage } from '@/image';
+import { IMAGE_JPEG_QUALITY, IMAGE_MASTER_MAX_EDGE, preferImagePickFailure, type DraftImage } from '@/image';
 import { stripJpegExif } from '@/images/exif';
 import { removeImages, tempImageRelative, writeImageBytes } from '@/images/files';
 import { singleSideResize } from '@/images/orient';
 import { storedPixelSize } from '@/images/pixels';
-import { prepareStillBytes } from '@/images/still';
+import { flattenIfTransparent, routeStill } from '@/images/still';
 import { createId } from '@/lib/id';
 
 export class ImagePickError extends Error {
@@ -16,18 +16,30 @@ export class ImagePickError extends Error {
   }
 }
 
-async function stillUri(uri: string, width: number, height: number): Promise<{ uri: string; width: number; height: number; cleanup: () => void }> {
-  const raw = await new File(uri).bytes();
-  const still = prepareStillBytes(raw);
-  if (still === raw) return { uri, width, height, cleanup: () => {} };
+/**
+ * `manipulate(uri)` 只有源地址，没有 maxWidth。上限在第一次 renderAsync 之前用 resize 传进去，
+ * 这样不会先按全尺寸渲染再缩第二次。最长边不超过 1920，只传长边，避免拉变形。
+ */
+export function manipulateBounds(width: number, height: number): {
+  maxWidth: number;
+  maxHeight: number;
+  resize: { width: number } | { height: number } | null;
+} {
+  const action = singleSideResize(width, height, IMAGE_MASTER_MAX_EDGE);
+  return {
+    maxWidth: IMAGE_MASTER_MAX_EDGE,
+    maxHeight: IMAGE_MASTER_MAX_EDGE,
+    resize: action ? action.resize : null,
+  };
+}
+
+function writeTemp(bytes: Uint8Array): { uri: string; cleanup: () => void } {
   const temp = new File(Paths.cache, `guanyue-still-${createId()}.img`);
   if (temp.exists) temp.delete();
   temp.create();
-  temp.write(still);
+  temp.write(bytes);
   return {
     uri: temp.uri,
-    width: 0,
-    height: 0,
     cleanup: () => {
       try {
         if (temp.exists) temp.delete();
@@ -38,37 +50,30 @@ async function stillUri(uri: string, width: number, height: number): Promise<{ u
   };
 }
 
-async function storeCropped(uri: string, width: number, height: number): Promise<DraftImage> {
-  let stripped: Uint8Array;
-  let measured = { width: 16, height: 9 };
-  let cleanup = () => {};
+async function renderBounded(uri: string, width: number, height: number, format: SaveFormat): Promise<{ uri: string; width: number; height: number; bytes: Uint8Array }> {
+  const bounds = manipulateBounds(width, height);
+  const context = ImageManipulator.manipulate(uri);
   try {
-    const prepared = await stillUri(uri, width, height);
-    cleanup = prepared.cleanup;
-    // 同一个 context：加载时解码一次。resize 只是往这条链上追加，第二次 renderAsync 不再读文件。
-    const context = ImageManipulator.manipulate(prepared.uri);
+    if (bounds.resize) context.resize(bounds.resize);
+    const rendered = await context.renderAsync();
     try {
-      const probed = await context.renderAsync();
-      const resize = singleSideResize(probed.width, probed.height);
-      probed.release();
-      if (resize) context.resize(resize.resize);
-      const rendered = await context.renderAsync();
-      try {
-        const saved = await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG });
-        stripped = stripJpegExif(await new File(saved.uri).bytes());
-        measured = storedPixelSize(saved, stripped);
-      } finally {
-        rendered.release();
-      }
+      const saved =
+        format === SaveFormat.JPEG
+          ? await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG })
+          : await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.PNG });
+      return { uri: saved.uri, width: saved.width, height: saved.height, bytes: await new File(saved.uri).bytes() };
     } finally {
-      context.release();
+      rendered.release();
     }
-  } catch (error) {
-    cleanup();
-    if (error instanceof ImagePickError) throw error;
-    throw new ImagePickError('read');
+  } finally {
+    context.release();
   }
-  cleanup();
+}
+
+async function storeJpeg(uri: string, width: number, height: number): Promise<DraftImage> {
+  const saved = await renderBounded(uri, width, height, SaveFormat.JPEG);
+  const stripped = stripJpegExif(saved.bytes);
+  const measured = storedPixelSize(saved, stripped);
   const relative = tempImageRelative();
   try {
     await writeImageBytes(relative, stripped);
@@ -83,14 +88,43 @@ async function storeCropped(uri: string, width: number, height: number): Promise
   return { path: relative, width: measured.width, height: measured.height };
 }
 
+async function storeCropped(uri: string, width: number, height: number): Promise<DraftImage> {
+  let cleanup = () => {};
+  try {
+    const raw = await new File(uri).bytes();
+    const route = routeStill(raw);
+    if (route.kind === 'alpha-probe') {
+      const png = await renderBounded(uri, route.width, route.height, SaveFormat.PNG);
+      const settled = flattenIfTransparent(png.bytes);
+      if (!settled.flattened) return await storeJpeg(png.uri, png.width, png.height);
+      const prepared = writeTemp(settled.bytes);
+      cleanup = prepared.cleanup;
+      return await storeJpeg(prepared.uri, png.width, png.height);
+    }
+    if (route.bytes !== raw) {
+      const prepared = writeTemp(route.bytes);
+      cleanup = prepared.cleanup;
+      return await storeJpeg(prepared.uri, width, height);
+    }
+    return await storeJpeg(uri, width, height);
+  } catch (error) {
+    if (error instanceof ImagePickError) throw error;
+    throw new ImagePickError('read');
+  } finally {
+    cleanup();
+  }
+}
+
 /** 和相册选图同一条写入：解码、去方向、去掉 EXIF，落到 `images/tmp`。 */
 export function storePickedStill(uri: string, width: number, height: number): Promise<DraftImage> {
   return storeCropped(uri, width, height);
 }
 
-/** 相册选图，最多 remaining 张。取消时 images 为空。不打开相机。读失败或写盘失败时带上已处理好的图。 */
-export async function pickRecordImages(remaining: number): Promise<{ images: DraftImage[]; overflow: boolean; failure: 'read' | 'write' | null }> {
-  if (remaining <= 0) return { images: [], overflow: false, failure: null };
+export type PickedStill = { uri: string; width: number; height: number };
+
+/** 只打开系统相册。占位格要在返回后立刻出现，写入放到调用方。 */
+export async function launchRecordImagePicker(remaining: number): Promise<{ assets: PickedStill[]; canceled: boolean }> {
+  if (remaining <= 0) return { assets: [], canceled: true };
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsMultipleSelection: remaining > 1,
@@ -99,8 +133,21 @@ export async function pickRecordImages(remaining: number): Promise<{ images: Dra
     exif: false,
     legacy: false,
   });
-  if (result.canceled || result.assets.length === 0) return { images: [], overflow: false, failure: null };
-  const chosen = result.assets.filter((asset) => asset.uri);
+  if (result.canceled || result.assets.length === 0) return { assets: [], canceled: true };
+  const assets: PickedStill[] = [];
+  for (const asset of result.assets) {
+    if (!asset.uri) continue;
+    assets.push({ uri: asset.uri, width: asset.width ?? 0, height: asset.height ?? 0 });
+  }
+  return { assets, canceled: assets.length === 0 };
+}
+
+/** 相册选图，最多 remaining 张。取消时 images 为空。不打开相机。读失败或写盘失败时带上已处理好的图。 */
+export async function pickRecordImages(remaining: number): Promise<{ images: DraftImage[]; overflow: boolean; failure: 'read' | 'write' | null }> {
+  if (remaining <= 0) return { images: [], overflow: false, failure: null };
+  const picked = await launchRecordImagePicker(remaining);
+  if (picked.canceled) return { images: [], overflow: false, failure: null };
+  const chosen = picked.assets;
   const overflow = chosen.length > remaining;
   const images: DraftImage[] = [];
   let failure: 'read' | 'write' | null = null;

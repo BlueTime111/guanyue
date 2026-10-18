@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
 import { Icon } from '@/components/Icon';
@@ -29,15 +29,18 @@ export function DraftThumbs({
   width,
   ink,
   revision,
+  addDisabled,
   onMove,
   onRemove,
   onAdd,
 }: {
-  images: readonly { path: string }[];
+  images: readonly { path?: string; pending?: boolean; id?: string }[];
   width: number;
   ink: string;
   /** 只改显示地址。删除和排序仍用 images 里的原路径。 */
   revision?: number | string | null;
+  /** 还有图在处理时，添加格留着但不能点。 */
+  addDisabled?: boolean;
   onMove: (index: number, direction: -1 | 1) => void;
   onRemove: (index: number) => void;
   onAdd: () => void;
@@ -50,17 +53,35 @@ export function DraftThumbs({
   const moveStyle = editMoveButtonStyle(axis);
   const showAddLabel = addTileShowsLabel(fontScale, cell);
   const thumbs = images.map((image, index) => {
-        const path = image.path;
+        const path = image.path ?? '';
+        const pending = Boolean(image.pending);
         const actions = draftImageActions(index, images.length);
         const order = index + 1;
-        return (
-          <View key={path} style={{ width: frame.width, marginHorizontal: frame.marginHorizontal }}>
+        const side = cell > 0 ? cell : undefined;
+        const shellStyle = { width: frame.width, marginHorizontal: frame.marginHorizontal };
+        const picture = (
             <View style={{ marginHorizontal: EDIT_IMAGE_GAP / 2 }}>
-              {cell > 0 ? (
+              {pending ? (
+                <View
+                  accessibilityLabel="正在添加图片"
+                  accessibilityState={{ busy: true }}
+                  style={{
+                    width: side ?? '100%',
+                    height: side,
+                    aspectRatio: side ? undefined : 1,
+                    borderRadius: IMAGE_DISPLAY_RADIUS_DP,
+                    backgroundColor: palette.imgMat,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <ActivityIndicator color={palette.accent} size={20} />
+                </View>
+              ) : cell > 0 ? (
                 <ImageFrame uri={withImageRevision(imageDisplayUri(path), revision)} width={cell} height={cell} radius={IMAGE_DISPLAY_RADIUS_DP} />
               ) : (
                 <View style={{ width: '100%', aspectRatio: 1, borderRadius: IMAGE_DISPLAY_RADIUS_DP }} />
               )}
+              {pending ? null : (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`删除第 ${order} 张图片`}
@@ -70,8 +91,10 @@ export function DraftThumbs({
                   <RemoveMark />
                 </View>
               </Pressable>
+              )}
             </View>
-            {actions.earlier || actions.later ? (
+        );
+        const moves = pending || !(actions.earlier || actions.later) ? null : (
               <View style={{ flexDirection: axis }}>
                 {actions.earlier ? (
                   <Pressable
@@ -92,9 +115,9 @@ export function DraftThumbs({
                   </Pressable>
                 ) : null}
               </View>
-            ) : null}
-          </View>
         );
+        // 已经写好的图仍只用路径当 key。处理中的格子还没有路径，用槽位 id。
+        return pending ? <View key={image.id ?? 'pending'} style={shellStyle}>{picture}{moves}</View> : <View key={path} style={shellStyle}>{picture}{moves}</View>;
       });
   const add =
     images.length < IMAGE_MAX_PER_RECORD ? (
@@ -102,6 +125,8 @@ export function DraftThumbs({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="添加图片"
+            accessibilityState={{ disabled: Boolean(addDisabled) }}
+            disabled={Boolean(addDisabled)}
             onPress={onAdd}
             style={({ pressed }) => ({
               marginHorizontal: EDIT_IMAGE_GAP / 2,

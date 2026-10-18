@@ -244,6 +244,87 @@ function pngHasAlpha(image: PngImage): boolean {
   return image.colorType === 4 || image.colorType === 6 || image.trns != null;
 }
 
+/** 只看 IHDR / tRNS。颜色类型 6 的系统截图也会命中，不能据此整张铺白。 */
+export function pngMayBeTransparent(bytes: Uint8Array): boolean {
+  const image = readPng(bytes);
+  return Boolean(image && pngHasAlpha(image));
+}
+
+function pixelIsTransparent(image: PngImage, pixels: Uint8Array, index: number): boolean {
+  const channels = channelsFor(image.colorType);
+  if (!channels) return true;
+  const pixel = index * channels;
+  if (image.colorType === 6) return (pixels[pixel + 3] ?? 255) < 255;
+  if (image.colorType === 4) return (pixels[pixel + 1] ?? 255) < 255;
+  if (image.colorType === 2) {
+    const keyR = sample16(image.trns, 0);
+    const keyG = sample16(image.trns, 2);
+    const keyB = sample16(image.trns, 4);
+    if (keyR == null || keyG == null || keyB == null) return false;
+    return (pixels[pixel] ?? 0) === keyR && (pixels[pixel + 1] ?? 0) === keyG && (pixels[pixel + 2] ?? 0) === keyB;
+  }
+  if (image.colorType === 0) {
+    const key = sample16(image.trns, 0);
+    return key != null && (pixels[pixel] ?? 0) === key;
+  }
+  const color = pixels[pixel] ?? 0;
+  return Boolean(image.trns && color < image.trns.length && (image.trns[color] ?? 255) < 255);
+}
+
+/** 缩小后的像素里只要有一个透明点就停。全部不透明返回 false。 */
+export function pngHasTransparentPixel(bytes: Uint8Array): boolean {
+  const image = readPng(bytes);
+  if (!image || !pngHasAlpha(image)) return false;
+  if (image.bitDepth !== 8 || image.interlace !== 0) return true;
+  const channels = channelsFor(image.colorType);
+  if (!channels) return true;
+  let raw: Uint8Array;
+  try {
+    try {
+      raw = unzlibSync(image.idat);
+    } catch {
+      raw = inflateSync(image.idat);
+    }
+  } catch {
+    return true;
+  }
+  let found = false;
+  const pixels = unfilter(raw, image.height, image.width * channels, channels, (row) => {
+    for (let index = 0; index < image.width; index += 1) {
+      if (!pixelIsTransparent(image, row, index)) continue;
+      found = true;
+      return true;
+    }
+    return false;
+  });
+  if (!pixels) return true;
+  return found;
+}
+
+/**
+ * 原生已经缩到最长边之内的 PNG。
+ * 有透明像素才在 JS 里铺白；截图这种全不透明的 RGBA 原样交回，调用方用原生转 JPEG。
+ */
+export function flattenIfTransparent(bytes: Uint8Array): { flattened: boolean; bytes: Uint8Array } {
+  if (!pngHasTransparentPixel(bytes)) return { flattened: false, bytes };
+  const flat = pngOnWhite(bytes);
+  if (!flat) throw new Error('png');
+  return { flattened: true, bytes: flat };
+}
+
+export type StillRoute = { kind: 'bytes'; bytes: Uint8Array } | { kind: 'alpha-probe'; width: number; height: number };
+
+/** 大图只根据文件头分流。真正铺白留到原生缩小之后。 */
+export function routeStill(bytes: Uint8Array): StillRoute {
+  if (isPng(bytes)) {
+    const image = readPng(bytes);
+    if (image && pngHasAlpha(image) && !flattenPngInJs(image.width, image.height)) {
+      return { kind: 'alpha-probe', width: image.width, height: image.height };
+    }
+  }
+  return { kind: 'bytes', bytes: prepareStillBytes(bytes) };
+}
+
 function paeth(left: number, up: number, upLeft: number): number {
   const estimate = left + up - upLeft;
   const pa = Math.abs(estimate - left);
@@ -254,7 +335,7 @@ function paeth(left: number, up: number, upLeft: number): number {
   return upLeft;
 }
 
-function unfilter(raw: Uint8Array, height: number, stride: number, bpp: number): Uint8Array | null {
+function unfilter(raw: Uint8Array, height: number, stride: number, bpp: number, stop?: (row: Uint8Array) => boolean): Uint8Array | null {
   const expected = height * (stride + 1);
   if (raw.length < expected) return null;
   const out = new Uint8Array(height * stride);
@@ -274,6 +355,7 @@ function unfilter(raw: Uint8Array, height: number, stride: number, bpp: number):
       else if (filter === 4) row[x] = (value + paeth(left, up, upLeft)) & 255;
       else return null;
     }
+    if (stop?.(row)) return out;
   }
   return out;
 }

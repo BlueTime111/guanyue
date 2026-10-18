@@ -11,7 +11,7 @@ jest.mock('react-native', () => {
     const style = typeof props.style === 'function' ? props.style({ pressed: false }) : props.style;
     return h('Pressable', { ...props, style }, props.children);
   };
-  return { View: host('View'), Text: host('Text'), Pressable, Image: host('Image') };
+  return { View: host('View'), Text: host('Text'), Pressable, Image: host('Image'), ActivityIndicator: host('ActivityIndicator') };
 });
 jest.mock('@/theme/scale', () => ({
   useFontScale: () => mockFontScale.value,
@@ -26,6 +26,8 @@ jest.mock('@/theme/Theme', () => {
       card: '#FFFEFA',
       perf: '#C9C1AF',
       surfacePressed: '#E8E4DA',
+      imgMat: '#ECE8DE',
+      accent: '#345E48',
     },
   };
   return {
@@ -95,6 +97,9 @@ type Styled = {
     style?: { flexWrap?: unknown; gap?: unknown; flexDirection?: unknown; width?: unknown; height?: unknown; backgroundColor?: unknown; color?: unknown };
     children?: unknown;
     accessibilityLabel?: unknown;
+    accessibilityState?: unknown;
+    disabled?: unknown;
+    color?: unknown;
     numberOfLines?: unknown;
     maxFontSizeMultiplier?: unknown;
     width?: unknown;
@@ -115,6 +120,86 @@ function childList(children: unknown): Styled[] {
 }
 
 describe('编辑页缩略图', () => {
+  it('处理中的占位格和缩略图一样大，添加格不能点', () => {
+    mockFontScale.value = 1;
+    let tree: { root: { findAllByType: (type: string) => Styled[] } };
+    renderer.act(() => {
+      tree = renderer.create(
+        createElement(DraftThumbs, {
+          images: [{ path: 'images/e/a.jpg' }, { pending: true, id: 'p1' }],
+          width: CONTENT_WIDTH,
+          ink: '#345E48',
+          addDisabled: true,
+          onMove: () => {},
+          onRemove: () => {},
+          onAdd: () => {},
+        }),
+      );
+    });
+    const placeholder = tree!.root.findAllByType('View').find((node) => node.props.accessibilityLabel === '正在添加图片');
+    expect(placeholder).toBeTruthy();
+    expect(placeholder?.props.accessibilityState).toEqual({ busy: true });
+    const mat = placeholder?.props.style;
+    const frame = Array.isArray(mat) ? Object.assign({}, ...mat) : mat;
+    expect(frame.backgroundColor).toBe('#ECE8DE');
+    expect(frame.borderRadius).toBe(12);
+    expect(frame.width).toBe(frame.height);
+    const spinner = placeholder?.findAllByType('ActivityIndicator')[0];
+    expect(spinner?.props.size).toBe(20);
+    expect(spinner?.props.color).toBe('#345E48');
+    const labels = tree!.root.findAllByType('Pressable').map((node) => node.props.accessibilityLabel);
+    expect(labels).toContain('删除第 1 张图片');
+    expect(labels.some((label) => String(label).includes('第 2 张'))).toBe(false);
+    const add = tree!.root.findAllByType('Pressable').find((node) => node.props.accessibilityLabel === '添加图片');
+    expect(add?.props.disabled).toBe(true);
+    expect(add?.props.accessibilityState).toEqual({ disabled: true });
+  });
+
+  it('深色占位格用深色 img-mat', () => {
+    theme.__setThemePalette({
+      surface2: '#eee',
+      text3: '#666',
+      imageMissing: '#ddd',
+      text: '#F2F0EA',
+      card: '#272E36',
+      perf: '#5A636D',
+      surfacePressed: '#343B44',
+      imgMat: '#1E242B',
+      accent: '#86BC9A',
+    });
+    mockFontScale.value = 1;
+    let tree: { root: { findAllByType: (type: string) => Styled[] } };
+    renderer.act(() => {
+      tree = renderer.create(
+        createElement(DraftThumbs, {
+          images: [{ pending: true, id: 'p1' }, { pending: true, id: 'p2' }, { pending: true, id: 'p3' }],
+          width: CONTENT_WIDTH,
+          ink: '#86BC9A',
+          addDisabled: true,
+          onMove: () => {},
+          onRemove: () => {},
+          onAdd: () => {},
+        }),
+      );
+    });
+    const mats = tree!.root.findAllByType('View').filter((node) => node.props.accessibilityLabel === '正在添加图片');
+    expect(mats).toHaveLength(3);
+    expect(mats[0]?.props.style?.backgroundColor ?? (Array.isArray(mats[0]?.props.style) ? mats[0]?.props.style.find((item: { backgroundColor?: string }) => item?.backgroundColor)?.backgroundColor : undefined)).toBe('#1E242B');
+    expect(mats[0]?.findAllByType('ActivityIndicator')[0]?.props.color).toBe('#86BC9A');
+    expect(tree!.root.findAllByType('Pressable').some((node) => node.props.accessibilityLabel === '添加图片')).toBe(false);
+    theme.__setThemePalette({
+      surface2: '#eee',
+      text3: '#666',
+      imageMissing: '#ddd',
+      text: '#232E28',
+      card: '#FFFEFA',
+      perf: '#C9C1AF',
+      surfacePressed: '#E8E4DA',
+      imgMat: '#ECE8DE',
+      accent: '#345E48',
+    });
+  });
+
   it('删除按钮圆底和 × 在深色浅色下是同一套', () => {
     const expected = [
       { backgroundColor: REMOVE_BADGE_BACKGROUND, marks: [REMOVE_MARK_COLOR, REMOVE_MARK_COLOR], widths: [1.75, 1.75] },

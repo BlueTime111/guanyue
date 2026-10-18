@@ -4,20 +4,16 @@ jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg' },
   ImageManipulator: {
     manipulate: () => {
-      let rendered = false;
       return {
         async renderAsync() {
-          const label = rendered ? 'rendered' : 'probed';
-          rendered = true;
           return {
             width: 100,
             height: 80,
             release() {
-              mockReleases.push(label);
+              mockReleases.push('rendered');
             },
             async saveAsync() {
-              if (label === 'rendered') throw new Error('save failed');
-              return { uri: 'file:///saved.jpg', width: 100, height: 80 };
+              throw new Error('save failed');
             },
           };
         },
@@ -65,6 +61,6 @@ describe('选图保存失败', () => {
     mockReleases.length = 0;
     const result = await pickRecordImages(1);
     expect(result).toEqual({ images: [], overflow: false, failure: 'read' });
-    expect(mockReleases).toEqual(['probed', 'rendered', 'context']);
+    expect(mockReleases).toEqual(['rendered', 'context']);
   });
 });

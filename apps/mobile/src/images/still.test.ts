@@ -1,6 +1,6 @@
 import { deflateSync, inflateSync, zlibSync } from 'fflate';
 
-import { gifFirstFrame, prepareStillBytes, webpFirstFrame } from './still';
+import { flattenIfTransparent, gifFirstFrame, pngMayBeTransparent, prepareStillBytes, routeStill, webpFirstFrame } from './still';
 
 function concat(parts: readonly Uint8Array[]): Uint8Array {
   const size = parts.reduce((sum, part) => sum + part.length, 0);
@@ -86,6 +86,39 @@ function rgbaPngZlib(alpha: number): Uint8Array {
   ]);
 }
 
+function wideRgba(pixels: readonly (readonly [number, number, number, number])[]): Uint8Array {
+  const ihdr = new Uint8Array(13);
+  const view = new DataView(ihdr.buffer);
+  view.setUint32(0, pixels.length);
+  view.setUint32(4, 1);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const raw = [0];
+  for (const pixel of pixels) raw.push(pixel[0], pixel[1], pixel[2], pixel[3]);
+  return concat([
+    Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', deflateSync(Uint8Array.from(raw))),
+    pngChunk('IEND', new Uint8Array()),
+  ]);
+}
+
+function rgbPngWithTrns(): Uint8Array {
+  const ihdr = new Uint8Array(13);
+  const view = new DataView(ihdr.buffer);
+  view.setUint32(0, 1);
+  view.setUint32(4, 1);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return concat([
+    Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('tRNS', Uint8Array.from([0, 0, 0, 0, 0, 0])),
+    pngChunk('IDAT', deflateSync(Uint8Array.from([0, 0, 0, 0]))),
+    pngChunk('IEND', new Uint8Array()),
+  ]);
+}
+
 function inflatedIdat(png: Uint8Array): Uint8Array {
   for (let index = 4; index + 8 < png.length; index += 1) {
     if (png[index] === 73 && png[index + 1] === 68 && png[index + 2] === 65 && png[index + 3] === 84) {
@@ -151,6 +184,49 @@ describe('静图', () => {
     view.setUint32(16, 1080);
     view.setUint32(20, 2400);
     expect(prepareStillBytes(big)).toBe(big);
+  });
+
+  it('大透明 PNG 铺白后是白底，不是黑底', () => {
+    const png = wideRgba([
+      [0, 0, 0, 0],
+      [10, 20, 30, 255],
+    ]);
+    const settled = flattenIfTransparent(png);
+    expect(settled.flattened).toBe(true);
+    expect(Array.from(inflatedIdat(settled.bytes))).toEqual([0, 255, 255, 255, 10, 20, 30]);
+    const big = png.slice();
+    const view = new DataView(big.buffer, big.byteOffset);
+    view.setUint32(16, 900);
+    view.setUint32(20, 900);
+    expect(routeStill(big)).toEqual({ kind: 'alpha-probe', width: 900, height: 900 });
+    expect(prepareStillBytes(big)).toBe(big);
+  });
+
+  it('大的 RGBA 截图像素全不透明时不在 JS 里铺白', () => {
+    const png = wideRgba([
+      [1, 2, 3, 255],
+      [4, 5, 6, 255],
+    ]);
+    const settled = flattenIfTransparent(png);
+    expect(settled.flattened).toBe(false);
+    expect(settled.bytes).toBe(png);
+    const big = png.slice();
+    const view = new DataView(big.buffer, big.byteOffset);
+    view.setUint32(16, 1080);
+    view.setUint32(20, 2400);
+    expect(routeStill(big)).toEqual({ kind: 'alpha-probe', width: 1080, height: 2400 });
+    expect(prepareStillBytes(big)).toBe(big);
+  });
+
+  it('带 tRNS 的图算可能透明，小图铺白', () => {
+    const png = rgbPngWithTrns();
+    expect(pngMayBeTransparent(png)).toBe(true);
+    expect(Array.from(inflatedIdat(prepareStillBytes(png)))).toEqual([0, 255, 255, 255]);
+    const big = png.slice();
+    const view = new DataView(big.buffer, big.byteOffset);
+    view.setUint32(16, 900);
+    view.setUint32(20, 900);
+    expect(routeStill(big).kind).toBe('alpha-probe');
   });
 
   it('HEIC 原样交回去，读失败的文案仍是无法读取这个文件', () => {

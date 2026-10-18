@@ -56,8 +56,8 @@ describe('记录表单添加图片', () => {
     expect(cell).toContain('palette.perf');
     expect(cell).toContain('palette.surfacePressed');
     expect(cell).toContain('IMAGE_DISPLAY_RADIUS_DP');
-    expect(cell).not.toContain('disabled');
-    expect(cell).not.toContain('accessibilityState');
+    expect(cell).toContain('disabled={Boolean(addDisabled)}');
+    expect(cell).toContain('accessibilityState={{ disabled: Boolean(addDisabled) }}');
     expect(thumbs).toContain('images.length < IMAGE_MAX_PER_RECORD');
     expect(thumbs).toContain('>前移</Text>');
     expect(thumbs).toContain('>后移</Text>');
@@ -66,7 +66,7 @@ describe('记录表单添加图片', () => {
     expect(thumbs).toContain('accessibilityLabel={`删除第 ${order} 张图片`}');
     expect(thumbs).toContain('REMOVE_BADGE_DIAMETER');
     expect(source).toContain('imagePickFailureMessage');
-    const failure = source.slice(source.indexOf('if (picked.failure)'), source.indexOf('leave(picking)'));
+    const failure = source.slice(source.lastIndexOf('} catch {'), source.indexOf('leave(picking)'));
     expect(failure).toContain('imagePickFailureMessage');
     expect(failure).not.toContain('setNote');
     expect(failure).not.toContain('clearMemoryDraft');

@@ -15,7 +15,7 @@ import {
 } from '@guanyue/shared';
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -27,14 +27,15 @@ import { unbreakable } from '@/list/miniTail';
 import { Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { entryExists, getEntry, getWork, readImageCacheRevision } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
-import { IMAGE_MAX_PER_RECORD, coerceDraftImages, draftFromSaved, imagePickFailureMessage, moveDraftImage, removeDraftImage, sameImageList, takeIncomingImages, type DraftImage } from '@/image';
+import { IMAGE_MAX_PER_RECORD, coerceDraftImages, draftFromSaved, imagePickFailureMessage, sameImageList, takeIncomingImages, type DraftImage } from '@/image';
 import { EntryImageCleanupError, commitEntryImages } from '@/images/commit';
 import { removeImages } from '@/images/files';
+import { createImageIntake, type IntakeSlot } from '@/images/intake';
 import { imageContentRevision } from '@/images/uriRevision';
 import { debugImportCachedStills } from '@/screens/debugImport';
 import { debugSeedImages } from '@/screens/debugSeed';
 import { DraftThumbs } from '@/screens/DraftThumbs';
-import { pickRecordImages } from '@/images/pick';
+import { launchRecordImagePicker, storePickedStill } from '@/images/pick';
 import { leave, tryEnter } from '@/ui/reentry';
 import { createId, nowMs } from '@/lib/id';
 import { MeasureText } from '@/text/lines';
@@ -45,6 +46,16 @@ import { useFontScale, useMeasuredFirstLine, usePx, useType } from '@/theme/scal
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import type { Work } from '@guanyue/shared';
+
+type FormImage = DraftImage & { pending?: boolean; id?: string };
+
+function imagesFromSlots(slots: readonly IntakeSlot[]): FormImage[] {
+  return slots.map((slot) =>
+    slot.phase === 'pending'
+      ? { id: slot.id, pending: true, path: '', width: 0, height: 0 }
+      : { id: slot.id, path: slot.image.path, width: slot.image.width, height: slot.image.height },
+  );
+}
 
 export function RecordForm({ workId, entryId, debugImages, importStill }: { workId?: string; entryId?: string; debugImages?: number; importStill?: string }) {
   const editing = Boolean(entryId);
@@ -66,7 +77,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
   const [ready, setReady] = useState(false);
   const [note, setNote] = useState('');
   const [initialNote, setInitialNote] = useState('');
-  const [images, setImages] = useState<DraftImage[]>([]);
+  const [images, setImages] = useState<FormImage[]>([]);
   const [initialImages, setInitialImages] = useState<DraftImage[]>([]);
   const [imageRevision, setImageRevision] = useState('0-0');
   const [imageWidth, setImageWidth] = useState(0);
@@ -83,6 +94,21 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
   const saving = useRef(false);
   const picking = useRef(false);
   const pending = useRef<Readonly<{ type: string }> | null>(null);
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const intakeRef = useRef<ReturnType<typeof createImageIntake> | null>(null);
+  if (intakeRef.current == null) {
+    intakeRef.current = createImageIntake({
+      store: (asset) => storePickedStill(asset.uri, asset.width, asset.height),
+      removeFiles: (paths) => removeImages(paths),
+      onFailed: (message) => {
+        toastRef.current({ tone: 'err', message });
+      },
+      onChange: (slots) => {
+        setImages(imagesFromSlots(slots));
+      },
+    });
+  }
   const draftKey = editing ? `draft:entry:${entryId}` : `draft:entry:new:${workId}`;
   // 传给输入框的是设计行高 30。系统会再放大；横线用实测行高，首帧用 30×字号倍数。
   const paperFontSize = Platform.OS === 'web' ? 17 * fontScale : 17;
@@ -202,32 +228,28 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
       setImageRevision(imageContentRevision(generation, entry?.updatedAt));
       const savedImages = draftFromSaved(entry?.images ?? [], entry?.imageSizes);
       const draftRaw = readMemoryDraft(draftKey);
+      let nextNote = entry?.note ?? '';
+      let nextInitialNote = entry?.note ?? '';
+      let nextImages: DraftImage[] = savedImages;
+      let nextInitial = savedImages;
+      let nextFormId: string | null = null;
       if (draftRaw) {
         try {
           const draft = JSON.parse(draftRaw) as { id?: string; note?: string; images?: unknown };
-          if (!editing && draft.id) setFormId(draft.id);
-          setNote(draft.note ?? entry?.note ?? '');
-          setInitialNote(entry?.note ?? '');
-          setImages(coerceDraftImages(draft.images, savedImages));
-          setInitialImages(savedImages);
+          if (!editing && draft.id) nextFormId = draft.id;
+          nextNote = draft.note ?? entry?.note ?? '';
+          nextImages = coerceDraftImages(draft.images, savedImages);
         } catch {
-          setNote(entry?.note ?? '');
-          setInitialNote(entry?.note ?? '');
-          setImages(savedImages);
-          setInitialImages(savedImages);
+          nextNote = entry?.note ?? '';
+          nextImages = savedImages;
         }
-      } else {
-        setNote(entry?.note ?? '');
-        setInitialNote(entry?.note ?? '');
-        setImages(savedImages);
-        setInitialImages(savedImages);
       }
       const seeded = debugSeedImages(editing ? undefined : debugImages);
       if (seeded.length > 0) {
-        setNote('');
-        setInitialNote('');
-        setImages(seeded);
-        setInitialImages(seeded);
+        nextNote = '';
+        nextInitialNote = '';
+        nextImages = seeded;
+        nextInitial = seeded;
       } else {
         let imported: DraftImage[] = [];
         try {
@@ -236,12 +258,18 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
           imported = [];
         }
         if (imported.length > 0) {
-          setNote('');
-          setInitialNote('');
-          setImages(takeIncomingImages(0, imported).kept);
-          setInitialImages([]);
+          nextNote = '';
+          nextInitialNote = '';
+          nextImages = takeIncomingImages(0, imported).kept;
+          nextInitial = [];
         }
       }
+      if (cancel) return;
+      if (nextFormId) setFormId(nextFormId);
+      setNote(nextNote);
+      setInitialNote(nextInitialNote);
+      setInitialImages(nextInitial);
+      intakeRef.current?.seed(nextImages);
       setReady(true);
     })();
     return () => {
@@ -249,13 +277,22 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
     };
   }, [db, draftKey, debugImages, importStill, editing, entryId, workId]);
 
-  const imagePaths = images.map((image) => image.path);
+  useEffect(() => {
+    const intake = intakeRef.current;
+    return () => {
+      intake?.release();
+    };
+  }, []);
+
+  const storedImages = useMemo(() => images.filter((image) => !image.pending && image.path.length > 0), [images]);
+  const imagePaths = storedImages.map((image) => image.path);
   const initialPaths = initialImages.map((image) => image.path);
-  const dirty = normalizeNote(note) !== normalizeNote(initialNote) || !sameImageList(imagePaths, initialPaths);
+  const hasPending = images.some((image) => image.pending);
+  const dirty = normalizeNote(note) !== normalizeNote(initialNote) || !sameImageList(imagePaths, initialPaths) || hasPending;
   useEffect(() => {
     if (!ready) return;
-    rememberDraft(draftKey, JSON.stringify({ id: formId, note, images }), dirty);
-  }, [ready, draftKey, formId, note, images, dirty]);
+    rememberDraft(draftKey, JSON.stringify({ id: formId, note, images: storedImages.map(({ path, width, height }) => ({ path, width, height })) }), dirty);
+  }, [ready, draftKey, formId, note, images, storedImages, dirty]);
 
   useEffect(() => {
     if (editing) return;
@@ -296,10 +333,13 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
     }
     setOver(false);
     const noteChanged = checked.note !== normalizeNote(initialNote);
-    const imagesChanged = !sameImageList(imagePaths, initialPaths);
     setBusy(true);
     const targetId = editing && entryId ? entryId : formId;
     try {
+      await intakeRef.current?.waitIdle();
+      const ready = intakeRef.current?.readyImages() ?? [];
+      const draft = ready.map((image) => image.path);
+      const imagesChanged = !sameImageList(draft, initialPaths);
       const exists = Boolean(editing && entryId) || (await entryExists(db, formId));
       await commitEntryImages({
         db,
@@ -307,8 +347,8 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
         workId: work.id,
         note: checked.note,
         previous: initialPaths,
-        draft: imagePaths,
-        draftSizes: images.map((image) => ({ width: image.width, height: image.height })),
+        draft,
+        draftSizes: ready.map((image) => ({ width: image.width, height: image.height })),
         updatedAt: savedAt,
         recordedAt: savedAt,
         exists,
@@ -331,22 +371,21 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
   }
 
   async function addImage() {
-    if (images.length >= IMAGE_MAX_PER_RECORD) {
+    const count = intakeRef.current?.slots().length ?? images.length;
+    if (count >= IMAGE_MAX_PER_RECORD) {
       toast({ tone: 'err', message: '每条记录最多 3 张' });
       return;
     }
+    if (hasPending) return;
     if (!tryEnter(picking)) return;
-    const room = IMAGE_MAX_PER_RECORD - images.length;
+    const room = IMAGE_MAX_PER_RECORD - count;
     try {
-      const picked = await pickRecordImages(room);
-      let added = 0;
-      setImages((current) => {
-        const accepted = takeIncomingImages(current.length, picked.images);
-        added = accepted.kept.length;
-        return [...current, ...accepted.kept];
-      });
-      if (picked.failure) toast({ tone: 'err', message: imagePickFailureMessage(picked.failure) });
-      else if (picked.overflow) toast({ tone: 'err', message: `已添加 ${added} 张，每条记录最多 3 张` });
+      const picked = await launchRecordImagePicker(room);
+      if (picked.canceled) return;
+      const before = intakeRef.current?.slots().length ?? 0;
+      const placed = intakeRef.current?.accept(picked.assets, Date.now());
+      const added = (intakeRef.current?.slots().length ?? before) - before;
+      if (placed?.overflow) toast({ tone: 'err', message: `已添加 ${added} 张，每条记录最多 3 张` });
     } catch {
       toast({ tone: 'err', message: imagePickFailureMessage('read') });
     } finally {
@@ -355,8 +394,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
   }
 
   function dropImage(index: number) {
-    const path = images[index]?.path;
-    setImages((current) => removeDraftImage(current, index));
+    const path = intakeRef.current?.removeAt(index)?.path;
     if (path && path.startsWith('images/tmp/') && !initialPaths.includes(path)) void removeImages([path]);
   }
 
@@ -529,7 +567,8 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
             width={imageWidth}
             ink={palette.accent}
             revision={imageRevision}
-            onMove={(index, direction) => setImages((current) => moveDraftImage(current, index, direction))}
+            addDisabled={hasPending}
+            onMove={(index, direction) => intakeRef.current?.move(index, direction)}
             onRemove={dropImage}
             onAdd={() => void addImage()}
           />
@@ -554,7 +593,12 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
           allowLeave.current = true;
           setAskLeave(false);
           clearMemoryDraft(draftKey);
-          void removeImages(imagePaths.filter((path) => !initialPaths.includes(path)));
+          const intake = intakeRef.current;
+          const extras = (intake?.readyImages() ?? storedImages)
+            .map((image) => image.path)
+            .filter((path) => path.startsWith('images/tmp/') && !initialPaths.includes(path));
+          void intake?.discard();
+          void removeImages(extras);
           const action = pending.current;
           if (action) navigation.dispatch(action);
           else router.back();

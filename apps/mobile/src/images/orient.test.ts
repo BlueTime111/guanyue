@@ -58,8 +58,8 @@ describe('EXIF 转正后的宽高', () => {
     expect(pick).not.toContain('flip');
     expect(pick).not.toContain('manipulateAsync');
     expect(pick.match(/ImageManipulator\.manipulate\(/g)).toEqual(['ImageManipulator.manipulate(']);
-    expect(pick.match(/renderAsync\(\)/g)).toHaveLength(2);
-    expect(pick).toContain('context.resize(resize.resize)');
+    expect(pick.match(/renderAsync\(\)/g)).toHaveLength(1);
+    expect(pick).toContain('context.resize(bounds.resize)');
     expect(pick).toContain('saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG })');
     expect(pick).toContain('singleSideResize');
 
