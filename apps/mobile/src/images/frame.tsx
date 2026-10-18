@@ -4,6 +4,12 @@ import { Image, Text, View } from 'react-native';
 import { IMAGE_MISSING_LABEL } from '@/image';
 import { useTheme } from '@/theme/Theme';
 
+/** 透明 PNG 的洞要落在白底上。JPEG 不带 alpha，沿用原来的底色。 */
+export function backedOnWhite(uri: string): boolean {
+  const path = uri.split(/[?#]/)[0] ?? '';
+  return path.endsWith('.png');
+}
+
 /** 按给定宽高或比例显示。文件读不到时换成同尺寸灰底，点图片本身没有动作。 */
 export function ImageFrame({
   uri,
@@ -32,7 +38,7 @@ export function ImageFrame({
 }) {
   const { palette } = useTheme();
   const [failed, setFailed] = useState(false);
-  const backgroundColor = mat ?? palette.surface2;
+  const backgroundColor = backedOnWhite(uri) ? palette.alphaMat : (mat ?? palette.surface2);
   const box =
     aspectRatio != null
       ? { width: '100%' as const, aspectRatio, borderRadius: radius, overflow: 'hidden' as const, backgroundColor }

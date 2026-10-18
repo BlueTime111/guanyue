@@ -7,7 +7,7 @@ import { stripJpegExif } from '@/images/exif';
 import { removeImages, tempImageRelative, writeImageBytes } from '@/images/files';
 import { singleSideResize } from '@/images/orient';
 import { storedPixelSize } from '@/images/pixels';
-import { flattenIfTransparent, routeStill } from '@/images/still';
+import { pngHasTransparentPixel, routeStill } from '@/images/still';
 import { createId } from '@/lib/id';
 
 export class ImagePickError extends Error {
@@ -20,6 +20,9 @@ export class ImagePickError extends Error {
  * `manipulate(uri)` 只有源地址，没有 maxWidth。上限在第一次 renderAsync 之前用 resize 传进去，
  * 这样不会先按全尺寸渲染再缩第二次。最长边不超过 1920，只传长边，避免拉变形。
  */
+/** 探测图最长边。只扫这一张的 alpha，不扫 1920 的整图。 */
+export const ALPHA_PROBE_EDGE = 128;
+
 export function manipulateBounds(width: number, height: number): {
   maxWidth: number;
   maxHeight: number;
@@ -50,20 +53,90 @@ function writeTemp(bytes: Uint8Array): { uri: string; cleanup: () => void } {
   };
 }
 
+function openManipulator(uri: string) {
+  return ImageManipulator.manipulate(uri);
+}
+
+function applyBounds(context: { resize: (size: { width: number } | { height: number }) => void }, bounds: ReturnType<typeof manipulateBounds>) {
+  if (bounds.resize) context.resize(bounds.resize);
+}
+
+function draw(context: { renderAsync: () => Promise<{ width: number; height: number; release: () => void; saveAsync: (options: { compress: number; format: SaveFormat }) => Promise<{ uri: string; width: number; height: number }> }> }) {
+  return context.renderAsync();
+}
+
+async function saveRendered(
+  rendered: { saveAsync: (options: { compress: number; format: SaveFormat }) => Promise<{ uri: string; width: number; height: number }> },
+  format: SaveFormat,
+) {
+  return format === SaveFormat.JPEG
+    ? await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG })
+    : await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.PNG });
+}
+
 async function renderBounded(uri: string, width: number, height: number, format: SaveFormat): Promise<{ uri: string; width: number; height: number; bytes: Uint8Array }> {
   const bounds = manipulateBounds(width, height);
-  const context = ImageManipulator.manipulate(uri);
+  const context = openManipulator(uri);
   try {
-    if (bounds.resize) context.resize(bounds.resize);
-    const rendered = await context.renderAsync();
+    applyBounds(context, bounds);
+    const rendered = await draw(context);
     try {
-      const saved =
-        format === SaveFormat.JPEG
-          ? await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.JPEG })
-          : await rendered.saveAsync({ compress: IMAGE_JPEG_QUALITY, format: SaveFormat.PNG });
+      const saved = await saveRendered(rendered, format);
       return { uri: saved.uri, width: saved.width, height: saved.height, bytes: await new File(saved.uri).bytes() };
     } finally {
       rendered.release();
+    }
+  } finally {
+    context.release();
+  }
+}
+
+async function persistRendered(
+  rendered: { width: number; height: number; saveAsync: (options: { compress: number; format: SaveFormat }) => Promise<{ uri: string; width: number; height: number }> },
+  format: SaveFormat,
+): Promise<DraftImage> {
+  const saved = await saveRendered(rendered, format);
+  const bytes = await new File(saved.uri).bytes();
+  const payload = format === SaveFormat.JPEG ? stripJpegExif(bytes) : bytes;
+  const measured = format === SaveFormat.JPEG ? storedPixelSize(saved, payload) : { width: saved.width, height: saved.height };
+  const relative = tempImageRelative(format === SaveFormat.PNG ? 'png' : 'jpg');
+  try {
+    await writeImageBytes(relative, payload);
+  } catch {
+    try {
+      await removeImages([relative]);
+    } catch {
+      // 半个文件清不掉，也不改成读失败。
+    }
+    throw new ImagePickError('write');
+  }
+  return { path: relative, width: measured.width, height: measured.height };
+}
+
+/**
+ * 可能透明的大图先缩到最长边 1920，再在同一张已解码的图上缩一张最长边 128 的探测图。
+ * 探测图全不透明就把 1920 那张转成 JPEG。有透明像素就存 PNG，展示时铺在白底上，不在 JS 里铺白。
+ */
+async function storeProbed(uri: string, width: number, height: number): Promise<DraftImage> {
+  const bounds = manipulateBounds(width, height);
+  const context = openManipulator(uri);
+  try {
+    applyBounds(context, bounds);
+    const master = await draw(context);
+    try {
+      const probe = singleSideResize(master.width, master.height, ALPHA_PROBE_EDGE);
+      if (probe) context.resize(probe.resize);
+      const sample = await draw(context);
+      let transparent = false;
+      try {
+        const saved = await saveRendered(sample, SaveFormat.PNG);
+        transparent = pngHasTransparentPixel(await new File(saved.uri).bytes());
+      } finally {
+        sample.release();
+      }
+      return await persistRendered(master, transparent ? SaveFormat.PNG : SaveFormat.JPEG);
+    } finally {
+      master.release();
     }
   } finally {
     context.release();
@@ -93,14 +166,7 @@ async function storeCropped(uri: string, width: number, height: number): Promise
   try {
     const raw = await new File(uri).bytes();
     const route = routeStill(raw);
-    if (route.kind === 'alpha-probe') {
-      const png = await renderBounded(uri, route.width, route.height, SaveFormat.PNG);
-      const settled = flattenIfTransparent(png.bytes);
-      if (!settled.flattened) return await storeJpeg(png.uri, png.width, png.height);
-      const prepared = writeTemp(settled.bytes);
-      cleanup = prepared.cleanup;
-      return await storeJpeg(prepared.uri, png.width, png.height);
-    }
+    if (route.kind === 'alpha-probe') return await storeProbed(uri, route.width, route.height);
     if (route.bytes !== raw) {
       const prepared = writeTemp(route.bytes);
       cleanup = prepared.cleanup;

@@ -3,6 +3,7 @@ import { Image, Modal, PanResponder, Pressable, View, useWindowDimensions, type 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
 
+import { backedOnWhite } from '@/images/frame';
 import { ORIGINAL_CLOSE_BACKGROUND, REMOVE_MARK_COLOR } from '@/theme/palette';
 import { useTheme } from '@/theme/Theme';
 
@@ -76,7 +77,7 @@ export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: 
             source={{ uri }}
             resizeMode="contain"
             fadeDuration={0}
-            style={{ width, height, transform: [{ translateY: offsetY }, { scale }] }}
+            style={{ width, height, backgroundColor: backedOnWhite(uri) ? palette.alphaMat : undefined, transform: [{ translateY: offsetY }, { scale }] }}
           />
         ) : null}
         <Pressable

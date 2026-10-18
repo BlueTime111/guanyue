@@ -25,6 +25,8 @@ export interface Palette {
   imageMissing: string;
   /** 超长竖图 contain 时左右留边。 */
   imgMat: string;
+  /** 透明 PNG 的像素洞。浅色和深色都是纯白，不跟 img-mat 走。 */
+  alphaMat: string;
   /** 分享图外圈 32px。 */
   shareMat: string;
   /** 分享图票根轮廓 2px。 */
@@ -80,6 +82,7 @@ export const lightPalette: Palette = {
   surface2: '#F1EEE6',
   imageMissing: '#E8E4DC',
   imgMat: '#ECE8DE',
+  alphaMat: '#FFFFFF',
   shareMat: '#E6E1D5',
   shareEdge: '#D6D0C1',
   ticketShadow: 'rgba(60, 50, 30, 0.06)',
@@ -131,6 +134,7 @@ export const darkPalette: Palette = {
   surface2: '#313840',
   imageMissing: '#3A3A3A',
   imgMat: '#1E242B',
+  alphaMat: '#FFFFFF',
   shareMat: '#0B0D10',
   shareEdge: '#3B434D',
   ticketShadow: 'rgba(0, 0, 0, 0.55)',

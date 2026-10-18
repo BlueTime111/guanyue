@@ -6,6 +6,26 @@ export function storedPixelSize(manipulated: { width: number; height: number }, 
   return { width: 16, height: 9 };
 }
 
+/** 从 PNG IHDR 读出宽高。不是 PNG 就返回 null。 */
+export function pngPixelSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.length < 24) return null;
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (let index = 0; index < signature.length; index += 1) {
+    if (bytes[index] !== signature[index]) return null;
+  }
+  if (bytes[12] !== 73 || bytes[13] !== 72 || bytes[14] !== 68 || bytes[15] !== 82) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  if (width <= 0 || height <= 0) return null;
+  return { width, height };
+}
+
+/** JPEG 看 SOF，PNG 看 IHDR。两种都不是就不是可恢复的插图。 */
+export function imagePixelSize(bytes: Uint8Array): { width: number; height: number } | null {
+  return jpegPixelSize(bytes) ?? pngPixelSize(bytes);
+}
+
 /** 从 JPEG SOF 读出宽高。读不到就不是可恢复的插图。 */
 export function jpegPixelSize(bytes: Uint8Array): { width: number; height: number } | null {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;

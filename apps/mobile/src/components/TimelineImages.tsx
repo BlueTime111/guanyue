@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Image, Pressable, View, type LayoutChangeEvent } from 'react-native';
 
 import { ENTRY_IMAGE_GAP, IMAGE_DISPLAY_RADIUS_DP, frameCornerRadius } from '@/image';
+import { backedOnWhite } from '@/images/frame';
 import { imageDisplayUri } from '@/images/files';
 import { logDisplayedImage, withImageRevision } from '@/images/uriRevision';
 import { OriginalViewer } from '@/images/OriginalViewer';
@@ -72,7 +73,7 @@ export function TimelineImages({
               style={{
                 width: '100%',
                 aspectRatio: aspect,
-                backgroundColor: palette.imgMat,
+                backgroundColor: backedOnWhite(path) ? palette.alphaMat : palette.imgMat,
                 borderRadius: radius,
                 overflow: 'hidden',
               }}>
@@ -82,7 +83,7 @@ export function TimelineImages({
                 source={{ uri }}
                 resizeMode={ratio == null ? 'cover' : 'contain'}
                 fadeDuration={0}
-                style={{ width: '100%', height: '100%' }}
+                style={{ width: '100%', height: '100%', backgroundColor: backedOnWhite(path) ? palette.alphaMat : 'transparent' }}
               />
             </View>
           </Pressable>

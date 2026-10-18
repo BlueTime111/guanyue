@@ -13,7 +13,7 @@ export class EntryImageCleanupError extends Error {
   }
 }
 
-const SAVED_NAME = /^images\/[A-Za-z0-9_-]+\/[A-Za-z0-9][A-Za-z0-9_-]*\.jpg$/;
+const SAVED_NAME = /^images\/[A-Za-z0-9_-]+\/[A-Za-z0-9][A-Za-z0-9_-]*\.(jpg|png)$/;
 
 /**
  * 还在用的旧图沿用原路径。新选的图一律换一个没人用过的文件名，
@@ -27,8 +27,9 @@ export function planSavedImages(entryId: string, previous: readonly string[], dr
       used.add(path);
       return path;
     }
-    let next = `images/${entryId}/${createId()}.jpg`;
-    while (used.has(next) || previous.includes(next)) next = `images/${entryId}/${createId()}.jpg`;
+    const ext = path.endsWith('.png') ? 'png' : 'jpg';
+    let next = `images/${entryId}/${createId()}.${ext}`;
+    while (used.has(next) || previous.includes(next)) next = `images/${entryId}/${createId()}.${ext}`;
     used.add(next);
     return next;
   });

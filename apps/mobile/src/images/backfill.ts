@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { readImageHeader } from '@/images/files';
-import { jpegPixelSize } from '@/images/pixels';
+import { imagePixelSize } from '@/images/pixels';
 
 /** 旧行没有宽高时，从 JPEG 文件头补。读不到就保持 NULL，界面另行按 16:9 显示。 */
 export async function backfillImageSizes(
@@ -14,7 +14,7 @@ export async function backfillImageSizes(
   for (const row of rows) {
     try {
       const bytes = await readBytes(row.path);
-      const measured = bytes ? jpegPixelSize(bytes) : null;
+      const measured = bytes ? imagePixelSize(bytes) : null;
       if (!measured) continue;
       await db.runAsync(
         'UPDATE entry_images SET width = ?, height = ? WHERE entry_id = ? AND position = ? AND path = ? AND (width IS NULL OR height IS NULL OR width <= 0 OR height <= 0)',

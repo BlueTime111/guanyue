@@ -99,7 +99,7 @@ jest.mock('expo-file-system', () => {
 import { getEntry, insertEntry, insertWork, listAllImagePaths, queryTimeline } from '@/db/repository';
 import { initDatabase } from '@/db/migrate';
 import { openMemoryDatabase } from '@/db/memory-sqlite';
-import { commitEntryImages } from '@/images/commit';
+import { commitEntryImages, planSavedImages } from '@/images/commit';
 import { imageDisplayUri, readEntryImageFiles, readImageBytes, sweepStartupImages, writeImageBytes } from '@/images/files';
 import { minimalJpeg } from '@/images/pixels';
 
@@ -134,6 +134,13 @@ async function replace(db: Awaited<ReturnType<typeof seed>>['db']) {
     imagesChanged: true,
   });
 }
+
+describe('保存后的扩展名', () => {
+  it('透明 PNG 落盘仍是 png，JPEG 仍是 jpg', () => {
+    expect(planSavedImages('e1', [], ['images/tmp/sticker.png'])[0]).toMatch(/^images\/e1\/[0-9a-f-]{36}\.png$/);
+    expect(planSavedImages('e1', [], ['images/tmp/shot.jpg'])[0]).toMatch(/^images\/e1\/[0-9a-f-]{36}\.jpg$/);
+  });
+});
 
 describe('换图后仍能看到新图', () => {
   beforeEach(() => {

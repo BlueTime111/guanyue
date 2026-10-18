@@ -29,9 +29,9 @@ export function imageDisplayUri(relative: string): string {
 }
 
 export function incomingRelative(path: string): string {
-  const match = /^images\/([A-Za-z0-9_-]+)\/([A-Za-z0-9][A-Za-z0-9_-]*)\.jpg$/.exec(path);
-  if (!match?.[1] || !match[2]) throw new Error('图片路径无效');
-  return `images/.incoming/${match[1]}-${match[2]}.jpg`;
+  const match = /^images\/([A-Za-z0-9_-]+)\/([A-Za-z0-9][A-Za-z0-9_-]*)\.(jpg|png)$/.exec(path);
+  if (!match?.[1] || !match[2] || !match[3]) throw new Error('图片路径无效');
+  return `images/.incoming/${match[1]}-${match[2]}.${match[3]}`;
 }
 
 /** 先复制到临时文件，避免在数据库提交前覆盖已经落盘的主图。 */
@@ -95,8 +95,8 @@ export async function readEntryImageFiles(entries: readonly { images: readonly s
   return files;
 }
 
-export function tempImageRelative(): string {
-  return `images/tmp/${createId()}.jpg`;
+export function tempImageRelative(ext: 'jpg' | 'png' = 'jpg'): string {
+  return `images/tmp/${createId()}.${ext}`;
 }
 
 export function savedImageRelative(entryId: string, index: number): string {

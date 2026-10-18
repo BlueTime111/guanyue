@@ -13,7 +13,7 @@ jest.mock('react-native', () => {
   };
 });
 jest.mock('@/theme/Theme', () => ({
-  useTheme: () => ({ palette: { viewerScrim: '#111111' } }),
+  useTheme: () => ({ palette: { viewerScrim: '#111111', alphaMat: '#FFFFFF' } }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 44, right: 3, bottom: 20, left: 0 }),
@@ -27,6 +27,23 @@ jest.mock('react-native-svg', () => {
 const renderer = require('react-test-renderer');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { OriginalViewer } = require('./OriginalViewer');
+
+describe('看原图的底', () => {
+  it('透明 PNG 铺在白底上，JPEG 仍透出幕布', () => {
+    let pngTree: { root: { findAllByType: (type: string) => Array<{ props: { style?: { backgroundColor?: string } } }> }; unmount: () => void };
+    let jpegTree: { root: { findAllByType: (type: string) => Array<{ props: { style?: { backgroundColor?: string } } }> }; unmount: () => void };
+    renderer.act(() => {
+      pngTree = renderer.create(createElement(OriginalViewer, { uri: 'file:///images/e/sticker.png?v=1', onClose: () => {} }));
+      jpegTree = renderer.create(createElement(OriginalViewer, { uri: 'file:///images/e/land.jpg', onClose: () => {} }));
+    });
+    expect(pngTree!.root.findAllByType('Image')[0]?.props.style?.backgroundColor).toBe('#FFFFFF');
+    expect(jpegTree!.root.findAllByType('Image')[0]?.props.style?.backgroundColor).toBeUndefined();
+    renderer.act(() => {
+      pngTree!.unmount();
+      jpegTree!.unmount();
+    });
+  });
+});
 
 describe('看原图关闭按钮', () => {
   it('44dp 半透明黑圆，白色两条线，停在安全区下方，不盖住挖孔', () => {

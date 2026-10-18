@@ -11,7 +11,7 @@ import {
   type ImageSize,
 } from '@guanyue/shared';
 
-import { jpegPixelSize } from '@/images/pixels';
+import { imagePixelSize } from '@/images/pixels';
 import { resolveImageSizes } from '@/backup/sizes';
 
 export type RestoredEntry = Omit<Entry, 'imageSizes'> & {
@@ -95,7 +95,7 @@ function packageFromFiles(files: Record<string, Uint8Array>): ({ ok: true } & Ba
   for (const entry of parsed.backup.entries) {
     for (const path of entry.images) {
       const data = files[path];
-      if (!data || !jpegPixelSize(data)) return badImages();
+      if (!data || !imagePixelSize(data)) return badImages();
     }
   }
   const backup = {

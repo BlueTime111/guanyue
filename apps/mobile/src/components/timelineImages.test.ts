@@ -15,7 +15,7 @@ jest.mock('react-native', () => {
   };
 });
 jest.mock('@/theme/Theme', () => ({
-  useTheme: () => ({ palette: { imgMat: '#ECE8DE' } }),
+  useTheme: () => ({ palette: { imgMat: '#ECE8DE', alphaMat: '#FFFFFF' } }),
 }));
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => `file:///${path}` }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -48,6 +48,25 @@ type Frame = {
 function frames(tree: { root: { findAllByType: (type: string) => Frame[] } }) {
   return tree.root.findAllByType('View').filter((node: Frame) => node.props.style?.aspectRatio != null);
 }
+
+describe('透明 PNG 的白底', () => {
+  it('时间线和详情把 PNG 放在白底上，JPEG 仍用 img-mat', () => {
+    let timeline: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
+    let detail: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
+    renderer.act(() => {
+      timeline = renderer.create(createElement(TimelineImages, { paths: ['images/e/sticker.png'], sizes: [{ width: 1920, height: 1920 }] }));
+      detail = renderer.create(createElement(EntryImages, { paths: ['images/e/sticker.png'], sizes: [{ width: 1920, height: 1920 }] }));
+    });
+    const timelineBox = timeline!.root.findAllByType('View').find((node) => node.props.style?.aspectRatio != null);
+    expect(timelineBox?.props.style?.backgroundColor).toBe('#FFFFFF');
+    const detailBox = detail!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
+    expect(detailBox).toBeTruthy();
+    renderer.act(() => {
+      timeline!.unmount();
+      detail!.unmount();
+    });
+  });
+});
 
 describe('时间线插图', () => {
   const samples = [

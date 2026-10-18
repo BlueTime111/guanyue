@@ -80,9 +80,9 @@ function checkWork(item: unknown, seen: ReadonlySet<string>): { ok: true; work: 
   return { ok: true, work: { id, title, type, createdAt, updatedAt } };
 }
 
-/** 备份包内的相对路径。允许 images/<id>/<文件名>.jpg（含旧的 0.jpg、1.jpg、2.jpg），拒绝 .. 和绝对路径。 */
+/** 备份包内的相对路径。允许 images/<id>/<文件名>.jpg 或 .png，拒绝 .. 和绝对路径。 */
 export function isSafeImagePath(path: string): boolean {
-  return /^images\/[A-Za-z0-9_-]+\/[A-Za-z0-9][A-Za-z0-9_-]*\.jpg$/.test(path);
+  return /^images\/[A-Za-z0-9_-]+\/[A-Za-z0-9][A-Za-z0-9_-]*\.(jpg|png)$/.test(path);
 }
 
 function checkImages(

@@ -1,13 +1,13 @@
 import type { ImageSize } from '@guanyue/shared';
 
-import { jpegPixelSize } from '@/images/pixels';
+import { imagePixelSize } from '@/images/pixels';
 
 /** 导出时以 JPEG 文件头为准。读不到就不写 imageSizes，避免把未知尺寸记成 16×9。 */
 export function imageSizesForExport(images: readonly string[], files: Readonly<Record<string, Uint8Array>>): ImageSize[] | undefined {
   if (images.length === 0) return undefined;
   const sizes: ImageSize[] = [];
   for (const path of images) {
-    const measured = files[path] ? jpegPixelSize(files[path]) : null;
+    const measured = files[path] ? imagePixelSize(files[path]) : null;
     if (!measured) return undefined;
     sizes.push(measured);
   }
@@ -40,6 +40,6 @@ export function resolveImageSizes(
   }
   return images.map((path) => {
     const bytes = files[path];
-    return bytes ? jpegPixelSize(bytes) : null;
+    return bytes ? imagePixelSize(bytes) : null;
   });
 }

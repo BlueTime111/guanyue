@@ -187,6 +187,13 @@ test('清理只删除合法自动备份文件名，notes.txt 保留', () => {
   ]);
 });
 
+test('透明 PNG 的路径可以进备份', () => {
+  const path = 'images/e1/sticker.png';
+  const parsed = parseBackup(file({ schemaVersion: 2, entries: [{ ...entry, images: [path] }] }), new Set([path]));
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.backup.entries[0]?.images, [path]);
+});
+
 test('IMG-A09 非法 imageSizes 丢掉，整份备份仍然通过', () => {
   const path = 'images/e1/0.jpg';
   const files = new Set([path]);
