@@ -9,14 +9,14 @@ import { Paths } from 'expo-file-system';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { listAutoBackups, writeAutoBackup, type AutoBackupRow } from '@/backup/auto';
 import { restoreHasRoom } from '@/backup/room';
 import { backupDirectory } from '@/backup/directory';
 import { pickBackupBytes, saveBackupBytes, saveBackupFile } from '@/backup/transfer';
-import { confirmLargeBackup, estimateBackupBytes, LARGE_BACKUP_MESSAGE } from '@/backup/estimate';
+import { confirmLargeBackup, estimateBackupBytes, LARGE_BACKUP_MESSAGE, LARGE_BACKUP_TITLE, largeBackupAlertButtons } from '@/backup/estimate';
 import { entriesForExport } from '@/backup/sizes';
 import { interpretBackup, packBackupZip, type BackupPackage } from '@/backup/zip';
 import { Icon } from '@/components/Icon';
@@ -51,8 +51,6 @@ export default function SettingsScreen() {
   const [pending, setPending] = useState<BackupPackage | null>(null);
   const [busy, setBusy] = useState(false);
   const exporting = useRef(false);
-  const largeAsk = useRef<((accepted: boolean) => void) | null>(null);
-  const [largeOpen, setLargeOpen] = useState(false);
   const [bad, setBad] = useState<string | null>(null);
   const [watchlog, setWatchlog] = useState(false);
   const [licenseOpen, setLicenseOpen] = useState(false);
@@ -99,16 +97,14 @@ export default function SettingsScreen() {
 
   function askLargeExport(): Promise<boolean> {
     return new Promise((resolve) => {
-      largeAsk.current = resolve;
-      setLargeOpen(true);
+      let settled = false;
+      const decide = (accepted: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve(accepted);
+      };
+      Alert.alert(LARGE_BACKUP_TITLE, LARGE_BACKUP_MESSAGE, largeBackupAlertButtons(decide), { cancelable: true, onDismiss: () => decide(false) });
     });
-  }
-
-  function finishLarge(accepted: boolean) {
-    setLargeOpen(false);
-    const resolve = largeAsk.current;
-    largeAsk.current = null;
-    resolve?.(accepted);
   }
 
   async function exportOne(row: AutoBackupRow) {
@@ -303,14 +299,6 @@ export default function SettingsScreen() {
         </Pressable>
         {licenseOpen ? <Text style={{ color: palette.text2, fontSize: px(12), lineHeight: px(18) }}>{OFL_TEXT}</Text> : null}
       </ScrollView>
-      <Dialog
-        visible={largeOpen}
-        title={LARGE_BACKUP_MESSAGE}
-        cancelLabel="取消"
-        confirmLabel="继续"
-        onCancel={() => finishLarge(false)}
-        onConfirm={() => finishLarge(true)}
-      />
       <Dialog
         visible={pending != null}
         title="用这份备份恢复？"

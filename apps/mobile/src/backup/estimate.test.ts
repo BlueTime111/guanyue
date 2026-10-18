@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-import { LARGE_BACKUP_BYTES, LARGE_BACKUP_MESSAGE, backupNeedsConfirm, confirmLargeBackup, estimateBackupBytes } from './estimate';
+import { LARGE_BACKUP_BYTES, LARGE_BACKUP_MESSAGE, LARGE_BACKUP_TITLE, backupNeedsConfirm, confirmLargeBackup, estimateBackupBytes, largeBackupAlertButtons } from './estimate';
 
 describe('备份体积确认', () => {
   it('体积是图片字节加上 json 的 UTF-8 长度', () => {
@@ -28,19 +28,32 @@ describe('备份体积确认', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
-  it('设置页在写入前确认，取消不会调用 saveBackupBytes', () => {
+  it('系统对话框的标题、正文和按钮顺序，取消什么都不写', () => {
+    expect(LARGE_BACKUP_TITLE).toBe('备份比较大');
+    expect(LARGE_BACKUP_MESSAGE).toBe('部分手机可能导出失败，要继续吗？');
+    const choices: boolean[] = [];
+    const buttons = largeBackupAlertButtons((accepted) => choices.push(accepted));
+    expect(buttons.map((button) => [button.text, button.style])).toEqual([
+      ['取消', 'cancel'],
+      ['继续导出', 'default'],
+    ]);
+    expect(buttons.some((button) => button.style === 'destructive')).toBe(false);
+    buttons[0].onPress();
+    buttons[1].onPress();
+    expect(choices).toEqual([false, true]);
+
     const settings = readFileSync(join(__dirname, '../app/settings.tsx'), 'utf8');
     const start = settings.indexOf('async function exportCurrent()');
     const body = settings.slice(start, settings.indexOf('async function exportOne(', start));
     const gate = body.indexOf('confirmLargeBackup(');
     const write = body.indexOf('saveBackupBytes(');
+    const ask = settings.indexOf('function askLargeExport()');
+    const alertCall = settings.indexOf('Alert.alert(LARGE_BACKUP_TITLE, LARGE_BACKUP_MESSAGE, largeBackupAlertButtons(decide)', ask);
     expect(gate).toBeGreaterThan(0);
     expect(body.indexOf('if (!accepted) return;')).toBeGreaterThan(gate);
     expect(write).toBeGreaterThan(body.indexOf('if (!accepted) return;'));
-    expect(settings).toContain(`title={LARGE_BACKUP_MESSAGE}`);
-    expect(settings).toContain('cancelLabel="取消"');
-    expect(settings).toContain('confirmLabel="继续"');
-    expect(settings).toContain('onCancel={() => finishLarge(false)}');
-    expect(LARGE_BACKUP_MESSAGE).toBe('备份比较大，部分手机可能导出失败');
+    expect(alertCall).toBeGreaterThan(ask);
+    expect(settings).not.toContain('title={LARGE_BACKUP_MESSAGE}');
+    expect(settings).not.toContain('confirmLabel="继续"');
   });
 });
