@@ -201,6 +201,8 @@ describe('分享截图时机', () => {
     expect(texts(tree)).toContain(SHARE_IMAGE_MISSING_BANNER);
     expect(texts(tree)).toContain(SHARE_IMAGE_RETRY_LABEL);
     expect(shareButton(tree)?.props.disabled).toBe(true);
+    const banner = tree.root.findAll((node) => node.props.accessibilityRole === 'alert')[0];
+    expect(banner?.props.accessibilityLiveRegion).toBe('polite');
     await flushFrame();
     act(() => {
       loadSlot(tree, 'slow.png-0');
@@ -287,6 +289,7 @@ describe('分享截图时机', () => {
     });
     expect(texts(tree)).toContain(SHARE_IMAGE_FAILED_BANNER);
     expect(texts(tree)).not.toContain(SHARE_IMAGE_RETRY_LABEL);
+    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'alert')[0]?.props.accessibilityLiveRegion).toBe('polite');
     expect(tree.root.findAll((node) => node.props.accessibilityLabel === SHARE_IMAGE_RETRY_LABEL)).toHaveLength(0);
     expect(shareButton(tree)?.props.disabled).toBe(true);
     await act(async () => {

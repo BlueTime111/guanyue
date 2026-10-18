@@ -401,13 +401,13 @@ function SharePreviewBody({
   }
 
   async function saveAlbum() {
+    // 没就绪或失败时不排队。等重试成功后再点，才保存。
+    if (saving.current || !readyRef.current) return;
     // 保存不写数据库，也不改 updatedAt。在途锁挡住连点。
-    if (saving.current) return;
     saving.current = true;
     setSaveBusy(true);
     toasted.current = false;
     try {
-      await whenReady();
       if (closed.current || !readyRef.current) return;
       const uri = await captureForUser();
       if (closed.current) return;
@@ -549,6 +549,7 @@ function SharePreviewBody({
           {loadBanner ? (
             <View
               accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
               style={{
                 alignSelf: 'stretch',
                 marginHorizontal: 24,
@@ -608,7 +609,7 @@ function SharePreviewBody({
         <View onLayout={(event) => onBarHeight(event.nativeEvent.layout.height)} style={{ backgroundColor: palette.card, borderTopWidth: 1, borderTopColor: palette.cardLine, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
           <PrimaryButton label="分享" icon="share" busy={busy} disabled={loadPhase === 'fail' || !ready} onPress={() => void sharePng()} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {showSave ? <OutlineButton label="保存到相册" icon="download" busy={saveBusy} onPress={() => void saveAlbum()} /> : null}
+            {showSave ? <OutlineButton label="保存到相册" icon="download" busy={saveBusy} disabled={loadPhase === 'fail' || !ready} onPress={() => void saveAlbum()} /> : null}
             <OutlineButton label="复制文字" icon="copy" onPress={() => void copyText()} />
           </View>
         </View>
@@ -644,9 +645,10 @@ function SharePreviewBody({
   );
 }
 
-function OutlineButton({ label, icon, onPress, busy }: { label: string; icon: IconName; onPress: () => void; busy?: boolean }) {
+function OutlineButton({ label, icon, onPress, busy, disabled }: { label: string; icon: IconName; onPress: () => void; busy?: boolean; disabled?: boolean }) {
   const { palette } = useTheme();
-  const locked = Boolean(busy);
+  const locked = Boolean(busy || disabled);
+  const ink = disabled ? palette.text4 : palette.accent;
   return (
     <Pressable
       accessibilityRole="button"
@@ -660,7 +662,7 @@ function OutlineButton({ label, icon, onPress, busy }: { label: string; icon: Ic
         borderRadius: 14,
         borderWidth: 1.5,
         borderColor: palette.cardLine,
-        backgroundColor: pressed ? palette.accentSoft : 'transparent',
+        backgroundColor: pressed && !locked ? palette.accentSoft : 'transparent',
         alignItems: 'center',
         justifyContent: 'center',
         flexDirection: 'row',
@@ -671,8 +673,8 @@ function OutlineButton({ label, icon, onPress, busy }: { label: string; icon: Ic
           <ActivityIndicator color={palette.accent} />
         </View>
       ) : null}
-      <Icon name={icon} size={18} color={palette.accent} style={busy ? { opacity: 0 } : undefined} />
-      <Text style={{ opacity: busy ? 0 : 1, color: palette.accent, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>{label}</Text>
+      <Icon name={icon} size={18} color={ink} style={busy ? { opacity: 0 } : undefined} />
+      <Text style={{ opacity: busy ? 0 : 1, color: ink, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>{label}</Text>
     </Pressable>
   );
 }
