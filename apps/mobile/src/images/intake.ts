@@ -20,6 +20,7 @@ export function createImageIntake(options: {
   const jobs = new Map<string, Promise<void>>();
   const dropped = new Set<string>();
   let gone = false;
+  let failures = 0;
   let sequence = 0;
   const nextId = options.id ?? (() => {
     sequence += 1;
@@ -52,6 +53,7 @@ export function createImageIntake(options: {
           },
           () => {
             if (gone || dropped.has(id)) return;
+            failures += 1;
             slots = slots.filter((slot) => slot.id !== id);
             publish();
             options.onFailed?.(IMAGE_ADD_FAILED);
@@ -74,11 +76,13 @@ export function createImageIntake(options: {
     }
   }
 
-  async function saveReady(gate: { current: boolean }, commit: (images: DraftImage[]) => Promise<void>): Promise<'saved' | 'ignored'> {
+  async function saveReady(gate: { current: boolean }, commit: (images: DraftImage[]) => Promise<void>): Promise<'saved' | 'ignored' | 'aborted'> {
     if (!tryEnter(gate)) return 'ignored';
+    const before = failures;
     try {
       await waitIdle();
       if (gone) return 'ignored';
+      if (failures > before) return 'aborted';
       await commit(readyImages());
       return 'saved';
     } finally {
@@ -134,6 +138,7 @@ export function createImageIntake(options: {
     waitIdle,
     readyImages,
     hasPending: () => slots.some((slot) => slot.phase === 'pending'),
+    failures: () => failures,
     saveReady,
     seed,
     discard,

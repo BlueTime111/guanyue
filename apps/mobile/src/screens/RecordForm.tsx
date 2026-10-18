@@ -336,7 +336,13 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
     setBusy(true);
     const targetId = editing && entryId ? entryId : formId;
     try {
+      const failedBefore = intakeRef.current?.failures() ?? 0;
       await intakeRef.current?.waitIdle();
+      if ((intakeRef.current?.failures() ?? 0) > failedBefore) {
+        setBusy(false);
+        leave(saving);
+        return;
+      }
       const ready = intakeRef.current?.readyImages() ?? [];
       const draft = ready.map((image) => image.path);
       const imagesChanged = !sameImageList(draft, initialPaths);

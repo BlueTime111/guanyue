@@ -97,6 +97,70 @@ describe('选图占位', () => {
     expect(intake.slots()[2]).toMatchObject({ phase: 'pending' });
   });
 
+  function intakeWithTwoPending() {
+    const gates = [deferred<DraftImage>(), deferred<DraftImage>()];
+    let cursor = 0;
+    const failed: string[] = [];
+    const intake = createImageIntake({
+      store: () => {
+        const gate = gates[cursor];
+        cursor += 1;
+        return gate!.promise;
+      },
+      removeFiles: async () => {},
+      onFailed: (message) => failed.push(message),
+      id: (() => {
+        let n = 0;
+        return () => `s${n++}`;
+      })(),
+    });
+    intake.seed([{ path: 'images/e/keep.jpg', width: 8, height: 8 }]);
+    intake.accept([assets[0]!, assets[1]!], 0);
+    return { gates, failed, intake };
+  }
+
+  it('保存等待期间有一张失败就不写库', async () => {
+    const { gates, intake } = intakeWithTwoPending();
+    const commits: DraftImage[][] = [];
+    const lock = { current: false };
+    const saving = intake.saveReady(lock, async (images) => {
+      commits.push(images);
+    });
+    gates[0]!.resolve({ path: 'images/tmp/ok.jpg', width: 2, height: 2 });
+    gates[1]!.reject(new Error('read'));
+    await expect(saving).resolves.toBe('aborted');
+    expect(commits).toEqual([]);
+  });
+
+  it('保存等待期间失败后，草稿和其他图还在，失败的占位格消失', async () => {
+    const { gates, failed, intake } = intakeWithTwoPending();
+    const lock = { current: false };
+    const saving = intake.saveReady(lock, async () => {});
+    gates[0]!.resolve({ path: 'images/tmp/ok.jpg', width: 2, height: 2 });
+    gates[1]!.reject(new Error('read'));
+    await saving;
+    expect(intake.readyImages().map((image) => image.path)).toEqual(['images/e/keep.jpg', 'images/tmp/ok.jpg']);
+    expect(intake.slots().some((slot) => slot.phase === 'pending')).toBe(false);
+    expect(failed).toEqual([IMAGE_ADD_FAILED]);
+  });
+
+  it('失败之后再点保存，只存已经成功的图', async () => {
+    const { gates, intake } = intakeWithTwoPending();
+    const commits: DraftImage[][] = [];
+    const lock = { current: false };
+    const first = intake.saveReady(lock, async (images) => {
+      commits.push(images);
+    });
+    gates[0]!.resolve({ path: 'images/tmp/ok.jpg', width: 2, height: 2 });
+    gates[1]!.reject(new Error('read'));
+    await first;
+    const second = intake.saveReady(lock, async (images) => {
+      commits.push(images);
+    });
+    await expect(second).resolves.toBe('saved');
+    expect(commits).toEqual([[{ path: 'images/e/keep.jpg', width: 8, height: 8 }, { path: 'images/tmp/ok.jpg', width: 2, height: 2 }]]);
+  });
+
   it('处理中保存会等真实路径，连点只保存一次', async () => {
     const gate = deferred<DraftImage>();
     const intake = createImageIntake({
