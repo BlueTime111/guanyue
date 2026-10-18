@@ -23,7 +23,7 @@ export function EntryImages({
     const size = sizes?.[index];
     const ratio = entryImageAspect(size?.width, size?.height);
     const letterbox = imageLetterboxed(size?.width, size?.height);
-    return { path, ratio, letterbox, uri: withImageRevision(imageDisplayUri(path), revision) };
+    return { path, ratio, letterbox, width: size?.width, height: size?.height, uri: withImageRevision(imageDisplayUri(path), revision) };
   });
   const shown = frames.map((frame) => frame.uri).join('\n');
   useEffect(() => {
@@ -64,6 +64,8 @@ export function EntryImages({
               radius={radius}
               resizeMode={frame.letterbox ? 'contain' : 'cover'}
               mat={frame.letterbox ? palette.imgMat : undefined}
+              imageWidth={frame.width}
+              imageHeight={frame.height}
             />
           </View>
         );

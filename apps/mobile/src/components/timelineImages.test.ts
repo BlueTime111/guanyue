@@ -34,7 +34,7 @@ const { EntryImages } = require('./EntryImages');
 
 type Frame = {
   props: {
-    style?: { aspectRatio?: number; backgroundColor?: string; borderRadius?: number; overflow?: string; height?: number; width?: unknown; top?: number; right?: number };
+    style?: { aspectRatio?: number; backgroundColor?: string; borderRadius?: number; overflow?: string; height?: number | string; width?: unknown; top?: number | string; right?: number; left?: number | string; position?: string };
     resizeMode?: string;
     fadeDuration?: number;
     accessibilityRole?: string;
@@ -61,6 +61,45 @@ describe('透明 PNG 的白底', () => {
     expect(timelineBox?.props.style?.backgroundColor).toBe('#FFFFFF');
     const detailBox = detail!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
     expect(detailBox).toBeTruthy();
+    renderer.act(() => {
+      timeline!.unmount();
+      detail!.unmount();
+    });
+  });
+
+  it('超长竖 PNG 的白底只盖住 contain 出来的图，左右留 img-mat', () => {
+    const { containFractions } = require('@/images/timelineFrame');
+    let timeline: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
+    let detail: { root: { findAllByType: (type: string) => Frame[] }; unmount: () => void };
+    renderer.act(() => {
+      timeline = renderer.create(createElement(TimelineImages, { paths: ['images/e/sticker.png'], sizes: [{ width: 900, height: 1950 }] }));
+      detail = renderer.create(createElement(EntryImages, { paths: ['images/e/sticker.png'], sizes: [{ width: 400, height: 2000 }] }));
+    });
+    const timelineFrame = timeline!.root.findAllByType('View').find((node) => node.props.style?.aspectRatio != null);
+    expect(timelineFrame?.props.style?.backgroundColor).toBe('#ECE8DE');
+    const timelineWhite = timeline!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
+    const timelineRect = containFractions(900 / 1950, 0.8);
+    expect(timelineWhite?.props.style).toMatchObject({
+      position: 'absolute',
+      backgroundColor: '#FFFFFF',
+      left: `${timelineRect.left * 100}%`,
+      top: `${timelineRect.top * 100}%`,
+      width: `${timelineRect.width * 100}%`,
+      height: `${timelineRect.height * 100}%`,
+    });
+    expect(timeline!.root.findAllByType('Image')[0]?.props.style?.backgroundColor).not.toBe('#FFFFFF');
+    const detailFrame = detail!.root.findAllByType('View').find((node) => node.props.style?.aspectRatio != null);
+    expect(detailFrame?.props.style?.backgroundColor).toBe('#ECE8DE');
+    const detailWhite = detail!.root.findAllByType('View').find((node) => node.props.style?.backgroundColor === '#FFFFFF');
+    const detailRect = containFractions(400 / 2000, 0.4);
+    expect(detailWhite?.props.style).toMatchObject({
+      position: 'absolute',
+      backgroundColor: '#FFFFFF',
+      left: `${detailRect.left * 100}%`,
+      top: `${detailRect.top * 100}%`,
+      width: `${detailRect.width * 100}%`,
+      height: `${detailRect.height * 100}%`,
+    });
     renderer.act(() => {
       timeline!.unmount();
       detail!.unmount();

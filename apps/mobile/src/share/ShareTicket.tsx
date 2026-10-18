@@ -223,6 +223,8 @@ export function ShareTicket({
               radius={frameCornerRadius(32, slotHeight)}
               resizeMode={letterbox ? 'contain' : 'cover'}
               mat={letterbox ? palette.imgMat : undefined}
+              imageWidth={size?.width}
+              imageHeight={size?.height}
               fadeDuration={0}
               onSettle={() => onImageLoad?.(`${path}-${index}`)}
             />

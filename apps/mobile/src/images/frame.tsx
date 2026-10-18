@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Image, Text, View } from 'react-native';
 
 import { IMAGE_MISSING_LABEL } from '@/image';
+import { containFractions } from '@/images/timelineFrame';
 import { useTheme } from '@/theme/Theme';
 
 /** 透明 PNG 的洞要落在白底上。JPEG 不带 alpha，沿用原来的底色。 */
@@ -19,6 +20,8 @@ export function ImageFrame({
   aspectRatio,
   resizeMode = 'cover',
   mat,
+  imageWidth,
+  imageHeight,
   onSettle,
   fadeDuration = 0,
 }: {
@@ -32,13 +35,26 @@ export function ImageFrame({
   resizeMode?: 'cover' | 'contain';
   /** 留边底色。不传时用 surface2。 */
   mat?: string;
+  /** 原图像素。contain 时用来算白底矩形，cover 铺满整格不必传。 */
+  imageWidth?: number | null;
+  imageHeight?: number | null;
   onSettle?: () => void;
   /** 默认 0。不传时安卓会把 file:// 淡入 300ms，截图会截到发灰的一帧。 */
   fadeDuration?: number;
 }) {
   const { palette } = useTheme();
   const [failed, setFailed] = useState(false);
-  const backgroundColor = backedOnWhite(uri) ? palette.alphaMat : (mat ?? palette.surface2);
+  const [loaded, setLoaded] = useState<{ width: number; height: number } | null>(null);
+  const slot = mat ?? palette.surface2;
+  const white = backedOnWhite(uri);
+  const knownWidth = imageWidth != null && imageWidth > 0 ? imageWidth : loaded?.width;
+  const knownHeight = imageHeight != null && imageHeight > 0 ? imageHeight : loaded?.height;
+  const frameAspect = aspectRatio ?? (width != null && height != null && width > 0 && height > 0 ? width / height : null);
+  const imageAspect = knownWidth != null && knownHeight != null && knownWidth > 0 && knownHeight > 0 ? knownWidth / knownHeight : null;
+  const fitted = white && resizeMode === 'contain' && frameAspect != null && imageAspect != null ? containFractions(imageAspect, frameAspect) : null;
+  const fillsFrame = fitted == null || (fitted.width === 1 && fitted.height === 1);
+  const backgroundColor = white && (resizeMode !== 'contain' || (fitted != null && fillsFrame)) ? palette.alphaMat : slot;
+  const inset = fitted != null && !fillsFrame ? fitted : null;
   const box =
     aspectRatio != null
       ? { width: '100%' as const, aspectRatio, borderRadius: radius, overflow: 'hidden' as const, backgroundColor }
@@ -55,6 +71,19 @@ export function ImageFrame({
   }
   return (
     <View style={box}>
+      {inset ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: `${inset.left * 100}%`,
+            top: `${inset.top * 100}%`,
+            width: `${inset.width * 100}%`,
+            height: `${inset.height * 100}%`,
+            backgroundColor: palette.alphaMat,
+          }}
+        />
+      ) : null}
       <Image
         accessible={false}
         importantForAccessibility="no"
@@ -64,7 +93,11 @@ export function ImageFrame({
           setFailed(true);
           onSettle?.();
         }}
-        onLoad={onSettle}
+        onLoad={(event) => {
+          const source = event?.nativeEvent?.source;
+          if (source && source.width > 0 && source.height > 0) setLoaded({ width: source.width, height: source.height });
+          onSettle?.();
+        }}
         fadeDuration={fadeDuration}
         style={imageStyle}
       />

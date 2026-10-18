@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
+import { backedOnWhite } from '@/images/frame';
 import { imageDisplayUri } from '@/images/files';
 import { logDisplayedImage, withImageRevision } from '@/images/uriRevision';
 import { workInitial } from '@/list/works';
 import { usePx } from '@/theme/scale';
+import { useTheme } from '@/theme/Theme';
 
 export const COVER_SIZE = 40;
 export const COVER_RADIUS = 9;
@@ -27,12 +29,14 @@ export function WorkCover({
   stroke: string;
 }) {
   const px = usePx();
+  const { palette } = useTheme();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
     if (path) logDisplayedImage(withImageRevision(imageDisplayUri(path), revision));
   }, [path, revision]);
   const showImage = path != null && path.length > 0 && !failed;
+  const coverMat = showImage && backedOnWhite(path) ? palette.alphaMat : background;
   return (
     <View
       accessible={false}
@@ -42,7 +46,7 @@ export function WorkCover({
         width: COVER_SIZE,
         height: COVER_SIZE,
         borderRadius: COVER_RADIUS,
-        backgroundColor: background,
+        backgroundColor: coverMat,
         overflow: 'hidden',
         alignItems: 'center',
         justifyContent: 'center',

@@ -2,7 +2,7 @@ import { ASPECT_MIN, clampAspect } from '@guanyue/shared';
 
 import { SHARE_IMAGE_WIDTH_PX, SHARE_SLOT_MAX_HEIGHT_PX, entryImageAspect, shareSlotHeight } from '@/image';
 
-import { TIMELINE_ASPECT_MIN, frameHeight, timelineFrameAspect, timelineSideMat, timelineSideMatFraction } from './timelineFrame';
+import { TIMELINE_ASPECT_MIN, containFractions, frameHeight, timelineFrameAspect, timelineSideMat, timelineSideMatFraction } from './timelineFrame';
 
 const COL = 296;
 
@@ -39,6 +39,21 @@ describe('时间线图框高度', () => {
     expect(timelineFrameAspect(3 / 4)).toBeCloseTo(0.8);
     expect(frameHeight(COL, 3 / 4)).toBeCloseTo(COL / 0.8);
     expect(timelineSideMatFraction(3 / 4)).toBeCloseTo((1 - 0.75 / 0.8) / 2);
+  });
+
+  it('contain 只盖住图本身：9:19.5 左右留白，横图上下留白，铺满时没有留白', () => {
+    const tall = containFractions(900 / 1950, TIMELINE_ASPECT_MIN);
+    expect(tall.top).toBe(0);
+    expect(tall.height).toBe(1);
+    expect(tall.left).toBeCloseTo(timelineSideMatFraction(900 / 1950));
+    expect(tall.width).toBeCloseTo(1 - tall.left * 2);
+    const wide = containFractions(16 / 9, 9 / 16);
+    expect(wide.left).toBe(0);
+    expect(wide.width).toBe(1);
+    expect(wide.height).toBeCloseTo((9 / 16) / (16 / 9));
+    expect(wide.top).toBeCloseTo((1 - wide.height) / 2);
+    const full = containFractions(1, 1);
+    expect(full).toEqual({ left: 0, top: 0, width: 1, height: 1 });
   });
 
   it('9:19.5 长截图框高是列宽 / 0.8，详情和分享仍按 0.4', () => {

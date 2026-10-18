@@ -6,7 +6,7 @@ import { backedOnWhite } from '@/images/frame';
 import { imageDisplayUri } from '@/images/files';
 import { logDisplayedImage, withImageRevision } from '@/images/uriRevision';
 import { OriginalViewer } from '@/images/OriginalViewer';
-import { TIMELINE_ASPECT_MIN } from '@/images/timelineFrame';
+import { TIMELINE_ASPECT_MIN, containFractions } from '@/images/timelineFrame';
 import { useTheme } from '@/theme/Theme';
 
 function knownRatio(width?: number | null, height?: number | null): number | null {
@@ -44,6 +44,9 @@ export function TimelineImages({
         const size = sizes?.[index];
         const ratio = knownRatio(size?.width, size?.height);
         const aspect = ratio == null ? 16 / 9 : Math.max(ratio, TIMELINE_ASPECT_MIN);
+        const white = backedOnWhite(path);
+        const fitted = white && ratio != null ? containFractions(ratio, aspect) : null;
+        const inset = fitted != null && !(fitted.width === 1 && fitted.height === 1) ? fitted : null;
         const measured = frameHeights[index] ?? 0;
         const radius = measured > 0 ? frameCornerRadius(IMAGE_DISPLAY_RADIUS_DP, measured) : IMAGE_DISPLAY_RADIUS_DP;
         return (
@@ -73,23 +76,41 @@ export function TimelineImages({
               style={{
                 width: '100%',
                 aspectRatio: aspect,
-                backgroundColor: backedOnWhite(path) ? palette.alphaMat : palette.imgMat,
+                backgroundColor: inset ? palette.imgMat : white ? palette.alphaMat : palette.imgMat,
                 borderRadius: radius,
                 overflow: 'hidden',
               }}>
+              {inset ? (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    left: `${inset.left * 100}%`,
+                    top: `${inset.top * 100}%`,
+                    width: `${inset.width * 100}%`,
+                    height: `${inset.height * 100}%`,
+                    backgroundColor: palette.alphaMat,
+                  }}
+                />
+              ) : null}
               <Image
                 accessible={false}
                 importantForAccessibility="no"
                 source={{ uri }}
                 resizeMode={ratio == null ? 'cover' : 'contain'}
                 fadeDuration={0}
-                style={{ width: '100%', height: '100%', backgroundColor: backedOnWhite(path) ? palette.alphaMat : 'transparent' }}
+                style={{ width: '100%', height: '100%', backgroundColor: 'transparent' }}
               />
             </View>
           </Pressable>
         );
       })}
-      <OriginalViewer uri={open ? (uris[paths.indexOf(open)] ?? withImageRevision(imageDisplayUri(open), revision)) : null} onClose={() => setOpen(null)} />
+      <OriginalViewer
+        uri={open ? (uris[paths.indexOf(open)] ?? withImageRevision(imageDisplayUri(open), revision)) : null}
+        imageWidth={open ? sizes?.[paths.indexOf(open)]?.width : null}
+        imageHeight={open ? sizes?.[paths.indexOf(open)]?.height : null}
+        onClose={() => setOpen(null)}
+      />
     </View>
   );
 }

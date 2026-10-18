@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
 
 import { backedOnWhite } from '@/images/frame';
+import { containFractions } from '@/images/timelineFrame';
 import { ORIGINAL_CLOSE_BACKGROUND, REMOVE_MARK_COLOR } from '@/theme/palette';
 import { useTheme } from '@/theme/Theme';
 
@@ -19,13 +20,24 @@ function touchDistance(touches: readonly { pageX: number; pageY: number }[]): nu
   return Math.hypot(first.pageX - second.pageX, first.pageY - second.pageY);
 }
 
-/** 整张原图。双指缩放，下滑或返回关闭。 */
-export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: () => void }) {
+/** 整张原图。双指缩放，下滑或返回关闭。透明图的白底只盖住 contain 出来的那一块，四周仍是黑幕。 */
+export function OriginalViewer({
+  uri,
+  onClose,
+  imageWidth,
+  imageHeight,
+}: {
+  uri: string | null;
+  onClose: () => void;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+}) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { palette } = useTheme();
   const [scale, setScale] = useState(1);
   const [offsetY, setOffsetY] = useState(0);
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const scaleRef = useRef(1);
   const origin = useRef({ dist: 0, scale: 1 });
   const onCloseRef = useRef(onClose);
@@ -35,7 +47,15 @@ export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: 
     scaleRef.current = 1;
     setScale(1);
     setOffsetY(0);
+    setNatural(null);
   }, [uri]);
+
+  const pixelWidth = imageWidth != null && imageWidth > 0 ? imageWidth : natural?.width;
+  const pixelHeight = imageHeight != null && imageHeight > 0 ? imageHeight : natural?.height;
+  const fitted =
+    pixelWidth != null && pixelHeight != null && width > 0 && height > 0 ? containFractions(pixelWidth / pixelHeight, width / height) : null;
+  const layerWidth = fitted ? fitted.width * width : 0;
+  const layerHeight = fitted ? fitted.height * height : 0;
 
   const responder = useMemo(
     () =>
@@ -70,14 +90,42 @@ export function OriginalViewer({ uri, onClose }: { uri: string | null; onClose: 
 
   return (
     <Modal visible={uri != null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: palette.viewerScrim }} {...responder.panHandlers}>
-        {uri ? (
+      <View style={{ flex: 1, backgroundColor: palette.viewerScrim }}>
+        {uri && fitted ? (
+          <View
+            {...responder.panHandlers}
+            style={{
+              position: 'absolute',
+              left: fitted.left * width,
+              top: fitted.top * height,
+              width: layerWidth,
+              height: layerHeight,
+              backgroundColor: backedOnWhite(uri) ? palette.alphaMat : 'transparent',
+              transform: [{ translateY: offsetY }, { scale }],
+            }}>
+            <Image
+              accessible={false}
+              source={{ uri }}
+              resizeMode="contain"
+              fadeDuration={0}
+              onLoad={(event) => {
+                const source = event?.nativeEvent?.source;
+                if (source && source.width > 0 && source.height > 0) setNatural({ width: source.width, height: source.height });
+              }}
+              style={{ width: layerWidth, height: layerHeight }}
+            />
+          </View>
+        ) : uri ? (
           <Image
             accessible={false}
             source={{ uri }}
             resizeMode="contain"
             fadeDuration={0}
-            style={{ width, height, backgroundColor: backedOnWhite(uri) ? palette.alphaMat : undefined, transform: [{ translateY: offsetY }, { scale }] }}
+            onLoad={(event) => {
+              const source = event?.nativeEvent?.source;
+              if (source && source.width > 0 && source.height > 0) setNatural({ width: source.width, height: source.height });
+            }}
+            style={{ width, height }}
           />
         ) : null}
         <Pressable

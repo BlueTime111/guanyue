@@ -8,6 +8,9 @@ jest.mock('react-native', () => {
   return { Image: host('Image'), Text: host('Text'), View: host('View'), StyleSheet: { hairlineWidth: 1 / 3 } };
 });
 jest.mock('@/theme/scale', () => ({ usePx: () => (size: number) => size }));
+jest.mock('@/theme/Theme', () => ({
+  useTheme: () => ({ palette: { alphaMat: '#FFFFFF' } }),
+}));
 jest.mock('@/images/files', () => ({ imageDisplayUri: (path: string) => `file:///${path}` }));
 
 const renderer = require('react-test-renderer');
@@ -85,6 +88,21 @@ describe('作品列表封面', () => {
     expect(COVER_STROKE_LIGHT).toBe('rgba(0,0,0,0.10)');
     expect(COVER_STROKE_DARK).toBe('rgba(255,255,255,0.09)');
     renderer.act(() => tree.unmount());
+  });
+
+  it('透明 PNG 封面整格垫白，JPEG 仍用类型色', () => {
+    const png = render('images/e1/sticker.png');
+    expect(box(png)?.props.style?.backgroundColor).toBe('#FFFFFF');
+    expect(png.root.findAllByType('Image')[0]?.props.resizeMode).toBe('cover');
+    renderer.act(() => {
+      png.root.findAllByType('Image')[0]?.props.onError?.();
+    });
+    expect(box(png)?.props.style?.backgroundColor).toBe('#E5F0E8');
+    renderer.act(() => png.unmount());
+
+    const jpeg = render('images/e1/a.jpg');
+    expect(box(jpeg)?.props.style?.backgroundColor).toBe('#E5F0E8');
+    renderer.act(() => jpeg.unmount());
   });
 
   it('没有图，或文件读失败，显示首字，不出破图和灰块', () => {
