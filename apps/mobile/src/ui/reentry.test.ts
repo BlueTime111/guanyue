@@ -32,8 +32,10 @@ describe('连点不重复弹出错误提示（F12）', () => {
       ['app/settings.tsx', 'async function exportOne('],
     ] as const) {
       const src = read(file);
-      const body = src.slice(src.indexOf(fn), src.indexOf(fn) + 180);
-      expect([file, body.includes('tryEnter(')]).toEqual([file, true]);
+      const start = src.indexOf(fn);
+      const body = src.slice(start, start + 900);
+      const guarded = body.includes('tryEnter(') || body.includes('saveReady(');
+      expect([file, guarded]).toEqual([file, true]);
     }
     expect(read('components/ui.tsx')).toContain('isDuplicateErrorToast');
   });

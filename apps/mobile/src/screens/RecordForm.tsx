@@ -321,57 +321,52 @@ export function RecordForm({ workId, entryId, debugImages, importStill, stageSti
   }, [navigation, dirty]);
 
   async function save() {
-    if (!tryEnter(saving)) return;
-    if (!work) {
-      leave(saving);
-      return;
-    }
+    if (!work) return;
     const savedAt = nowMs();
     const checked = validateNote(note);
     if (!checked.ok) {
       setOver(true);
-      leave(saving);
       return;
     }
     setOver(false);
     const noteChanged = checked.note !== normalizeNote(initialNote);
     setBusy(true);
     const targetId = editing && entryId ? entryId : formId;
+    let outcome: 'saved' | 'ignored' | 'aborted' | undefined;
     try {
-      const failedBefore = intakeRef.current?.failures() ?? 0;
-      await intakeRef.current?.waitIdle();
-      if ((intakeRef.current?.failures() ?? 0) > failedBefore) {
-        setBusy(false);
-        leave(saving);
-        return;
-      }
-      const ready = intakeRef.current?.readyImages() ?? [];
-      const draft = ready.map((image) => image.path);
-      const imagesChanged = !sameImageList(draft, initialPaths);
-      const exists = Boolean(editing && entryId) || (await entryExists(db, formId));
-      await commitEntryImages({
-        db,
-        entryId: targetId,
-        workId: work.id,
-        note: checked.note,
-        previous: initialPaths,
-        draft,
-        draftSizes: ready.map((image) => ({ width: image.width, height: image.height })),
-        updatedAt: savedAt,
-        recordedAt: savedAt,
-        exists,
-        noteChanged,
-        imagesChanged,
+      outcome = await intakeRef.current?.saveReady(saving, async (ready) => {
+        const draft = ready.map((image) => image.path);
+        const imagesChanged = !sameImageList(draft, initialPaths);
+        const exists = Boolean(editing && entryId) || (await entryExists(db, formId));
+        try {
+          await commitEntryImages({
+            db,
+            entryId: targetId,
+            workId: work.id,
+            note: checked.note,
+            previous: initialPaths,
+            draft,
+            draftSizes: ready.map((image) => ({ width: image.width, height: image.height })),
+            updatedAt: savedAt,
+            recordedAt: savedAt,
+            exists,
+            noteChanged,
+            imagesChanged,
+          });
+        } catch (error) {
+          if (!(error instanceof EntryImageCleanupError)) throw error;
+          toast({ tone: 'err', message: '记录已保存，有的图片没有写入' });
+        }
       });
-    } catch (error) {
-      if (error instanceof EntryImageCleanupError) {
-        toast({ tone: 'err', message: '记录已保存，有的图片没有写入' });
-      } else {
-        toast({ tone: 'err', message: '没有保存，请再试一次', detail: '文字还在' });
-        setBusy(false);
-        leave(saving);
-        return;
-      }
+    } catch {
+      toast({ tone: 'err', message: '没有保存，请再试一次', detail: '文字还在' });
+      setBusy(false);
+      return;
+    }
+    if (outcome === 'ignored') return;
+    if (outcome !== 'saved') {
+      setBusy(false);
+      return;
     }
     clearMemoryDraft(draftKey);
     allowLeave.current = true;
