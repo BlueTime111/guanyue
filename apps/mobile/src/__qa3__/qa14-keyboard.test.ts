@@ -9,6 +9,7 @@ const mockBridge: {
   show: Array<(event: { endCoordinates?: { height?: number; screenY?: number } }) => void>;
   hide: Array<() => void>;
   scrolls: Array<{ y: number; animated?: boolean }>;
+  measures: number;
   buttonTop: number;
   buttonHeight: number;
   windowWidth: number;
@@ -16,6 +17,7 @@ const mockBridge: {
   show: [],
   hide: [],
   scrolls: [],
+  measures: 0,
   buttonTop: 736,
   buttonHeight: 52,
   windowWidth: 393,
@@ -36,6 +38,10 @@ jest.mock('react-native', () => {
         if (style.paddingHorizontal === 16 && style.paddingBottom != null) {
           cb(16, mockBridge.buttonTop, 340, mockBridge.buttonHeight);
         }
+      },
+      measureLayout(_node: unknown, success?: (x: number, y: number, w: number, h: number) => void) {
+        mockBridge.measures += 1;
+        success?.(0, 80, 300, 48);
       },
     }));
     return h('View', props, props.children);
@@ -139,9 +145,17 @@ jest.mock('@/db/repository', () => ({
   readImageCacheRevision: async () => 0,
 }));
 jest.mock('react-native-svg', () => {
-  const { createElement: h } = require('react');
+  const React = require('react');
+  const { createElement: h } = React;
   const host = (name: string) => (props: any) => h(name, props, props.children);
-  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path'), G: host('G') };
+  const mounts = { svg: 0 };
+  const Svg = (props: any) => {
+    React.useEffect(() => {
+      mounts.svg += 1;
+    }, []);
+    return h('Svg', props, props.children);
+  };
+  return { __esModule: true, default: Svg, Svg, Circle: host('Circle'), Path: host('Path'), G: host('G'), __mounts: mounts };
 });
 
 const { createElement } = require('react');
@@ -172,6 +186,7 @@ afterEach(() => {
   mockBridge.show.length = 0;
   mockBridge.hide.length = 0;
   mockBridge.scrolls.length = 0;
+  mockBridge.measures = 0;
   mockBridge.buttonTop = 736;
   mockBridge.buttonHeight = 52;
   mockBridge.windowWidth = 393;
@@ -790,5 +805,55 @@ describe('qa14 按钮跟着键盘', () => {
     const dots = card.findAll((node: any) => node.type === 'Circle' && node.props.r === 1);
     expect(dots.length).toBeGreaterThan(0);
     for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);
+  });
+
+  it('最后一行把卡片撑高后，背景按新高度重画', async () => {
+    const { ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER, sideNotchOutline } = require('@/components/ticketOutline');
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: 2 }, createElement(RecordForm, { workId: 'w1' }))));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const card = tree.root.findByProps({ testID: 'admission-card' });
+    const row = tree.root.findAll((node: any) => node.type === 'View' && node.props.onLayout && flat(node.props.style).height === 16)[0];
+    const svg = () => tree.root.findByProps({ testID: 'admission-outline' }).parent;
+    act(() => {
+      row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 120, width: 358, height: 16 } } });
+      card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 400 } } });
+    });
+    expect(svg().props.height).toBe(400);
+    const svgMounts = require('react-native-svg').__mounts as { svg: number };
+    const mounted = svgMounts.svg;
+    expect(mounted).toBeGreaterThan(0);
+    act(() => {
+      card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 438 } } });
+    });
+    expect(svg().props.height).toBe(438);
+    expect(svgMounts.svg).toBe(mounted + 1);
+    expect(svg().findByProps({ testID: 'admission-outline' }).props.d).toBe(sideNotchOutline(358, 438, 128, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER));
+  });
+
+  it('卡片变高后再量一次滚动，不用最后一行出现前的位置', async () => {
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: 2 }, createElement(RecordForm, { workId: 'w1' }))));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      tree.root.findByType('ScrollView').props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 420 } } });
+    });
+    emitShow(280);
+    const before = mockBridge.measures;
+    expect(before).toBeGreaterThan(0);
+    act(() => {
+      tree.root.findByProps({ testID: 'admission-card' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 328, height: 520 } } });
+    });
+    expect(mockBridge.measures).toBeGreaterThan(before);
   });
 });

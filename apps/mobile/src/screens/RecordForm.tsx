@@ -91,6 +91,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
   const [noteLines, setNoteLines] = useState(1);
   const [noteScrollLine, setNoteScrollLine] = useState(0);
   const [viewport, setViewport] = useState(0);
+  const [cardHeight, setCardHeight] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const pageScroll = useRef(0);
   const contentRef = useRef<View>(null);
@@ -139,7 +140,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
       },
       () => {},
     );
-  }, [keyboard, linePitch, viewport, images.length, cursorLine, noteScrollLine, rows]);
+  }, [keyboard, linePitch, viewport, images.length, cursorLine, noteScrollLine, rows, cardHeight]);
 
   useEffect(() => {
     if (!keyboard || viewport <= 0) return;
@@ -182,7 +183,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
       return;
     }
     reveal();
-  }, [keyboard, cursorLine, noteScrollLine, linePitch, viewport, rows]);
+  }, [keyboard, cursorLine, noteScrollLine, linePitch, viewport, rows, cardHeight]);
 
   useEffect(() => {
     let cancel = false;
@@ -390,7 +391,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
         }}
         contentContainerStyle={{ paddingBottom: 16 }}>
       <View ref={contentRef} collapsable={false}>
-      <AdmissionCard palette={palette}>
+      <AdmissionCard palette={palette} onHeight={setCardHeight}>
         <View style={{ paddingTop: 16, paddingRight: 16, paddingBottom: 14, paddingLeft: 18 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
@@ -518,7 +519,11 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
           </Text>
           <Text style={{ color: tooLong || over ? palette.danger : palette.text3, fontWeight: tooLong || over ? '600' : '400', fontSize: px(13), lineHeight: px(18) }}>{count} / 1000</Text>
         </View>
-        <View ref={imageRef} collapsable={false} onLayout={(event) => setImageWidth(event.nativeEvent.layout.width - 36)} style={{ marginTop: 20, paddingHorizontal: 18, paddingBottom: 16 }}>
+        <View
+          ref={imageRef}
+          collapsable={false}
+          onLayout={(event) => setImageWidth(event.nativeEvent.layout.width - 36)}
+          style={{ marginTop: 20, paddingHorizontal: 18, paddingBottom: 16 }}>
           <DraftThumbs
             images={images}
             width={imageWidth}
@@ -559,7 +564,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill }: { work
   );
 }
 
-function AdmissionCard({ palette, children }: { palette: { card: string; cardLine: string }; children: ReactNode }) {
+function AdmissionCard({ palette, children, onHeight }: { palette: { card: string; cardLine: string }; children: ReactNode; onHeight?: (height: number) => void }) {
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [tearY, setTearY] = useState(0);
   const ready = box.width > 0 && box.height > 0 && tearY > 0;
@@ -567,7 +572,7 @@ function AdmissionCard({ palette, children }: { palette: { card: string; cardLin
     <View style={{ marginHorizontal: 16, marginTop: 8 }}>
       <View testID="admission-decor" pointerEvents="none" collapsable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: 0, width: ready ? box.width : 0, height: ready ? box.height : 0, zIndex: 0 }}>
         {ready ? (
-          <Svg width={box.width} height={box.height} pointerEvents="none" style={{ zIndex: 0 }}>
+          <Svg key={`${box.width}x${box.height}`} width={box.width} height={box.height} pointerEvents="none" style={{ zIndex: 0 }}>
             <Path testID="admission-outline" d={sideNotchOutline(box.width, box.height, tearY, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER)} fill={palette.card} stroke={palette.cardLine} strokeWidth={1} />
           </Svg>
         ) : null}
@@ -578,6 +583,7 @@ function AdmissionCard({ palette, children }: { palette: { card: string; cardLin
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout;
           setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
+          onHeight?.(height);
         }}
         style={{
           position: 'relative',
