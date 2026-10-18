@@ -72,7 +72,19 @@ function renderIn(node: ReactNode) {
   return tree!;
 }
 
-function layout(node: { props?: { onLayout?: (event: unknown) => void } } | null | undefined, width: number) {
+type Host = {
+  parent?: Host;
+  props?: {
+    onLayout?: (event: unknown) => void;
+    accessible?: boolean;
+    focusable?: boolean;
+    accessibilityLabel?: string;
+    importantForAccessibility?: string;
+    style?: unknown;
+  };
+};
+
+function layout(node: Host | null | undefined, width: number) {
   act(() => {
     node?.props?.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width, height: 40 } } });
   });
@@ -103,8 +115,8 @@ function around(textHost: { parent?: any } | null | undefined) {
 }
 
 /** 标题盒子负责量宽。读屏不该停在这一层。 */
-function layoutHost(node: { parent?: any; props?: { onLayout?: unknown } } | null | undefined) {
-  let current = node;
+function layoutHost(node: Host | null | undefined): Host | null | undefined {
+  let current: Host | null | undefined = node;
   while (current && typeof current.props?.onLayout !== 'function') current = current.parent;
   return current;
 }
@@ -195,9 +207,9 @@ describe('⋯ 只让开第一行', () => {
     const column = relativeColumn(title);
     expect(flat(around(title)?.props?.style).marginRight).toBe(MORE_LINE_RESERVE);
     const titleBox = layoutHost(title);
-    expect(titleBox.props.accessible).toBe(false);
-    expect(titleBox.props.focusable).toBe(false);
-    expect(titleBox.props.accessibilityLabel).toBeUndefined();
+    expect(titleBox?.props?.accessible).toBe(false);
+    expect(titleBox?.props?.focusable).toBe(false);
+    expect(titleBox?.props?.accessibilityLabel).toBeUndefined();
     layout(titleBox, 300);
     textLayout(title, [{ text: longTitle.slice(0, 12), width: 240 }]);
     const headText = longTree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('') === longTitle.slice(0, 12))[0];
@@ -277,11 +289,11 @@ describe('⋯ 只让开第一行', () => {
     expect(stops[0].props.accessibilityRole).toBe('link');
     expect(stops[0].props.accessibilityLabel).toBe(`打开作品 ${title}`);
     const box = layoutHost(tree.root.findAll((node: any) => node.type === 'Text' && stringsOf(node).join('').includes(title))[0]);
-    expect(box.props.accessible).toBe(false);
-    expect(box.props.focusable).toBe(false);
-    expect(box.props.accessibilityLabel).toBeUndefined();
-    expect(box.props.importantForAccessibility).toBe('no-hide-descendants');
-    expect(flat(box.props.style).zIndex).toBeUndefined();
+    expect(box?.props?.accessible).toBe(false);
+    expect(box?.props?.focusable).toBe(false);
+    expect(box?.props?.accessibilityLabel).toBeUndefined();
+    expect(box?.props?.importantForAccessibility).toBe('no-hide-descendants');
+    expect(flat(box?.props?.style).zIndex).toBeUndefined();
 
     const detail = renderIn(createElement(DetailTicket, {
       recordedAt: when,
