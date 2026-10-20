@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { inflateSync } from 'zlib';
@@ -106,6 +107,8 @@ describe('深色冷启动不闪白（P5-8）', () => {
       pixels.filter(([r, g, b, a]) => a === 255 && r === rgb[0] && g === rgb[1] && b === rgb[2]).length;
     expect(count(lightPx, [0x3f, 0x6b, 0x4f])).toBeGreaterThan(20000);
     expect(count(darkPx, [0xf4, 0xef, 0xe4])).toBeGreaterThan(20000);
+    expect(createHash('sha256').update(light).digest('hex')).toBe('23a30a17ee22723f381bf7a91c9458865bad1afa2dd56be6c4b1474199a17da8');
+    expect(createHash('sha256').update(dark).digest('hex')).toBe('8e66c54554a67f0f27195030a2a14ec46ef97352adfac6d3f61bd10619486402');
     const bounds = (pixels: Array<[number, number, number, number]>) => {
       let minX = size.width;
       let minY = size.height;
@@ -122,7 +125,9 @@ describe('深色冷启动不闪白（P5-8）', () => {
       });
       return { minX, minY, maxX, maxY };
     };
-    expect(bounds(lightPx)).toEqual(bounds(darkPx));
+    const mark = { minX: 162, minY: 162, maxX: 861, maxY: 861 };
+    expect(bounds(lightPx)).toEqual(mark);
+    expect(bounds(darkPx)).toEqual(mark);
   });
 
   it('加载页用 flex 把启动图居中，说明文字不封顶也不把标志顶偏', () => {
