@@ -275,10 +275,20 @@ describe('分享图 A 竖版票根', () => {
       marginRight: -SHARE_BRAND_TRACKING_PX,
     });
     expect(name.props.style.marginRight).toBe(-SHARE_BRAND_TRACKING_PX);
+    expect(name.props.style.flexShrink).toBe(0);
     const dot = brand.findAll((node: { type: string; props: { children?: string } }) => node.type === 'Text' && node.props.children === '·')[0];
-    expect(dot.props.style.marginHorizontal).toBe(SHARE_BRAND_DOT_GAP_PX);
     expect(dot.props.style.letterSpacing).toBe(0);
+    expect(dot.props.style.flexShrink).toBe(0);
+    expect(dot.props.style.marginHorizontal).toBeUndefined();
     expect(dot.props.style.color).toBe('#676C66');
+    const gaps = brand.findAll((node: { type: string; props: { testID?: string } }) => node.type === 'View' && node.props.testID === 'share-brand-gap');
+    expect(gaps).toHaveLength(2);
+    expect(gaps.map((gap: { props: { style: { width: number; flexShrink: number } } }) => gap.props.style)).toEqual([
+      { width: SHARE_BRAND_DOT_GAP_PX, flexShrink: 0 },
+      { width: SHARE_BRAND_DOT_GAP_PX, flexShrink: 0 },
+    ]);
+    expect(SHARE_BRAND_DOT_GAP_PX).toBe(18);
+    expect(SHARE_BRAND_DOT_GAP_PX).toBeGreaterThan(SHARE_BRAND_TRACKING_PX);
     expect(SHARE_BRAND_FONT_PX).toBe(39);
     expect(SHARE_BRAND_TRACKING_PX).toBeCloseTo(5.85);
     const source = require('node:fs').readFileSync(require('node:path').join(process.cwd(), 'src/share/ShareTicket.tsx'), 'utf8');
@@ -336,6 +346,10 @@ describe('分享图 A 竖版票根', () => {
     const brand = tree.root.findByProps({ testID: 'share-brand' });
     expect(brand.props.style.maxWidth).toBe(layout.brandMaxWidth);
     expect(brand.findByProps({ testID: 'share-brand-slogan' }).props.ellipsizeMode).toBe('tail');
+    expect(brand.findByProps({ testID: 'share-brand-slogan' }).props.style.flexShrink).toBe(1);
+    const gaps = brand.findAll((node: { type: string; props: { testID?: string; style?: { width?: number; flexShrink?: number } } }) => node.type === 'View' && node.props.testID === 'share-brand-gap');
+    expect(gaps.map((gap: { props: { style: { width: number; flexShrink: number } } }) => gap.props.style.width)).toEqual([SHARE_BRAND_DOT_GAP_PX, SHARE_BRAND_DOT_GAP_PX]);
+    expect(gaps.every((gap: { props: { style: { flexShrink: number } } }) => gap.props.style.flexShrink === 0)).toBe(true);
   });
 
   it('深色页脚整行用 #8E968F', () => {

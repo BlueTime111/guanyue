@@ -3,8 +3,8 @@ import { splitGraphemes } from '@guanyue/shared';
 import { SHARE_BRAND_FONT_PX, SHARE_BRAND_TRACKING_PX, SHARE_MARGIN_PX, SHARE_PX_PER_DP } from '@/share/canvas';
 import { SHARE_CANVAS_WIDTH_PX } from '@/image';
 
-/** 中点两侧各 4dp。分享图按 3 倍像素绘制。 */
-export const SHARE_BRAND_DOT_GAP_PX = 4 * SHARE_PX_PER_DP;
+/** 中点两侧各 6dp。分享图按 3 倍像素绘制。放不下时省略口号，不压缩这两侧。 */
+export const SHARE_BRAND_DOT_GAP_PX = 6 * SHARE_PX_PER_DP;
 /** 落款和日期之间至少 16dp。放不下时缩短落款，不缩短日期。 */
 export const SHARE_BRAND_CLEARANCE_PX = 16 * SHARE_PX_PER_DP;
 
