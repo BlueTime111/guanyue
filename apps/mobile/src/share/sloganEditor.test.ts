@@ -59,25 +59,56 @@ describe('分享落款设置', () => {
     const input = tree.root.findByType('TextInput');
     input.props.onChangeText('拾\n忆');
     expect(onDraft).toHaveBeenCalledWith('拾 忆');
-    expect(previewText(tree)).toBe('回首 · 拾忆');
-    expect(tree.root.findByProps({ testID: 'slogan-preview' }).props.allowFontScaling).toBeUndefined();
+    expect(previewText(tree)).toBe('分享图上显示：回首 · 拾忆');
+    const preview = tree.root.findByProps({ testID: 'slogan-preview' });
+    expect(preview.props.allowFontScaling).toBeUndefined();
+    expect(preview.props.style).toMatchObject({ marginTop: 8, color: '#5E5A50', fontSize: 13 });
+    expect(tree.root.findByType('TextInput').props.style.fontSize).toBe(16);
+    expect(tree.root.findByProps({ testID: 'slogan-count' }).props.children).toBe('2/8');
+    expect(tree.root.findByProps({ testID: 'slogan-editor-row' }).props.style.gap).toBe(12);
 
     const empty = render({ draft: '   ', saved: '', open: true });
-    expect(previewText(empty)).toBe('回首');
+    expect(previewText(empty)).toBe('分享图上显示：回首');
     expect(previewText(empty)).not.toContain('·');
+    expect(empty.root.findByProps({ testID: 'slogan-count' }).props.children).toBe('3/8');
+
+    const ascii = render({ draft: 'A', open: true });
+    expect(ascii.root.findByProps({ testID: 'slogan-count' }).props.children).toBe('1/8');
+    const pair = render({ draft: 'Ab', open: true });
+    expect(pair.root.findByProps({ testID: 'slogan-count' }).props.children).toBe('1/8');
   });
 
-  it('恢复默认在输入框右侧', () => {
+  it('恢复默认在输入框右侧，已经是拾忆时变灰', () => {
     const onReset = jest.fn();
-    const tree = render({ onReset });
+    const tree = render({ onReset, draft: '拾忆' });
     const button = tree.root.findAll((node: { type: string; props: { accessibilityLabel?: string } }) => node.type === 'Pressable' && node.props.accessibilityLabel === '恢复默认')[0];
     expect(button).toBeTruthy();
-    button.props.onPress();
-    expect(onReset).toHaveBeenCalled();
+    expect(button.props.disabled).toBe(true);
+    expect(button.props.style.minHeight).toBeGreaterThanOrEqual(44);
+    expect(button.props.style.minWidth).toBeGreaterThanOrEqual(44);
+    expect(button.findByType('Text').props.style.color).toBe('#ABA597');
     const ordered = tree.root.findAll((node: { type: string; props: { accessibilityLabel?: string } }) => node.type === 'TextInput' || node.props.accessibilityLabel === '恢复默认');
     const kinds = ordered.map((node: { type: string; props: { accessibilityLabel?: string } }) => (node.type === 'TextInput' ? 'input' : node.props.accessibilityLabel));
     expect(kinds[0]).toBe('input');
     expect(kinds.indexOf('恢复默认')).toBeGreaterThan(0);
+
+    const changed = render({ onReset, draft: '夜航', saved: '拾忆' });
+    const enabled = changed.root.findAll((node: { type: string; props: { accessibilityLabel?: string } }) => node.type === 'Pressable' && node.props.accessibilityLabel === '恢复默认')[0];
+    expect(enabled.props.disabled).toBe(false);
+    expect(enabled.findByType('Text').props.style.color).toBe('#345E48');
+    enabled.props.onPress();
+    expect(onReset).toHaveBeenCalled();
+  });
+
+  it('编辑时标题行不重复当前落款', () => {
+    const open = render({ open: true, saved: '夜航', draft: '夜航' });
+    const header = open.root.findAll((node: { type: string; props: { accessibilityLabel?: string } }) => node.type === 'Pressable' && node.props.accessibilityLabel === '分享落款')[0];
+    expect(header.findAll((node: { type: string }) => node.type === 'Text').map((node: { props: { children?: string } }) => node.props.children)).toEqual(['分享落款']);
+    expect(open.root.findAll((node: { type: string; props: { style?: { marginBottom?: number } } }) => node.type === 'View' && node.props.style?.marginBottom === 24)).toHaveLength(1);
+
+    const closed = render({ open: false, saved: '夜航' });
+    const row = closed.root.findByProps({ accessibilityLabel: '分享落款，夜航' });
+    expect(row.findAll((node: { type: string }) => node.type === 'Text').map((node: { props: { children?: string } }) => node.props.children)).toEqual(['分享落款', '夜航']);
   });
 
   it('落款行在关于上面，导出和恢复都带这个字段', () => {

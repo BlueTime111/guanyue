@@ -180,6 +180,8 @@ export function ShareTicket({
     lineHeight: SHARE_BRAND_FONT_PX,
     letterSpacing: SHARE_BRAND_TRACKING_PX,
   } as const;
+  // Android 把 letterSpacing 算进末字后面。右对齐时这截会把落款推出页边，中点左侧也会比 4dp 宽。
+  const trimTracking = { marginRight: -SHARE_BRAND_TRACKING_PX } as const;
 
   return (
     <View testID="share-canvas" style={{ width: SHARE_CANVAS_WIDTH_PX, height: metrics.height, backgroundColor: palette.shareMat }}>
@@ -261,11 +263,24 @@ export function ShareTicket({
         </Text>
         <View testID="share-brand" style={{ position: 'absolute', right: SHARE_MARGIN_PX, top: SHARE_BRAND_TOP_PX, height: SHARE_BRAND_BLOCK_PX, maxWidth: footer.brandMaxWidth, justifyContent: 'center', alignItems: 'flex-end' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', maxWidth: footer.brandMaxWidth }}>
-            <Text testID="share-brand-name" {...locked} style={{ ...brandText, fontWeight: '500' }}>回首</Text>
+            <Text testID="share-brand-name" {...locked} style={{ ...brandText, fontWeight: '500', ...trimTracking }}>回首</Text>
             {brandSlogan ? (
               <>
-                <Text {...locked} style={{ ...brandText, marginHorizontal: SHARE_BRAND_DOT_GAP_PX, letterSpacing: 0, fontWeight: '400' }}>·</Text>
-                <Text testID="share-brand-slogan" {...locked} numberOfLines={1} ellipsizeMode="tail" style={{ ...brandText, flexShrink: 1, fontWeight: '400' }}>{brandSlogan}</Text>
+                <Text
+                  testID="share-brand-dot"
+                  {...locked}
+                  style={{
+                    color: palette.shareBrand,
+                    fontFamily: 'sans-serif',
+                    fontSize: SHARE_BRAND_FONT_PX,
+                    lineHeight: SHARE_BRAND_FONT_PX,
+                    letterSpacing: 0,
+                    fontWeight: '400',
+                    marginHorizontal: SHARE_BRAND_DOT_GAP_PX,
+                  }}>
+                  ·
+                </Text>
+                <Text testID="share-brand-slogan" {...locked} numberOfLines={1} ellipsizeMode="tail" style={{ ...brandText, flexShrink: 1, fontWeight: '400', ...trimTracking }}>{brandSlogan}</Text>
               </>
             ) : null}
           </View>

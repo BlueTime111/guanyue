@@ -272,9 +272,12 @@ describe('分享图 A 竖版票根', () => {
       fontFamily: 'sans-serif',
       fontWeight: '400',
       letterSpacing: SHARE_BRAND_TRACKING_PX,
+      marginRight: -SHARE_BRAND_TRACKING_PX,
     });
+    expect(name.props.style.marginRight).toBe(-SHARE_BRAND_TRACKING_PX);
     const dot = brand.findAll((node: { type: string; props: { children?: string } }) => node.type === 'Text' && node.props.children === '·')[0];
     expect(dot.props.style.marginHorizontal).toBe(SHARE_BRAND_DOT_GAP_PX);
+    expect(dot.props.style.letterSpacing).toBe(0);
     expect(dot.props.style.color).toBe('#676C66');
     expect(SHARE_BRAND_FONT_PX).toBe(39);
     expect(SHARE_BRAND_TRACKING_PX).toBeCloseTo(5.85);
@@ -295,6 +298,7 @@ describe('分享图 A 竖版票根', () => {
       images: [],
     });
     const brand = tree.root.findByProps({ testID: 'share-brand' });
+    expect(brand.findByProps({ testID: 'share-brand-name' }).props.style.marginRight).toBe(-SHARE_BRAND_TRACKING_PX);
     expect(brand.findByProps({ testID: 'share-brand-name' }).props.children).toBe('回首');
     expect(brand.findAll((node: { type: string; props: { children?: string } }) => node.type === 'Text' && node.props.children === '·')).toHaveLength(0);
     expect(brand.findAll((node: { props: { testID?: string } }) => node.props.testID === 'share-brand-slogan')).toHaveLength(0);

@@ -32,7 +32,7 @@ export function shareDateLineWidth(dateText: string): number {
   return estimateTextWidth(dateText, SHARE_DATE_FONT_PX, 0, 0.62);
 }
 
-/** 落款自然宽度。空落款只有「回首」，没有中点。 */
+/** 落款自然宽度。空落款只有「回首」，没有中点。字距只算在字与字之间，末字后的那截由视图负边距抵消。 */
 export function shareBrandNaturalWidth(slogan: string): number {
   const name = estimateTextWidth(SHARE_BRAND_NAME, SHARE_BRAND_FONT_PX, SHARE_BRAND_TRACKING_PX, 0.56);
   if (!slogan) return name;
