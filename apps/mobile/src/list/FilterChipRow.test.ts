@@ -47,7 +47,7 @@ function layout(node: { props: { onLayout?: (event: unknown) => void } }, width:
 describe('筛选栏选中项滚进可视区', () => {
   it('点到半露出的项时用真实间距和留白滚进来，不再等下一次 onLayout', () => {
     scrollTo.mockClear();
-    let tree: { root: { findByType: (type: unknown) => { props: { onLayout?: (event: unknown) => void } }; findAllByType: (type: unknown) => { props: { onLayout?: (event: unknown) => void; numberOfLines?: number } }[] }; unmount: () => void; update: (node: unknown) => void };
+    let tree!: { root: { findByType: (type: unknown) => { props: { onLayout?: (event: unknown) => void } }; findAllByType: (type: unknown) => { props: { onLayout?: (event: unknown) => void; numberOfLines?: number } }[] }; unmount: () => void; update: (node: unknown) => void };
     renderer.act(() => {
       tree = renderer.create(createElement(FilterChipRow, { items, selectedId: 'a', onSelect() {} }));
     });
