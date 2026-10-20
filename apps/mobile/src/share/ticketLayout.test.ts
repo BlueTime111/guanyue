@@ -29,7 +29,7 @@ jest.mock('@/images/frame', () => {
   return { ImageFrame: (props: any) => h('ImageFrame', props) };
 });
 
-const { SHARE_BEFORE_STUB_PX, shareCanvasMetrics } = require('./canvas');
+const { SHARE_BEFORE_STUB_PX, SHARE_BRAND_BLOCK_PX, SHARE_BRAND_FONT_PX, SHARE_BRAND_TOP_PX, SHARE_BRAND_TRACKING_PX, SHARE_MARGIN_PX, shareCanvasMetrics } = require('./canvas');
 
 /** build_v2.py 的 LONG。标题「哆啦」一行；这段超过 8 行，截断后 fullInApp。 */
 const LONG_NOTE =
@@ -39,7 +39,7 @@ function expectStubFlush(canvas: { props: { style: { height: number } } }, stub:
   expect(stub.props.style.top + stub.props.style.height).toBe(canvas.props.style.height - 32);
 }
 const { ShareTicket } = require('./ShareTicket');
-const { lightPalette } = require('@/theme/palette');
+const { darkPalette, lightPalette } = require('@/theme/palette');
 const TR = require('react-test-renderer');
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -229,5 +229,61 @@ describe('分享图 A 竖版票根', () => {
     const frames = tree.root.findAll((node: { type: string }) => node.type === 'ImageFrame');
     expect(frames.map((frame: { props: { height: number; resizeMode: string } }) => frame.props.height)).toEqual([527, 527, 527, 527]);
     expect(frames.map((frame: { props: { resizeMode: string } }) => frame.props.resizeMode)).toEqual(['cover', 'cover', 'cover', 'cover']);
+  });
+
+  it('页脚只有回首：右距等于日期左距，垂直落在两行日期中间', () => {
+    const tree = renderTicket({
+      title: '哆啦',
+      note: '',
+      layout: { lines: [], fullInApp: false },
+      images: [],
+    });
+    const stub = tree.root.findByProps({ testID: 'share-stub' });
+    const joined = textsUnder(stub).join('');
+    expect(joined).toContain('回首');
+    expect(joined).not.toContain('票根手账');
+    expect(joined).not.toContain('手账');
+    expect(joined).not.toContain('阅');
+    const brand = stub.findByProps({ testID: 'share-brand' });
+    expect(brand.props.style.right).toBe(SHARE_MARGIN_PX);
+    expect(brand.props.style.top).toBe(SHARE_BRAND_TOP_PX);
+    expect(brand.props.style.height).toBe(SHARE_BRAND_BLOCK_PX);
+    expect(brand.props.style.justifyContent).toBe('center');
+    const label = brand.findByType('Text');
+    expect(label.props.children).toBe('回首');
+    expect(label.props.style).toMatchObject({
+      color: '#676C66',
+      fontFamily: 'sans-serif',
+      fontSize: SHARE_BRAND_FONT_PX,
+      fontWeight: '500',
+      letterSpacing: SHARE_BRAND_TRACKING_PX,
+      lineHeight: SHARE_BRAND_FONT_PX,
+    });
+    expect(SHARE_BRAND_FONT_PX).toBe(39);
+    expect(SHARE_BRAND_TRACKING_PX).toBeCloseTo(5.85);
+    const source = require('node:fs').readFileSync(require('node:path').join(process.cwd(), 'src/share/ShareTicket.tsx'), 'utf8');
+    expect(source).not.toContain('票根手账');
+    expect(source).not.toContain('手账');
+    expect(source).not.toContain('>阅<');
+  });
+
+  it('深色页脚回首用 #8E968F', () => {
+    let tree: any;
+    TR.act(() => {
+      tree = TR.create(createElement(ShareTicket, {
+        palette: darkPalette,
+        type: 'MANGA',
+        clock: '21:24',
+        date: '10月6日',
+        title: '哆啦',
+        note: '',
+        layout: { lines: [], fullInApp: false },
+        images: [],
+      }));
+    });
+    const label = tree.root.findByProps({ testID: 'share-brand' }).findByType('Text');
+    expect(label.props.style.color).toBe('#8E968F');
+    expect(darkPalette.shareBrand).toBe('#8E968F');
+    expect(lightPalette.shareBrand).toBe('#676C66');
   });
 });

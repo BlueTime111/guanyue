@@ -15,6 +15,17 @@ export const SHARE_IMAGE_GAP_BEFORE_PX = 40;
 export const SHARE_IMAGE_GAP_PX = 28;
 export const SHARE_STUB_HEIGHT_PX = 220;
 export const SHARE_STUB_LINE_PX = 40;
+/** 存根第一行日期。页脚「回首」跟这两行合成一块来居中。 */
+export const SHARE_STUB_DATE_TOP_PX = 54;
+export const SHARE_STUB_DATE_LINE_PX = 48;
+export const SHARE_STUB_META_TOP_PX = 112;
+/** 1080 宽的分享图按 360dp 的 3 倍绘制。 */
+export const SHARE_PX_PER_DP = 3;
+/** 页脚只有「回首」。设计字号 13、字距 0.15em、字重 Medium。 */
+export const SHARE_BRAND_FONT_PX = 13 * SHARE_PX_PER_DP;
+export const SHARE_BRAND_TRACKING_PX = 0.15 * SHARE_BRAND_FONT_PX;
+export const SHARE_BRAND_TOP_PX = SHARE_STUB_DATE_TOP_PX;
+export const SHARE_BRAND_BLOCK_PX = SHARE_STUB_META_TOP_PX + SHARE_STUB_LINE_PX - SHARE_STUB_DATE_TOP_PX;
 /** 最后一块内容（图片、正文、「全文见 App」或类型）到撕线至少留 64。同 draw_A 的 content_h = y + 64 + stub。 */
 export const SHARE_BEFORE_STUB_PX = 64;
 

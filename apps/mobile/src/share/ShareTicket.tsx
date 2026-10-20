@@ -11,12 +11,19 @@ import { withImageRevision } from '@/images/uriRevision';
 import {
   SHARE_BODY_GAP_PX,
   SHARE_BODY_LINE_PX,
+  SHARE_BRAND_BLOCK_PX,
+  SHARE_BRAND_FONT_PX,
+  SHARE_BRAND_TOP_PX,
+  SHARE_BRAND_TRACKING_PX,
   SHARE_FULL_BLOCK_PX,
   SHARE_IMAGE_GAP_BEFORE_PX,
   SHARE_IMAGE_GAP_PX,
   SHARE_MARGIN_PX,
+  SHARE_STUB_DATE_LINE_PX,
+  SHARE_STUB_DATE_TOP_PX,
   SHARE_STUB_HEIGHT_PX,
   SHARE_STUB_LINE_PX,
+  SHARE_STUB_META_TOP_PX,
   SHARE_TITLE_LINE_PX,
   SHARE_TITLE_TOP_PX,
   SHARE_TYPE_GAP_PX,
@@ -110,19 +117,6 @@ function ShareTear({ palette }: { palette: Palette }) {
         <Circle key={x} cx={x} cy={30} r={3.5} fill={palette.perf} />
       ))}
     </Svg>
-  );
-}
-
-function MiniPass({ palette }: { palette: Palette }) {
-  return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 72, height: 48, borderRadius: 8, backgroundColor: palette.accent, overflow: 'visible' }}>
-      <View style={{ position: 'absolute', left: 14, top: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: palette.bg }} />
-      <View style={{ position: 'absolute', left: 14, bottom: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: palette.bg }} />
-      {[0, 1, 2, 3].map((index) => (
-        <View key={index} style={{ position: 'absolute', left: 18, top: 8 + index * 10, width: 4, height: 4, borderRadius: 2, backgroundColor: palette.bg }} />
-      ))}
-      <Text {...locked} style={{ position: 'absolute', left: 32, top: 4, color: palette.bg, fontFamily: SERIF, fontSize: 32, lineHeight: 40 }}>阅</Text>
-    </View>
   );
 }
 
@@ -240,19 +234,18 @@ export function ShareTicket({
       })}
       <View testID="share-stub" style={{ position: 'absolute', left: 0, width: SHARE_CANVAS_WIDTH_PX, top: metrics.stubTop, height: stubHeight }}>
         <ShareTear palette={palette} />
-        <Text {...locked} style={{ position: 'absolute', left: SHARE_MARGIN_PX, top: 54, color: palette.text, fontSize: 40, lineHeight: 48, fontWeight: '700' }}>{`${date}  ${clock}`}</Text>
+        <Text {...locked} style={{ position: 'absolute', left: SHARE_MARGIN_PX, top: SHARE_STUB_DATE_TOP_PX, color: palette.text, fontSize: 40, lineHeight: SHARE_STUB_DATE_LINE_PX, fontWeight: '700' }}>{`${date}  ${clock}`}</Text>
         <Text
           {...locked}
           onTextLayout={(event) => {
             const next = SHARE_STUB_HEIGHT_PX + Math.max(0, event.nativeEvent.lines.length - 1) * SHARE_STUB_LINE_PX;
             setStubHeight((current) => (current === next ? current : next));
           }}
-          style={{ position: 'absolute', left: SHARE_MARGIN_PX, right: 200, top: 112, color: palette.text2, fontSize: 30, lineHeight: SHARE_STUB_LINE_PX }}>
+          style={{ position: 'absolute', left: SHARE_MARGIN_PX, right: 200, top: SHARE_STUB_META_TOP_PX, color: palette.text2, fontSize: 30, lineHeight: SHARE_STUB_LINE_PX }}>
           {`${title} · ${typeLabel}`}
         </Text>
-        <View style={{ position: 'absolute', right: SHARE_MARGIN_PX, top: 56, height: 48, flexDirection: 'row', alignItems: 'flex-start', gap: 24 }}>
-          <MiniPass palette={palette} />
-          <Text {...locked} style={{ marginTop: 4, color: palette.accent, fontFamily: SERIF, fontSize: 40, lineHeight: 48 }}>回首 · 票根手账</Text>
+        <View testID="share-brand" style={{ position: 'absolute', right: SHARE_MARGIN_PX, top: SHARE_BRAND_TOP_PX, height: SHARE_BRAND_BLOCK_PX, justifyContent: 'center' }}>
+          <Text {...locked} style={{ color: palette.shareBrand, fontFamily: 'sans-serif', fontSize: SHARE_BRAND_FONT_PX, lineHeight: SHARE_BRAND_FONT_PX, fontWeight: '500', letterSpacing: SHARE_BRAND_TRACKING_PX }}>回首</Text>
         </View>
       </View>
     </View>

@@ -32,6 +32,8 @@ export interface Palette {
   shareMat: string;
   /** 分享图票根轮廓 2px。 */
   shareEdge: string;
+  /** 分享页脚「回首」。浅色 #676C66，深色 #8E968F。 */
+  shareBrand: string;
   /** 票根投影。浅色沿用 1px 软影，深色沿用 2px 重影。 */
   ticketShadow: string;
   /** 全屏原图底。不跟卡片色走。 */
@@ -88,6 +90,7 @@ export const lightPalette: Palette = {
   alphaMat: '#FFFFFF',
   shareMat: '#E6E1D5',
   shareEdge: '#D6D0C1',
+  shareBrand: '#676C66',
   ticketShadow: 'rgba(60, 50, 30, 0.06)',
   viewerScrim: '#000000',
   surface3: '#2B3530',
@@ -142,6 +145,7 @@ export const darkPalette: Palette = {
   alphaMat: '#FFFFFF',
   shareMat: '#0B0D10',
   shareEdge: '#3B434D',
+  shareBrand: '#8E968F',
   ticketShadow: 'rgba(0, 0, 0, 0.55)',
   viewerScrim: '#000000',
   surface3: '#363E47',
