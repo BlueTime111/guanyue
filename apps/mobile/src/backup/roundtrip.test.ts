@@ -179,6 +179,54 @@ describe('备份导出后清空再恢复', () => {
     sqlite.close();
   });
 
+  it('游戏记录写库、导出、导入、恢复后类型和正文都还在', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    const game = { id: 'g1', title: '原神', type: 'GAME' as const, createdAt: 11, updatedAt: 11 };
+    await insertWork(db, game);
+    await insertEntry(db, {
+      id: 'e9',
+      workId: 'g1',
+      note: '打到第二章',
+      recordedAt: 22,
+      updatedAt: 23,
+      images: ['images/e9/0.jpg'],
+    });
+    const jpeg = minimalJpeg(24, 24);
+    await writeImageBytes('images/e9/0.jpg', jpeg);
+    const library = await readLibrary(db);
+    const images = await readEntryImageFiles(library.entries);
+    expect(images).not.toBeNull();
+    const zip = packBackupZip(
+      JSON.stringify({
+        app: 'guanyue',
+        schemaVersion: BACKUP_SCHEMA_VERSION,
+        exportedAt: 40,
+        works: library.works,
+        entries: library.entries,
+      }),
+      images!,
+    );
+    await removeImages(['images/e9/0.jpg']);
+    await replaceLibrary(db, [], []);
+    expect(await countWorks(db)).toBe(0);
+    const parsed = interpretBackup(zip);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.works[0]?.type).toBe('GAME');
+    const paths = Object.keys(parsed.files);
+    await stageIncoming(parsed.files);
+    await replaceLibrary(db, parsed.backup.works, parsed.backup.entries);
+    await promoteIncoming(paths);
+    await clearIncoming(paths);
+    const restored = await readLibrary(db);
+    expect(restored.works).toEqual([game]);
+    expect(restored.entries[0]?.note).toBe('打到第二章');
+    expect(restored.entries[0]?.images).toEqual(['images/e9/0.jpg']);
+    expect(await readImageBytes('images/e9/0.jpg')).toEqual(jpeg);
+    sqlite.close();
+  });
+
   it('旧版 v0.3 的 .json 备份能恢复，记录没有插图', async () => {
     const { sqlite, db } = openMemoryDatabase();
     await initDatabase(db);
