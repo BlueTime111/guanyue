@@ -11,13 +11,13 @@ function sha256(rel: string): string {
 describe('应用图标（P7-1）', () => {
   it('三个文件的 sha256 和 adaptiveIcon 配置', () => {
     expect(sha256('assets/images/icon.png')).toBe(
-      'a8b8667ed36772fd77ad8aa19ccaacabe28152938d90dcc6485ae792238ff012',
+      'b079e9edda86f3188598364f31a48ee0a569f57a4a743f4e2f060f46b3d99cfa',
     );
     expect(sha256('assets/images/adaptive-icon.png')).toBe(
-      '755fdd2bf5ef4a44f899ef998c8adff41d540af9c95fed7b8c99bc0c49c5ede1',
+      '20a6a49700b6fa578485a69519e982a15800b89b35eecc72d4349a29c54c6fb6',
     );
     expect(sha256('assets/images/monochrome-icon.png')).toBe(
-      'c65e38751410f8f9910a76181cd6b6205b3519d3ab096c925dfd34a5eea1dd02',
+      '0607183f28d06fbd83a3d6f2f625a5ff8434caa393c3d279d867d02f7194fc08',
     );
 
     const app = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8')) as {
@@ -30,7 +30,7 @@ describe('应用图标（P7-1）', () => {
     expect(app.expo.android?.versionCode).toBe(15);
     expect(app.expo.android?.adaptiveIcon).toEqual({
       foregroundImage: './assets/images/adaptive-icon.png',
-      backgroundColor: '#345E48',
+      backgroundColor: '#3F6B4F',
       monochromeImage: './assets/images/monochrome-icon.png',
     });
   });
