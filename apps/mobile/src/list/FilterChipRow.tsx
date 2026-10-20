@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { Chip } from '@/components/ui';
@@ -29,6 +29,10 @@ export function FilterChipRow<T extends string>({
     const x = filterChipScrollX(widths.current, GAP, viewport.current, selected, PAD);
     scroller.current?.scrollTo({ x, animated: false });
   }
+
+  useEffect(() => {
+    sync();
+  }, [selectedId, items]);
 
   return (
     <ScrollView
