@@ -639,7 +639,7 @@ export function Chip({
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-      <Text style={{ color: selected ? palette.accentInk : palette.text2, fontSize: type.fontSize, fontWeight: selected ? '600' : '500' }}>{label}</Text>
+      <Text numberOfLines={1} style={{ color: selected ? palette.accentInk : palette.text2, fontSize: type.fontSize, fontWeight: selected ? '600' : '500' }}>{label}</Text>
     </Pressable>
   );
 }

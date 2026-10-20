@@ -17,8 +17,10 @@ export function entryDeletePreview(note: string): string {
   return note.split(/\r\n|\n|\r/).slice(0, 2).join('\n');
 }
 
-export function workTypeIcon(type: WorkType): IconName {
+/** 游戏只用文字和颜色，不配图标。 */
+export function workTypeIcon(type: WorkType): IconName | undefined {
   if (type === 'MOVIE') return 'film';
   if (type === 'SERIES') return 'tv';
+  if (type === 'GAME') return undefined;
   return 'manga';
 }

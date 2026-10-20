@@ -1,7 +1,10 @@
 import type { ImageSize } from './aspect.ts';
 
-/** 作品类型。不沿用 WatchLog 的 show / manga / book。 */
-export const WORK_TYPES = ['MANGA', 'MOVIE', 'SERIES'] as const;
+/**
+ * 作品类型。不沿用 WatchLog 的 show / manga / book。
+ * GAME 排在最后。vc15 及更早不认识它，含游戏的备份会被整份拒绝。
+ */
+export const WORK_TYPES = ['MANGA', 'MOVIE', 'SERIES', 'GAME'] as const;
 
 export type WorkType = (typeof WORK_TYPES)[number];
 
@@ -9,10 +12,11 @@ export const WORK_TYPE_LABEL: Record<WorkType, string> = {
   MANGA: '漫画',
   MOVIE: '电影',
   SERIES: '剧集',
+  GAME: '游戏',
 };
 
 export function isWorkType(value: unknown): value is WorkType {
-  return value === 'MANGA' || value === 'MOVIE' || value === 'SERIES';
+  return value === 'MANGA' || value === 'MOVIE' || value === 'SERIES' || value === 'GAME';
 }
 
 export interface Work {

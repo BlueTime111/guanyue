@@ -53,7 +53,43 @@ ALTER TABLE entry_images ADD COLUMN width INTEGER;
 ALTER TABLE entry_images ADD COLUMN height INTEGER;
 `,
   },
+  {
+    version: 4,
+    sql: '',
+  },
 ];
+
+const WORKS_GAME_SQL = `
+CREATE TABLE works__game (
+  id TEXT PRIMARY KEY NOT NULL,
+  title TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('MANGA', 'MOVIE', 'SERIES', 'GAME')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+INSERT INTO works__game (id, title, type, created_at, updated_at)
+  SELECT id, title, type, created_at, updated_at FROM works;
+DROP TABLE works;
+ALTER TABLE works__game RENAME TO works;
+`;
+
+/** SQLite 改不了已有 CHECK，而且 foreign_keys 不能在事务里开关。 */
+async function rebuildWorksForGame(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync('PRAGMA foreign_keys = OFF;');
+  const appliedAt = nowMs();
+  try {
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(WORKS_GAME_SQL);
+      await db.runAsync('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', [4, appliedAt]);
+    });
+  } catch (error) {
+    const wrapped = new Error(MIGRATION_FAILED);
+    (wrapped as Error & { cause?: unknown }).cause = error;
+    throw wrapped;
+  } finally {
+    await db.execAsync('PRAGMA foreign_keys = ON;');
+  }
+}
 
 export async function initDatabase(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
@@ -69,6 +105,10 @@ export async function initDatabase(db: SQLiteDatabase): Promise<void> {
 
   for (const migration of MIGRATIONS) {
     if (appliedVersions.has(migration.version)) continue;
+    if (migration.version === 4) {
+      await rebuildWorksForGame(db);
+      continue;
+    }
     const appliedAt = nowMs();
     try {
       await db.withTransactionAsync(async () => {

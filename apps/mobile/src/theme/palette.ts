@@ -17,6 +17,7 @@ export interface Palette {
   manga: string;
   movie: string;
   series: string;
+  game: string;
   danger: string;
   line: string;
   surface: string;
@@ -52,6 +53,7 @@ export interface Palette {
   mangaBg: string;
   movieBg: string;
   seriesBg: string;
+  gameBg: string;
   toastFg: string;
   toastFg2: string;
   toastOk: string;
@@ -76,6 +78,7 @@ export const lightPalette: Palette = {
   manga: '#345E48',
   movie: '#87552F',
   series: '#3D5D72',
+  game: '#6B4A78',
   danger: '#B23A2E',
   line: '#E4DFD3',
   surface: '#FFFEFA',
@@ -104,6 +107,7 @@ export const lightPalette: Palette = {
   mangaBg: '#EAF0E6',
   movieBg: '#F4EADF',
   seriesBg: '#E5ECF0',
+  gameBg: '#EFE8F1',
   toastFg: '#F4F3EE',
   toastFg2: '#C3C9C1',
   toastOk: '#A9D3B8',
@@ -128,6 +132,7 @@ export const darkPalette: Palette = {
   manga: '#9CCBAE',
   movie: '#E3B98F',
   series: '#9EC2DB',
+  game: '#CDB0DD',
   danger: '#F38D86',
   line: '#363E47',
   surface: '#272E36',
@@ -156,6 +161,7 @@ export const darkPalette: Palette = {
   mangaBg: 'rgba(156,203,174,0.16)',
   movieBg: 'rgba(227,185,143,0.16)',
   seriesBg: 'rgba(158,194,219,0.16)',
+  gameBg: 'rgba(205,176,221,0.16)',
   toastFg: '#FFFFFF',
   toastFg2: '#B9B4A8',
   toastOk: '#86BC9A',

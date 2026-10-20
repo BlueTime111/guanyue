@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { EmptyMark, ListWorkRow, SectionLabel } from '@/components/rows';
-import { AnchoredMenu, Chip, PrimaryButton, RadioRow, Sheet, useAnchor } from '@/components/ui';
+import { AnchoredMenu, PrimaryButton, RadioRow, Sheet, useAnchor } from '@/components/ui';
+import { FilterChipRow } from '@/list/FilterChipRow';
 import { getMeta, listWorkSummaries, setMeta } from '@/db/repository';
 import { useDataSignal } from '@/db/signal';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -119,7 +120,7 @@ export default function WorksScreen() {
       </View>
 
       {emptyLibrary ? (
-        <EmptyMark ticket title="添加你的第一部作品" body="漫画、电影、剧集都可以。之后每看一次，就记一笔。" action={<PrimaryButton label="添加作品" icon="plus" onPress={() => router.push('/work/new')} />} />
+        <EmptyMark ticket title="添加你的第一部作品" body="漫画、电影、剧集、游戏都可以。之后每看一次，就记一笔。" action={<PrimaryButton label="添加作品" icon="plus" onPress={() => router.push('/work/new')} />} />
       ) : (
         <>
           <View style={{ marginHorizontal: 16, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 }}>
@@ -140,10 +141,8 @@ export default function WorksScreen() {
               <View style={{ width: 12 }} />
             )}
           </View>
-          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 }}>
-            {FILTERS.map((item) => (
-              <Chip key={item.id} label={item.label} selected={type === item.id} onPress={() => setType(item.id)} />
-            ))}
+          <View accessibilityRole="radiogroup">
+            <FilterChipRow items={FILTERS} selectedId={type} onSelect={setType} />
           </View>
           {noMatch ? (
             <EmptyMark

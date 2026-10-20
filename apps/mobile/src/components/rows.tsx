@@ -73,6 +73,7 @@ function StubInset({ label, children }: { label?: string; children: ReactNode })
 function typeColor(palette: Palette, type: WorkType): { fg: string; bg: string } {
   if (type === 'MOVIE') return { fg: palette.movie, bg: palette.movieBg };
   if (type === 'SERIES') return { fg: palette.series, bg: palette.seriesBg };
+  if (type === 'GAME') return { fg: palette.game, bg: palette.gameBg };
   return { fg: palette.manga, bg: palette.mangaBg };
 }
 

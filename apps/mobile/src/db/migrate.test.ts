@@ -31,7 +31,7 @@ describe('数据库迁移', () => {
     await initDatabase(db);
     await initDatabase(db);
     const row = sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
-    expect(row.count).toBe(3);
+    expect(row.count).toBe(4);
     sqlite.close();
   });
 
@@ -73,7 +73,7 @@ describe('数据库迁移', () => {
     expect(entry.note).toBe('旧记录');
     expect(theme.value).toBe('dark');
     expect(images.count).toBe(0);
-    expect(version.count).toBe(3);
+    expect(version.count).toBe(4);
     sqlite.close();
   });
 
@@ -123,6 +123,52 @@ describe('数据库迁移', () => {
   it('没有单独的降级路径', () => {
     const source = readFileSync(join(process.cwd(), 'src/db/migrate.ts'), 'utf8');
     expect(source).not.toMatch(/downgrade/i);
-    expect(source).not.toContain('DROP TABLE');
+    expect(source.indexOf('INSERT INTO works__game')).toBeLessThan(source.indexOf('DROP TABLE works'));
+  });
+
+  it('旧库升级后能写入游戏，原有作品还在，别的类型仍然拒绝', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    sqlite.exec(`
+      CREATE TABLE works (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('MANGA', 'MOVIE', 'SERIES')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        work_id TEXT NOT NULL,
+        note TEXT NOT NULL,
+        recorded_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE app_meta (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE entry_images (
+        entry_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        path TEXT NOT NULL,
+        width INTEGER,
+        height INTEGER,
+        PRIMARY KEY (entry_id, position)
+      );
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+      INSERT INTO schema_migrations (version, applied_at) VALUES (1, 1), (2, 2), (3, 3);
+      INSERT INTO works (id, title, type, created_at, updated_at) VALUES ('w1', '葬送的芙莉莲', 'MANGA', 10, 10);
+    `);
+    await initDatabase(db);
+    sqlite.prepare("INSERT INTO works (id, title, type, created_at, updated_at) VALUES ('g1', '原神', 'GAME', 11, 11)").run();
+    const rows = sqlite.prepare('SELECT id, type FROM works ORDER BY id').all() as { id: string; type: string }[];
+    expect(rows).toEqual([{ id: 'g1', type: 'GAME' }, { id: 'w1', type: 'MANGA' }]);
+    expect(() => {
+      sqlite.prepare("INSERT INTO works (id, title, type, created_at, updated_at) VALUES ('x', '别的', 'show', 12, 12)").run();
+    }).toThrow();
+    const versions = sqlite.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as { version: number }[];
+    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4]);
+    sqlite.close();
   });
 });

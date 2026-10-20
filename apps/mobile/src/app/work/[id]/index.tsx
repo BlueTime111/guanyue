@@ -263,8 +263,9 @@ export default function WorkDetailScreen() {
   );
 }
 
-function typeColor(palette: { manga: string; movie: string; series: string }, type: Work['type']): string {
+function typeColor(palette: { manga: string; movie: string; series: string; game: string }, type: Work['type']): string {
   if (type === 'MOVIE') return palette.movie;
   if (type === 'SERIES') return palette.series;
+  if (type === 'GAME') return palette.game;
   return palette.manga;
 }

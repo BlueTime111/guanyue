@@ -1,4 +1,4 @@
-import { TIMELINE_FETCH_SIZE, WORK_TYPE_LABEL, WORK_TYPES, formatClock, formatDate, pageFromFetch, zonedParts, type WorkType } from '@guanyue/shared';
+import { TIMELINE_FETCH_SIZE, WORK_TYPE_LABEL, WORK_TYPES, formatClock, formatDate, isWorkType, pageFromFetch, zonedParts, type WorkType } from '@guanyue/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -29,7 +29,7 @@ type Row =
   | { kind: 'entry'; key: string; item: TimelineItem };
 
 function isFilter(value: string | null): value is Filter {
-  return value === 'ALL' || value === 'MANGA' || value === 'MOVIE' || value === 'SERIES';
+  return value === 'ALL' || isWorkType(value);
 }
 
 export default function TimelineScreen() {

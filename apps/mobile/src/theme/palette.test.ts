@@ -43,6 +43,17 @@ describe('票根主题色', () => {
     expect(contrast(darkPalette.text2, darkPalette.surfacePressed)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('游戏用梅子色，浅色底和深色字分开', () => {
+    expect(lightPalette.game).toBe('#6B4A78');
+    expect(lightPalette.gameBg).toBe('#EFE8F1');
+    expect(darkPalette.game).toBe('#CDB0DD');
+    expect(darkPalette.gameBg).toBe('rgba(205,176,221,0.16)');
+    expect(contrast(lightPalette.game, lightPalette.gameBg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(lightPalette.game, lightPalette.card)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(darkPalette.game, darkPalette.card)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(darkPalette.game, '#424351')).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('读不到主题时用系统深浅色，有主题时不被系统覆盖', () => {
     expect(schemeOrSystem(null, 'dark')).toBe('dark');
     expect(schemeOrSystem(undefined, 'light')).toBe('light');

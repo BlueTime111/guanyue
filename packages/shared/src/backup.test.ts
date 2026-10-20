@@ -78,6 +78,9 @@ test('更高的 schema、缺字段、坏类型、超长、换行、重复、坏�
   assert.equal(badType.ok, false);
   if (!badType.ok) assert.equal(badType.code, 'bad-type');
 
+  const game = parseBackup(file({ works: [{ ...work, title: '原神', type: 'GAME' }] }));
+  assert.equal(game.ok, true);
+
   const tooLong = parseBackup(file({ works: [{ ...work, title: '啊'.repeat(101) }] }));
   assert.equal(tooLong.ok, false);
   if (!tooLong.ok) assert.equal(tooLong.code, 'too-long');
