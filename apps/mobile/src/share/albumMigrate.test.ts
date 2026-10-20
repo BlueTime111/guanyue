@@ -5,7 +5,7 @@ import { initDatabase } from '@/db/migrate';
 import { getMeta } from '@/db/repository';
 import { openMemoryDatabase } from '@/db/memory-sqlite';
 
-import { ALBUM_MIGRATED_KEY, migrateAlbumFolder } from './albumMigrate';
+import { ALBUM_MIGRATE_ATTEMPTS_KEY, ALBUM_MIGRATE_ATTEMPT_LIMIT, ALBUM_MIGRATED_KEY, migrateAlbumFolder } from './albumMigrate';
 
 describe('相册目录搬迁', () => {
   it('第一次启动搬走自己的图，并记下来', async () => {
@@ -27,6 +27,25 @@ describe('相册目录搬迁', () => {
       throw new Error('SecurityException');
     });
     await expect(migrateAlbumFolder(db, relocate, 'android')).resolves.toBe('retry');
+    expect(await getMeta(db, ALBUM_MIGRATED_KEY)).toBeNull();
+    expect(await getMeta(db, ALBUM_MIGRATE_ATTEMPTS_KEY)).toBe('1');
+    sqlite.close();
+  });
+
+  it('连着三次搬不动就停，不当成已经搬完', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    const relocate = jest.fn(async () => {
+      throw new Error('SecurityException');
+    });
+    for (let i = 1; i <= ALBUM_MIGRATE_ATTEMPT_LIMIT; i++) {
+      await expect(migrateAlbumFolder(db, relocate, 'android')).resolves.toBe('retry');
+      expect(await getMeta(db, ALBUM_MIGRATE_ATTEMPTS_KEY)).toBe(String(i));
+    }
+    expect(relocate).toHaveBeenCalledTimes(ALBUM_MIGRATE_ATTEMPT_LIMIT);
+    expect(await getMeta(db, ALBUM_MIGRATED_KEY)).toBeNull();
+    await expect(migrateAlbumFolder(db, relocate, 'android')).resolves.toBe('skipped');
+    expect(relocate).toHaveBeenCalledTimes(ALBUM_MIGRATE_ATTEMPT_LIMIT);
     expect(await getMeta(db, ALBUM_MIGRATED_KEY)).toBeNull();
     sqlite.close();
   });
