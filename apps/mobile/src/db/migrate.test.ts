@@ -126,6 +126,43 @@ describe('数据库迁移', () => {
     expect(source.indexOf('INSERT INTO works__game')).toBeLessThan(source.indexOf('DROP TABLE works'));
   });
 
+  it('真实 v1 建表（记录级联删除）升级后作品、记录和图片都还在，外键检查为空', async () => {
+    const source = readFileSync(join(process.cwd(), 'src/db/migrate.ts'), 'utf8');
+    const sqlOf = (version: number) => {
+      const at = source.indexOf(`version: ${version}`);
+      const start = source.indexOf('sql: `', at) + 'sql: `'.length;
+      return source.slice(start, source.indexOf('`,', start));
+    };
+    const v1 = sqlOf(1);
+    expect(v1).toContain('REFERENCES works(id) ON DELETE CASCADE');
+    const v2 = sqlOf(2);
+    expect(v2).toContain('REFERENCES entries(id) ON DELETE CASCADE');
+    const { sqlite, db } = openMemoryDatabase();
+    sqlite.exec(v1);
+    sqlite.exec(`
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+      INSERT INTO schema_migrations (version, applied_at) VALUES (1, 1);
+      INSERT INTO works (id, title, type, created_at, updated_at) VALUES ('w1', '葬送的芙莉莲', 'MANGA', 10, 10);
+      INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES ('e1', 'w1', '旧记录', 20, 20);
+    `);
+    sqlite.exec(v2);
+    sqlite.exec(sqlOf(3));
+    sqlite.exec(`
+      INSERT INTO schema_migrations (version, applied_at) VALUES (2, 2), (3, 3);
+      INSERT INTO entry_images (entry_id, position, path, width, height) VALUES ('e1', 0, 'images/e1/0.jpg', 32, 16);
+    `);
+    const count = (table: string) => (sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count;
+    const before = { works: count('works'), entries: count('entries'), images: count('entry_images') };
+    await initDatabase(db);
+    expect({ works: count('works'), entries: count('entries'), images: count('entry_images') }).toEqual(before);
+    expect(before).toEqual({ works: 1, entries: 1, images: 1 });
+    const work = sqlite.prepare('SELECT title, type FROM works WHERE id = ?').get('w1') as { title: string; type: string };
+    expect(work).toEqual({ title: '葬送的芙莉莲', type: 'MANGA' });
+    sqlite.exec('PRAGMA foreign_keys = ON');
+    expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    sqlite.close();
+  });
+
   it('旧库升级后能写入游戏，原有作品还在，别的类型仍然拒绝', async () => {
     const { sqlite, db } = openMemoryDatabase();
     sqlite.exec(`
