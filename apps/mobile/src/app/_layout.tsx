@@ -45,12 +45,26 @@ async function openDatabase(db: SQLiteDatabase) {
   } catch {
     // 清扫失败不挡住打开。迁移失败时不会走到这里。
   }
-  try {
-    const { migrateAlbumOnLaunch } = await import('@/share/albumMigrate');
-    await migrateAlbumOnLaunch(db);
-  } catch {
-    // 相册搬家失败不挡住打开。
-  }
+}
+
+/** 首屏画出来之后再搬相册。不挡住打开；失败只记日志，下次再试。 */
+function AlbumMigrate() {
+  const db = useSQLiteContext();
+  useEffect(() => {
+    let cancel = false;
+    void import('@/share/albumMigrate')
+      .then(({ migrateAlbumOnLaunch }) => {
+        if (cancel) return;
+        return migrateAlbumOnLaunch(db);
+      })
+      .catch((error: unknown) => {
+        console.warn('相册搬家失败', error);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [db]);
+  return null;
 }
 
 function ImageSizeBackfill() {
@@ -151,6 +165,7 @@ export default function RootLayout() {
                 <Suspense fallback={<Boot label="正在打开…" onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError} />}>
                   <SQLiteProvider databaseName="guanyue.db" onInit={openDatabase} useSuspense>
                     <ImageSizeBackfill />
+                    <AlbumMigrate />
                     <Ready>
                       <Seed enabled={boot.seed} onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError}>
                         <ToastProvider>

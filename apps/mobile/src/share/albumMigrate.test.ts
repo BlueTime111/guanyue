@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { initDatabase } from '@/db/migrate';
 import { getMeta } from '@/db/repository';
 import { openMemoryDatabase } from '@/db/memory-sqlite';
@@ -26,6 +29,17 @@ describe('相册目录搬迁', () => {
     await expect(migrateAlbumFolder(db, relocate, 'android')).resolves.toBe('retry');
     expect(await getMeta(db, ALBUM_MIGRATED_KEY)).toBeNull();
     sqlite.close();
+  });
+
+  it('首屏出来后再搬，openDatabase 不再等待，失败只记日志', () => {
+    const layout = readFileSync(join(process.cwd(), 'src/app/_layout.tsx'), 'utf8');
+    const open = layout.slice(layout.indexOf('async function openDatabase'), layout.indexOf('function AlbumMigrate'));
+    expect(open).not.toContain('migrateAlbumOnLaunch');
+    const task = layout.slice(layout.indexOf('function AlbumMigrate'), layout.indexOf('function ImageSizeBackfill'));
+    expect(task).toContain("import('@/share/albumMigrate')");
+    expect(task).toContain('console.warn');
+    expect(task).not.toContain('await migrateAlbumOnLaunch');
+    expect(layout).toContain('<AlbumMigrate />');
   });
 
   it('不是安卓就不碰相册', async () => {
