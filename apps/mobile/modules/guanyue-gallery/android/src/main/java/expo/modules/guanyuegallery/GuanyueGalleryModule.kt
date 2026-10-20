@@ -54,9 +54,10 @@ class GuanyueGalleryModule : Module() {
       val resolver = context.contentResolver
       val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
       val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
-      val args = arrayOf("Pictures/观阅%", context.packageName)
+      val args = arrayOf("Pictures/观阅/%", context.packageName)
       val cursor = resolver.query(collection, arrayOf(MediaStore.Images.Media._ID), selection, args, null)
-        ?: return@AsyncFunction
+        ?: throw CodedException("没有读到相册")
+      var stuck = false
       cursor.use {
         val idColumn = it.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
         while (it.moveToNext()) {
@@ -65,12 +66,14 @@ class GuanyueGalleryModule : Module() {
             val values = ContentValues().apply {
               put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/回首")
             }
-            resolver.update(item, values, null, null)
+            if (resolver.update(item, values, null, null) != 1) stuck = true
           } catch (_: Exception) {
-            // 搬不动的留在 Pictures/观阅。
+            // 这一张留在 Pictures/观阅，继续搬后面的。不弹权限框。
+            stuck = true
           }
         }
       }
+      if (stuck) throw CodedException("有图片没有搬完")
     }
   }
 
