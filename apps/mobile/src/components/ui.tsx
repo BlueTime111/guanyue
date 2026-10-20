@@ -619,10 +619,13 @@ export function Chip({
   label,
   selected,
   onPress,
+  numberOfLines,
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
+  /** 筛选栏传 1。别的 Chip 不传，大字号可以换行，不出现省略号。 */
+  numberOfLines?: number;
 }) {
   const { palette } = useTheme();
   const type = useType(14, 20);
@@ -644,7 +647,7 @@ export function Chip({
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-      <Text numberOfLines={1} style={{ color: selected ? palette.accentInk : palette.text2, fontSize: type.fontSize, fontWeight: selected ? '600' : '500' }}>{label}</Text>
+      <Text numberOfLines={numberOfLines} style={{ color: selected ? palette.accentInk : palette.text2, fontSize: type.fontSize, fontWeight: selected ? '600' : '500' }}>{label}</Text>
     </Pressable>
   );
 }

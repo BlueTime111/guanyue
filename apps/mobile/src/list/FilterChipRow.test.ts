@@ -1,4 +1,6 @@
 import { createElement } from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 jest.mock('react-native', () => {
   const React = require('react');
@@ -54,6 +56,9 @@ describe('筛选栏选中项滚进可视区', () => {
       for (const chip of tree.root.findAllByType(View)) layout(chip, 100);
     });
     expect(scrollTo).toHaveBeenCalledWith({ x: 0, animated: false });
+    for (const chip of tree.root.findAllByType('Chip')) {
+      expect(chip.props.numberOfLines).toBe(1);
+    }
     scrollTo.mockClear();
     renderer.act(() => {
       tree.update(createElement(FilterChipRow, { items, selectedId: 'c', onSelect() {} }));
@@ -62,5 +67,14 @@ describe('筛选栏选中项滚进可视区', () => {
     renderer.act(() => {
       tree.unmount();
     });
+  });
+
+  it('只有筛选栏的 Chip 单行，别的 Chip 不写死 numberOfLines', () => {
+    const ui = readFileSync(join(process.cwd(), 'src/components/ui.tsx'), 'utf8');
+    const chip = ui.slice(ui.indexOf('export function Chip'), ui.indexOf('export function FieldError'));
+    expect(chip).toContain('numberOfLines={numberOfLines}');
+    expect(chip).not.toContain('numberOfLines={1}');
+    const row = readFileSync(join(process.cwd(), 'src/list/FilterChipRow.tsx'), 'utf8');
+    expect(row).toContain('numberOfLines={1}');
   });
 });

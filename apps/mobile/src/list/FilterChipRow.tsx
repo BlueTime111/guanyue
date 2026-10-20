@@ -52,7 +52,7 @@ export function FilterChipRow<T extends string>({
             widths.current[index] = event.nativeEvent.layout.width;
             sync();
           }}>
-          <Chip label={item.label} selected={item.id === selectedId} onPress={() => onSelect(item.id)} />
+          <Chip label={item.label} selected={item.id === selectedId} onPress={() => onSelect(item.id)} numberOfLines={1} />
         </View>
       ))}
     </ScrollView>
