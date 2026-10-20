@@ -322,6 +322,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         items={WORK_TYPES.map((item) => ({
           label: WORK_TYPE_LABEL[item],
           icon: workTypeIcon(item),
+          iconColor: item === 'GAME' ? palette.game : undefined,
           selected: type === item,
           onPress: () => {
             setType(item);
@@ -333,6 +334,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         visible={same != null}
         title="已有同名作品"
         icon={same ? workTypeIcon(same.type) : undefined}
+        iconColor={same?.type === 'GAME' ? palette.game : undefined}
         body={same ? `已经有《${same.title}》了` : ''}
         confirmLabel={mode === 'new' ? '仍然添加' : '仍然保存'}
         cancelLabel="打开已有的"

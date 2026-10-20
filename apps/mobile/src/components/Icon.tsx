@@ -6,6 +6,7 @@ const NAMES = {
   manga: 'book-outline',
   film: 'film-outline',
   tv: 'tv-outline',
+  gamepad: 'game-controller-outline',
   history: 'time-outline',
   search: 'search',
   close: 'close',

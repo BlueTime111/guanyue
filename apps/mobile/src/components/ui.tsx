@@ -192,6 +192,7 @@ export function Dialog({
   title,
   body,
   icon,
+  iconColor,
   children,
   cancelLabel,
   confirmLabel,
@@ -210,6 +211,8 @@ export function Dialog({
   title: string;
   body?: string;
   icon?: IconName;
+  /** 图标本身的颜色。游戏类型传 palette.game。 */
+  iconColor?: string;
   /** 图标块配色。不传时跟着确认按钮：危险确认用 danger，否则中性。 */
   iconTone?: 'neutral' | 'danger';
   children?: ReactNode;
@@ -233,7 +236,7 @@ export function Dialog({
   const bodyType = useType(13.5, 21);
   const tone = iconTone ?? (danger ? 'danger' : 'neutral');
   const iconBg = tone === 'danger' ? palette.dangerSoft : palette.surface2;
-  const iconFg = tone === 'danger' ? palette.danger : palette.text2;
+  const iconFg = iconColor ?? (tone === 'danger' ? palette.danger : palette.text2);
 
   useEffect(() => {
     if (!visible) return;
@@ -379,7 +382,7 @@ function ActionSheetRow({
         borderTopColor: palette.lineRow,
         backgroundColor: pressed ? palette.surfacePressed : 'transparent',
       })}>
-      {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} style={{ marginTop: offset }} /> : <View style={{ width: px(18) }} />}
+      {item.icon ? <Icon name={item.icon} size={18} color={item.iconColor ?? (item.danger ? palette.danger : palette.text)} style={{ marginTop: offset }} /> : <View style={{ width: px(18) }} />}
       <Text key={generation} onTextLayout={onTextLayout} style={{ flex: 1, color: item.danger ? palette.danger : palette.text, fontSize: rowType.fontSize, lineHeight: rowType.lineHeight, fontWeight: '600' }}>
         {item.label}
       </Text>
@@ -453,6 +456,8 @@ export function ActionSheet({
 export interface MenuItem {
   label: string;
   icon?: IconName;
+  /** 不传时危险用 danger，选中用 accent，其余用正文色。 */
+  iconColor?: string;
   danger?: boolean;
   selected?: boolean;
   onPress: () => void;
@@ -521,7 +526,7 @@ function AnchoredMenuRow({
         gap: 12,
         backgroundColor: pressed ? palette.surfacePressed : 'transparent',
       })}>
-      {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} style={{ marginTop: iconOffset }} /> : null}
+      {item.icon ? <Icon name={item.icon} size={18} color={item.iconColor ?? (item.danger ? palette.danger : item.selected ? palette.accent : palette.text)} style={{ marginTop: iconOffset }} /> : null}
       <Text key={generation} onTextLayout={onTextLayout} style={{ flex: 1, marginTop: labelTop, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: item.selected ? '600' : '400' }}>
         {item.label}
       </Text>
