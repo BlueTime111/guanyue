@@ -1,16 +1,27 @@
-import { DEFAULT_SHARE_SLOGAN, SHARE_SLOGAN_MAX_WIDTH, clampSloganInput, saveSlogan, sloganWidth } from '@guanyue/shared';
+import { DEFAULT_SHARE_SLOGAN, SHARE_SLOGAN_MAX_WIDTH, nextSloganDraft, saveSlogan, sloganInputIsComposing, sloganWidth } from '@guanyue/shared';
+import { useEffect, useRef } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 
-/** 设置页「分享落款」。预览跟系统字号走，分享图本身不跟。 */
+/**
+ * 设置页「分享落款」。预览跟系统字号走，分享图本身不跟。
+ *
+ * RN 0.86 的 Android TextInput 没有 composition 事件，onChange 只有 text / eventCount / target。
+ * 受控 value 一旦比原生缓冲短，搜狗和讯飞会丢掉正在输入的拼音。
+ * onChangeText 因此只做两件事：没超宽就收下；逐字超出就退回上一份，绝不写回截断后的更短字符串。
+ * 一次粘进超长文本才截到 8。新增的是 1 到 8 个 ASCII 字母、并且已经超宽或正在替换旧字时，
+ * 当成拼音组合，value 跟原生缓冲保持一致，等失焦或提交再判定。
+ * 若退回的字符串和当前 state 相同，React 不会重绘，原生文字可能停在被拒绝的那一拍，这时用 setNativeProps 拉回去。
+ */
 export function ShareSloganSettings({
   saved,
   open,
   draft,
   onOpen,
   onDraft,
+  onCommit,
   onReset,
 }: {
   saved: string;
@@ -18,6 +29,7 @@ export function ShareSloganSettings({
   draft: string;
   onOpen: () => void;
   onDraft: (value: string) => void;
+  onCommit?: (value: string) => void;
   onReset: () => void;
 }) {
   const { palette } = useTheme();
@@ -29,6 +41,51 @@ export function ShareSloganSettings({
   const previewSlogan = saveSlogan(draft);
   const shownWidth = Math.ceil(sloganWidth(draft));
   const isDefault = saveSlogan(draft) === DEFAULT_SHARE_SLOGAN;
+  const inputRef = useRef<TextInput>(null);
+  const committedRef = useRef(draft);
+  const echoRef = useRef(draft);
+  const latestRef = useRef(draft);
+  const composingRef = useRef(false);
+  const pendingCompose = useRef<boolean | undefined>(undefined);
+  latestRef.current = draft;
+
+  useEffect(() => {
+    if (draft === echoRef.current) return;
+    committedRef.current = draft;
+    echoRef.current = draft;
+    latestRef.current = draft;
+    composingRef.current = false;
+  }, [draft]);
+
+  function push(next: string, incoming: string) {
+    echoRef.current = next;
+    latestRef.current = next;
+    onDraft(next);
+    if (next !== incoming) inputRef.current?.setNativeProps?.({ text: next });
+  }
+
+  function applyIncoming(incoming: string, composingFlag = false) {
+    const base = committedRef.current;
+    const composing = composingFlag || sloganInputIsComposing(base, incoming);
+    composingRef.current = composing;
+    if (composing) {
+      push(nextSloganDraft(base, incoming, { composing: true }), incoming);
+      return;
+    }
+    const next = nextSloganDraft(base, incoming);
+    committedRef.current = next;
+    push(next, incoming);
+  }
+
+  function finish() {
+    const wasComposing = composingRef.current;
+    composingRef.current = false;
+    const next = wasComposing ? committedRef.current : nextSloganDraft(committedRef.current, latestRef.current);
+    committedRef.current = next;
+    if (next !== latestRef.current) push(next, latestRef.current);
+    onCommit?.(next);
+  }
+
   return (
     <View style={{ marginBottom: 24 }}>
       <Pressable
@@ -53,9 +110,20 @@ export function ShareSloganSettings({
           <View testID="slogan-editor-row" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1 }}>
               <TextInput
+                ref={inputRef}
                 accessibilityLabel="分享落款"
                 value={draft}
-                onChangeText={(value) => onDraft(clampSloganInput(value))}
+                onChange={(event) => {
+                  const flag = (event.nativeEvent as { isComposing?: boolean }).isComposing;
+                  if (typeof flag === 'boolean') pendingCompose.current = flag;
+                }}
+                onChangeText={(value) => {
+                  const flag = pendingCompose.current === true;
+                  pendingCompose.current = undefined;
+                  applyIncoming(value, flag);
+                }}
+                onBlur={finish}
+                onSubmitEditing={finish}
                 multiline={false}
                 autoCorrect={false}
                 style={{

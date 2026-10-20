@@ -31,7 +31,7 @@ import { useDataSignal } from '@/db/signal';
 import { nowMs } from '@/lib/id';
 import { OPEN_SOURCE_NOTICES } from '@/legal/notices';
 import { ShareSloganSettings } from '@/share/ShareSloganSettings';
-import { readShareSlogan, writeShareSlogan } from '@/share/sloganStore';
+import { publishShareSlogan, readShareSlogan, SHARE_SLOGAN_META_KEY, writeShareSlogan } from '@/share/sloganStore';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
@@ -64,6 +64,8 @@ export default function SettingsScreen() {
   const [sloganDraft, setSloganDraft] = useState(DEFAULT_SHARE_SLOGAN);
   const sloganOpenRef = useRef(false);
   sloganOpenRef.current = sloganOpen;
+  const sloganDraftRef = useRef(sloganDraft);
+  sloganDraftRef.current = sloganDraft;
   const version = Constants.expoConfig?.version ?? '0.1.0';
 
   const refresh = useCallback(async () => {
@@ -86,6 +88,11 @@ export default function SettingsScreen() {
     largeDecide.current = null;
     decide?.(false);
   }, []);
+
+  useEffect(() => () => {
+    if (!sloganOpenRef.current) return;
+    void writeShareSlogan(db, sloganDraftRef.current, nowMs(), false);
+  }, [db]);
 
   async function exportCurrent() {
     if (!tryEnter(exporting)) return;
@@ -225,8 +232,11 @@ export default function SettingsScreen() {
       await stageIncoming(pending.files);
       let revised = false;
       try {
-        await replaceLibrary(db, pending.backup.works, pending.backup.entries);
-        await writeShareSlogan(db, pending.backup.shareSlogan ?? DEFAULT_SHARE_SLOGAN, nowMs());
+        const restoredSlogan = saveSlogan(pending.backup.shareSlogan ?? DEFAULT_SHARE_SLOGAN);
+        await replaceLibrary(db, pending.backup.works, pending.backup.entries, [
+          { key: SHARE_SLOGAN_META_KEY, value: restoredSlogan, updatedAt: nowMs() },
+        ]);
+        publishShareSlogan(restoredSlogan);
         committed = true;
         await promoteIncoming(nextPaths);
         await bumpImageCacheRevision(db, nowMs());
@@ -316,14 +326,23 @@ export default function SettingsScreen() {
               setSloganOpen(true);
             }}
             onDraft={(value) => {
+              sloganDraftRef.current = value;
               setSloganDraft(value);
+              publishShareSlogan(value);
+            }}
+            onCommit={(value) => {
               const next = saveSlogan(value);
+              sloganDraftRef.current = next;
+              setSloganDraft(next);
+              setSlogan(next);
               if (next === slogan) return;
-              void writeShareSlogan(db, next, nowMs()).then(setSlogan);
+              void writeShareSlogan(db, next, nowMs(), false).then(setSlogan);
             }}
             onReset={() => {
+              sloganDraftRef.current = DEFAULT_SHARE_SLOGAN;
               setSloganDraft(DEFAULT_SHARE_SLOGAN);
-              void writeShareSlogan(db, DEFAULT_SHARE_SLOGAN, nowMs()).then(setSlogan);
+              setSlogan(DEFAULT_SHARE_SLOGAN);
+              void writeShareSlogan(db, DEFAULT_SHARE_SLOGAN, nowMs(), false).then(setSlogan);
             }}
           />
         </View>

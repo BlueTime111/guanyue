@@ -13,6 +13,7 @@ import {
   SHARE_BODY_LINE_PX,
   SHARE_BRAND_BLOCK_PX,
   SHARE_BRAND_FONT_PX,
+  SHARE_BRAND_LINE_PX,
   SHARE_BRAND_TOP_PX,
   SHARE_BRAND_TRACKING_PX,
   SHARE_FULL_BLOCK_PX,
@@ -177,7 +178,7 @@ export function ShareTicket({
     color: palette.shareBrand,
     fontFamily: 'sans-serif',
     fontSize: SHARE_BRAND_FONT_PX,
-    lineHeight: SHARE_BRAND_FONT_PX,
+    lineHeight: SHARE_BRAND_LINE_PX,
     letterSpacing: SHARE_BRAND_TRACKING_PX,
   } as const;
   // Android 把 letterSpacing 算进末字后面，那截是空的。负 marginRight 只抵消这截空位。
@@ -276,7 +277,7 @@ export function ShareTicket({
                     color: palette.shareBrand,
                     fontFamily: 'sans-serif',
                     fontSize: SHARE_BRAND_FONT_PX,
-                    lineHeight: SHARE_BRAND_FONT_PX,
+                    lineHeight: SHARE_BRAND_LINE_PX,
                     letterSpacing: 0,
                     fontWeight: '400',
                     flexShrink: 0,

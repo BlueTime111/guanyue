@@ -29,7 +29,7 @@ jest.mock('@/images/frame', () => {
   return { ImageFrame: (props: any) => h('ImageFrame', props) };
 });
 
-const { SHARE_BEFORE_STUB_PX, SHARE_BRAND_BLOCK_PX, SHARE_BRAND_FONT_PX, SHARE_BRAND_TOP_PX, SHARE_BRAND_TRACKING_PX, SHARE_MARGIN_PX, shareCanvasMetrics } = require('./canvas');
+const { SHARE_BEFORE_STUB_PX, SHARE_BRAND_BLOCK_PX, SHARE_BRAND_FONT_PX, SHARE_BRAND_LINE_PX, SHARE_BRAND_TOP_PX, SHARE_BRAND_TRACKING_PX, SHARE_MARGIN_PX, shareCanvasMetrics } = require('./canvas');
 const { SHARE_BRAND_CLEARANCE_PX, SHARE_BRAND_DOT_GAP_PX, shareFooterLayout } = require('./brandLayout');
 
 /** build_v2.py 的 LONG。标题「哆啦」一行；这段超过 8 行，截断后 fullInApp。 */
@@ -265,7 +265,7 @@ describe('分享图 A 竖版票根', () => {
       fontSize: SHARE_BRAND_FONT_PX,
       fontWeight: '500',
       letterSpacing: SHARE_BRAND_TRACKING_PX,
-      lineHeight: SHARE_BRAND_FONT_PX,
+      lineHeight: SHARE_BRAND_LINE_PX,
     });
     expect(slogan.props.style).toMatchObject({
       color: '#676C66',
@@ -278,6 +278,7 @@ describe('分享图 A 竖版票根', () => {
     expect(name.props.style.flexShrink).toBe(0);
     const dot = brand.findAll((node: { type: string; props: { children?: string } }) => node.type === 'Text' && node.props.children === '·')[0];
     expect(dot.props.style.letterSpacing).toBe(0);
+    expect(dot.props.style.lineHeight).toBe(SHARE_BRAND_LINE_PX);
     expect(dot.props.style.flexShrink).toBe(0);
     expect(dot.props.style.marginHorizontal).toBeUndefined();
     expect(dot.props.style.color).toBe('#676C66');
@@ -290,6 +291,7 @@ describe('分享图 A 竖版票根', () => {
     expect(SHARE_BRAND_DOT_GAP_PX).toBe(18);
     expect(SHARE_BRAND_DOT_GAP_PX).toBeGreaterThan(SHARE_BRAND_TRACKING_PX);
     expect(SHARE_BRAND_FONT_PX).toBe(39);
+    expect(SHARE_BRAND_LINE_PX).toBe(51);
     expect(SHARE_BRAND_TRACKING_PX).toBeCloseTo(5.85);
     const source = require('node:fs').readFileSync(require('node:path').join(process.cwd(), 'src/share/ShareTicket.tsx'), 'utf8');
     expect(source).not.toContain('票根手账');

@@ -192,6 +192,34 @@ describe('作品和记录', () => {
     sqlite.close();
   });
 
+  it('落款和作品写在同一个事务里，失败一起回滚', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertWork(db, work);
+    let transactions = 0;
+    const originalTransaction = db.withTransactionAsync.bind(db);
+    db.withTransactionAsync = async (task) => {
+      transactions += 1;
+      return originalTransaction(task);
+    };
+    await replaceLibrary(db, [], [], [{ key: 'shareSlogan', value: '春风', updatedAt: 5 }]);
+    expect(transactions).toBe(1);
+    expect(await getMeta(db, 'shareSlogan')).toBe('春风');
+    expect(await getWork(db, 'w1')).toBeNull();
+
+    await insertWork(db, work);
+    const originalRun = db.runAsync.bind(db) as (sql: string, params?: unknown[]) => Promise<unknown>;
+    const writable = db as unknown as { runAsync: (sql: string, params?: unknown[]) => Promise<unknown> };
+    writable.runAsync = async (sql, params) => {
+      if (sql.startsWith('INSERT INTO app_meta')) throw new Error('meta failed');
+      return originalRun(sql, params ?? []);
+    };
+    await expect(replaceLibrary(db, [], [], [{ key: 'shareSlogan', value: '夜航', updatedAt: 6 }])).rejects.toThrow('meta failed');
+    expect(await getWork(db, 'w1')).toBeTruthy();
+    expect(await getMeta(db, 'shareSlogan')).toBe('春风');
+    sqlite.close();
+  });
+
   it('没有对应作品的记录插不进去', async () => {
     const { sqlite, db } = openMemoryDatabase();
     await initDatabase(db);

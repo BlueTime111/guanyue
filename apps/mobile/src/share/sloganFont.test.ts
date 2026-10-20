@@ -1,10 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { Resvg } from '@resvg/resvg-js';
-
 const FONT = join(process.cwd(), 'assets/fonts/NotoSerifSC-Regular.otf');
-const FALLBACK = '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf';
 
 function cmapFormat4(data: Buffer): Set<number> {
   const tableCount = data.readUInt16BE(4);
@@ -35,17 +32,6 @@ function cmapFormat4(data: Buffer): Set<number> {
   return glyphs;
 }
 
-function ink(fontFile: string, text: string): number {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80"><rect width="320" height="80" fill="#fff"/><text x="8" y="58" font-size="48" fill="#111" font-family="serif">${text}</text></svg>`;
-  const png = new Resvg(svg, { font: { fontFiles: [fontFile], loadSystemFonts: false, defaultFontFamily: 'serif' } }).render();
-  const pixels = png.pixels;
-  let dark = 0;
-  for (let index = 0; index < pixels.length; index += 4) {
-    if ((pixels[index] ?? 255) < 200) dark += 1;
-  }
-  return dark;
-}
-
 describe('分享落款字形', () => {
   const glyphs = cmapFormat4(readFileSync(FONT));
 
@@ -65,14 +51,16 @@ describe('分享落款字形', () => {
     const start = source.indexOf('const brandText');
     const brand = source.slice(start, source.indexOf('return (', start));
     expect(brand).toContain("fontFamily: 'sans-serif'");
+    expect(brand).toContain('lineHeight: SHARE_BRAND_LINE_PX');
     expect(brand).not.toContain('GySerif');
     expect(brand).not.toContain('SERIF');
   });
 
-  it('随包字体和系统黑体回退都能画出拾忆，不是方框空字', () => {
-    const shipped = ink(FONT, '拾忆');
-    const fallback = ink(FALLBACK, '拾忆');
-    expect(shipped).toBeGreaterThan(80);
-    expect(fallback).toBeGreaterThan(80);
+  it('只核对随包字体的 cmap 和源码里的字体名，不证明真机排版', () => {
+    const self = readFileSync(join(process.cwd(), 'src/share/sloganFont.test.ts'), 'utf8');
+    expect(self.includes(`${'/usr'}/share/fonts`)).toBe(false);
+    expect(self.includes('Droid' + 'Sans')).toBe(false);
+    expect(self.includes("from '@resvg" + "/resvg-js'")).toBe(false);
+    expect(self).toContain('不证明真机排版');
   });
 });

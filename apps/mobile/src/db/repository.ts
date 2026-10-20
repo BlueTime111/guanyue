@@ -377,11 +377,12 @@ export async function readLibrary(db: SQLiteDatabase): Promise<{ works: Work[]; 
   return { works, entries };
 }
 
-/** 事务内清空并写入备份。失败时由调用方的事务回滚。 */
+/** 事务内清空并写入备份。失败时由调用方的事务回滚。meta 跟作品写在同一个事务里。 */
 export async function replaceLibrary(
   db: SQLiteDatabase,
   works: readonly Work[],
   entries: readonly (Omit<Entry, 'imageSizes'> & { imageSizes?: readonly (ImageSize | null)[] })[],
+  meta: readonly { key: string; value: string; updatedAt: number }[] = [],
 ): Promise<void> {
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM entry_images');
@@ -405,6 +406,12 @@ export async function replaceLibrary(
         entry.updatedAt,
       ]);
       await writeImages(db, entry.id, entry.images ?? [], entry.imageSizes);
+    }
+    for (const row of meta) {
+      await db.runAsync(
+        'INSERT INTO app_meta (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+        [row.key, row.value, row.updatedAt],
+      );
     }
   });
   notifyChanged();

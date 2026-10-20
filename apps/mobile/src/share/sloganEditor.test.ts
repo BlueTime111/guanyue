@@ -115,7 +115,32 @@ describe('分享落款设置', () => {
     const settings = readFileSync(join(process.cwd(), 'src/app/settings.tsx'), 'utf8');
     expect(settings.indexOf('<ShareSloganSettings')).toBeLessThan(settings.indexOf('关于 · 回首'));
     expect(settings).toContain('shareSlogan: await readShareSlogan(db)');
-    expect(settings).toContain('writeShareSlogan(db, pending.backup.shareSlogan ?? DEFAULT_SHARE_SLOGAN');
+    expect(settings).toContain('saveSlogan(pending.backup.shareSlogan ?? DEFAULT_SHARE_SLOGAN)');
+    expect(settings).toContain('key: SHARE_SLOGAN_META_KEY');
+    const restoreAt = settings.indexOf('async function restore');
+    const restoreBody = settings.slice(restoreAt, settings.indexOf('clearAllMemoryDrafts', restoreAt));
+    expect(restoreBody).toContain('replaceLibrary');
+    expect(restoreBody).not.toContain('writeShareSlogan');
+    expect(settings).toContain('publishShareSlogan(value)');
+    expect(settings).toContain('writeShareSlogan(db, next, nowMs(), false)');
     expect(settings).not.toContain('versionCode');
+  });
+
+  it('逐字超出退回原文，拼音组合不写回截断，粘贴仍截断', () => {
+    const onDraft = jest.fn();
+    const onCommit = jest.fn();
+    const full = '一二三四五六七八';
+    const tree = render({ draft: full, onDraft, onCommit });
+    const input = tree.root.findByType('TextInput');
+    input.props.onChangeText('一二三九四五六七八');
+    expect(onDraft).toHaveBeenLastCalledWith(full);
+    input.props.onChangeText(`${full}ni`);
+    expect(onDraft).toHaveBeenLastCalledWith(`${full}ni`);
+    input.props.onBlur();
+    expect(onCommit).toHaveBeenCalledWith(full);
+
+    const pasted = render({ draft: '', onDraft });
+    pasted.root.findByType('TextInput').props.onChangeText('一二三四五六七八九');
+    expect(onDraft).toHaveBeenLastCalledWith('一二三四五六七八');
   });
 });
