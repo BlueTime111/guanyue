@@ -1523,7 +1523,7 @@ describe('保存到相册', () => {
       releaseFirst();
     });
     await drain();
-    const prdName = /^观阅-分享-\d{4}-\d{2}-\d{2}-\d{6}\.png$/;
+    const prdName = /^回首-分享-\d{4}-\d{2}-\d{2}-\d{6}\.png$/;
     expect(mockCopiedUris).toHaveLength(2);
     const names = mockCopiedUris.map((uri) => uri.split('/').pop() ?? '');
     expect(names[0]).toMatch(prdName);
@@ -1536,8 +1536,9 @@ describe('保存到相册', () => {
     expect(String(mockNativeSave.mock.calls[0][1])).not.toContain('/');
     expect(mockNativeSave.mock.calls[0][0]).toBe(mockCopiedUris[1]);
     const kotlin = readFileSync(join(__dirname, '../../modules/guanyue-gallery/android/src/main/java/expo/modules/guanyuegallery/GuanyueGalleryModule.kt'), 'utf8');
-    expect(kotlin).toContain('put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/观阅")');
-    expect(kotlin).not.toContain('Pictures/观阅/');
+    expect(kotlin).toContain('put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/回首")');
+    expect(kotlin).not.toContain('Pictures/回首/');
+    expect(kotlin).not.toContain('createWriteRequest');
   });
 
   it('截图进行中切换主题，保存会改用新图，不提示生成失败', async () => {

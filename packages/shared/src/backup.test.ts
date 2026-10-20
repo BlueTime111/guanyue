@@ -46,7 +46,7 @@ test('拒绝 WatchLog 备份', () => {
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.code, 'watchlog');
-    assert.equal(result.message, '这是 WatchLog 的备份，观阅不能导入');
+    assert.equal(result.message, '这是 WatchLog 的备份，回首不能导入');
   }
 });
 
@@ -279,7 +279,7 @@ test('备份体积、单图和压缩比超限都按读不了这份备份', () =>
   assert.equal(backupZipSizeError([jsonOk]), null);
   const jsonOver = backupZipSizeError([{ ...jsonOk, compressed: jsonOk.compressed + 1, uncompressed: jsonOk.uncompressed + 1 }]);
   assert.equal(jsonOver?.code, 'unreadable');
-  assert.equal(jsonOver?.message, '这个文件无法读取，不是观阅的备份');
+  assert.equal(jsonOver?.message, '这个文件无法读取，不是回首的备份');
 
   const imageOk = { name: 'images/e1/0.jpg', compressed: BACKUP_IMAGE_MAX_BYTES, uncompressed: BACKUP_IMAGE_MAX_BYTES };
   assert.equal(backupZipSizeError([imageOk]), null);

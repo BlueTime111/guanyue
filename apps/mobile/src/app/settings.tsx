@@ -293,7 +293,7 @@ export default function SettingsScreen() {
         <Text style={{ marginTop: 10, color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
         <Text style={{ color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>备份文件是可读的明文，请妥善保管。</Text>
         <View style={{ marginTop: 16, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ color: palette.text3, fontSize: px(12) }}>关于 · 观阅</Text>
+          <Text style={{ color: palette.text3, fontSize: px(12) }}>关于 · 回首</Text>
           <Text style={{ color: palette.text3, fontSize: px(12) }}>版本 {version}</Text>
         </View>
         <Text style={{ marginTop: 12, color: palette.accent, fontSize: px(12), fontWeight: '700', letterSpacing: 1 }}>开源声明</Text>
@@ -332,7 +332,7 @@ export default function SettingsScreen() {
         ) : null}
       </Dialog>
       <Dialog visible={bad != null} title={bad ?? ''} icon="filex" iconTone="danger" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setBad(null)} onConfirm={() => { setBad(null); void chooseFile(); }} />
-      <Dialog visible={watchlog} title="这是 WatchLog 的备份，观阅不能导入" icon="alert" iconTone="danger" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setWatchlog(false)} onConfirm={() => { setWatchlog(false); void chooseFile(); }} />
+      <Dialog visible={watchlog} title="这是 WatchLog 的备份，回首不能导入" icon="alert" iconTone="danger" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setWatchlog(false)} onConfirm={() => { setWatchlog(false); void chooseFile(); }} />
     </View>
   );
 }
@@ -364,4 +364,4 @@ const OFL_TEXT = `Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'.
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 https://openfontlicense.org
 
-The OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. Noto Serif SC is bundled with 观阅 under this license.`;
+The OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. Noto Serif SC is bundled with 回首 under this license.`;

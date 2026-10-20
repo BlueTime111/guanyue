@@ -57,7 +57,9 @@ describe('相册权限', () => {
     expect(kotlin).toContain('MediaStore.Images.Media.EXTERNAL_CONTENT_URI');
     expect(kotlin).toContain('DISPLAY_NAME');
     expect(kotlin).toContain('image/png');
-    expect(kotlin).toContain('Pictures/观阅');
+    expect(kotlin).toContain('Pictures/回首');
+    expect(kotlin).toContain('Pictures/观阅%');
+    expect(kotlin).not.toContain('createWriteRequest');
     expect(kotlin).toContain('IS_PENDING');
     expect(kotlin).toContain('resolver.delete');
     expect(manifest).not.toContain('uses-permission');

@@ -45,6 +45,12 @@ async function openDatabase(db: SQLiteDatabase) {
   } catch {
     // 清扫失败不挡住打开。迁移失败时不会走到这里。
   }
+  try {
+    const { migrateAlbumOnLaunch } = await import('@/share/albumMigrate');
+    await migrateAlbumOnLaunch(db);
+  } catch {
+    // 相册搬家失败不挡住打开。
+  }
 }
 
 function ImageSizeBackfill() {
@@ -84,7 +90,7 @@ function ErrorFallback({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg, paddingHorizontal: 24, paddingBottom: insets.bottom + 16 }}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ textAlign: 'center', fontSize: 16, fontWeight: '700', color: palette.text }}>观阅遇到问题，没能打开</Text>
+        <Text style={{ textAlign: 'center', fontSize: 16, fontWeight: '700', color: palette.text }}>回首遇到问题，没能打开</Text>
         <View style={{ marginTop: 20 }}>
           <PrimaryButton compact label="重新打开" onPress={() => { void retry(); }} />
         </View>
@@ -231,7 +237,7 @@ function Boot({ label, onImageLoad, onImageError }: { label: string; onImageLoad
           <View style={{ width: mark.width }}>
             {/* 启动标志是字号规则的例外：固定 132dp，不随系统字号放大。 */}
             <Image
-              accessibilityLabel="观阅"
+              accessibilityLabel="回首"
               fadeDuration={0}
               onLoad={onImageLoad}
               onError={onImageError}

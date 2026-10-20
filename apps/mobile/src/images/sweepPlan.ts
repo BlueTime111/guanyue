@@ -1,6 +1,6 @@
-/** 冷启动要删的分享临时图。旧的固定文件名也算。 */
+/** 冷启动要删的分享临时图。旧的固定文件名、改名前的「观阅-分享-」也算。 */
 export function isShareTempFileName(name: string): boolean {
-  return name === 'guanyue-share.png' || /^观阅-分享-\d{4}-\d{2}-\d{2}-\d{6}\.png$/.test(name);
+  return name === 'guanyue-share.png' || /^(观阅|回首)-分享-\d{4}-\d{2}-\d{2}-\d{6}\.png$/.test(name);
 }
 
 /**

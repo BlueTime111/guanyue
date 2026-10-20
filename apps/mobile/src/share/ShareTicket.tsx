@@ -252,7 +252,7 @@ export function ShareTicket({
         </Text>
         <View style={{ position: 'absolute', right: SHARE_MARGIN_PX, top: 56, height: 48, flexDirection: 'row', alignItems: 'flex-start', gap: 24 }}>
           <MiniPass palette={palette} />
-          <Text {...locked} style={{ marginTop: 4, color: palette.accent, fontFamily: SERIF, fontSize: 40, lineHeight: 48 }}>观阅 · 票根手账</Text>
+          <Text {...locked} style={{ marginTop: 4, color: palette.accent, fontFamily: SERIF, fontSize: 40, lineHeight: 48 }}>回首 · 票根手账</Text>
         </View>
       </View>
     </View>

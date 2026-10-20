@@ -31,7 +31,7 @@ describe('备份边界', () => {
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) {
       expect(parsed.code).toBe('unreadable');
-      expect(parsed.message).toBe('这个文件无法读取，不是观阅的备份');
+      expect(parsed.message).toBe('这个文件无法读取，不是回首的备份');
     }
   });
 

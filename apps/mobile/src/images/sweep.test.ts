@@ -16,12 +16,14 @@ describe('冷启动清扫', () => {
 
   it('分享临时图按文件名清，别的缓存不动', () => {
     expect(isShareTempFileName('观阅-分享-2026-10-05-123456.png')).toBe(true);
+    expect(isShareTempFileName('回首-分享-2026-10-05-123456.png')).toBe(true);
     expect(isShareTempFileName('guanyue-share.png')).toBe(true);
     expect(startupShareDeletes([
       '观阅-分享-2026-10-05-123456.png',
+      '回首-分享-2026-10-05-123456.png',
       'guanyue-share.png',
       'other.png',
-    ])).toEqual(['观阅-分享-2026-10-05-123456.png', 'guanyue-share.png']);
+    ])).toEqual(['观阅-分享-2026-10-05-123456.png', '回首-分享-2026-10-05-123456.png', 'guanyue-share.png']);
   });
 
   it('迁移成功之后才清扫', () => {
@@ -32,6 +34,6 @@ describe('冷启动清扫', () => {
   });
 
   it('分享图文件名带手机时区的日期时间', () => {
-    expect(sharePngFileName(Date.UTC(2026, 9, 5, 12, 34, 56), 'UTC')).toBe('观阅-分享-2026-10-05-123456.png');
+    expect(sharePngFileName(Date.UTC(2026, 9, 5, 12, 34, 56), 'UTC')).toBe('回首-分享-2026-10-05-123456.png');
   });
 });

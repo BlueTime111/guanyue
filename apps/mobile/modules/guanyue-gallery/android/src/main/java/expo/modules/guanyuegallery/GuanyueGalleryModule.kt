@@ -1,5 +1,6 @@
 package expo.modules.guanyuegallery
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.net.Uri
 import android.os.Build
@@ -25,7 +26,7 @@ class GuanyueGalleryModule : Module() {
       val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
         put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/观阅")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/回首")
         put(MediaStore.Images.Media.IS_PENDING, 1)
       }
       val item = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -43,6 +44,32 @@ class GuanyueGalleryModule : Module() {
       } catch (error: Exception) {
         resolver.delete(item, null, null)
         throw error
+      }
+    }
+
+    // 首次启动调用。只搬本 App 自己写入的图。单张失败就留在原处，不弹权限框。
+    AsyncFunction("migrateOwnedAlbum") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@AsyncFunction
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      val resolver = context.contentResolver
+      val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+      val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
+      val args = arrayOf("Pictures/观阅%", context.packageName)
+      val cursor = resolver.query(collection, arrayOf(MediaStore.Images.Media._ID), selection, args, null)
+        ?: return@AsyncFunction
+      cursor.use {
+        val idColumn = it.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+        while (it.moveToNext()) {
+          val item = ContentUris.withAppendedId(collection, it.getLong(idColumn))
+          try {
+            val values = ContentValues().apply {
+              put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/回首")
+            }
+            resolver.update(item, values, null, null)
+          } catch (_: Exception) {
+            // 搬不动的留在 Pictures/观阅。
+          }
+        }
       }
     }
   }

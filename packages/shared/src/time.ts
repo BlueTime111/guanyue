@@ -168,5 +168,5 @@ export function groupByTime<T>(
 /** 用户导出的文件名，按手机时区。 */
 export function exportFileName(ms: number, timeZone: string): string {
   const parts = zonedParts(ms, timeZone);
-  return `观阅-${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}-${pad2(parts.hour)}${pad2(parts.minute)}${pad2(parts.second)}.zip`;
+  return `回首-${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}-${pad2(parts.hour)}${pad2(parts.minute)}${pad2(parts.second)}.zip`;
 }

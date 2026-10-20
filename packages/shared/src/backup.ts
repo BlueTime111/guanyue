@@ -30,10 +30,10 @@ export type BackupErrorCode =
   | 'bad-images';
 
 export const BACKUP_ERROR_TEXT: Record<BackupErrorCode, string> = {
-  unreadable: '这个文件无法读取，不是观阅的备份',
-  watchlog: '这是 WatchLog 的备份，观阅不能导入',
-  'not-guanyue': '这不是观阅的备份文件',
-  'newer-schema': '这份备份来自更新版本的观阅，请先升级 App',
+  unreadable: '这个文件无法读取，不是回首的备份',
+  watchlog: '这是 WatchLog 的备份，回首不能导入',
+  'not-guanyue': '这不是回首的备份文件',
+  'newer-schema': '这份备份来自更新版本的回首，请先升级 App',
   'bad-schema': '备份格式不正确',
   incomplete: '备份内容不完整',
   'bad-type': '备份里有无法识别的作品类型',
@@ -315,7 +315,7 @@ function isByteCount(value: number): boolean {
  * 在解压之前用中央目录里的大小拒绝炸弹和超限文件。
  * 压缩比按未压缩 / 压缩，大于 100 才拒绝。正好 100 可以通过。
  * `backup.json` 单独按 50MB，其余每个条目按 20MB。全体未压缩之和不超过 2GB。
- * 这些上限都按「这个文件无法读取，不是观阅的备份」。
+ * 这些上限都按「这个文件无法读取，不是回首的备份」。
  */
 export function backupZipSizeError(entries: readonly BackupZipEntrySize[]): BackupFailure | null {
   let total = 0;
