@@ -34,3 +34,5 @@ npm start
 ```
 
 网页上查看票根示意：启动后打开 `/dev/tickets`。浅色加 `?scheme=light`，深色加 `?scheme=dark`。
+
+之后打包的 APK 文件名用 `huishou-<versionName>-vc<versionCode>-arm64.apk`（例 `huishou-0.1.0-vc16-arm64.apk`）。GitHub Release 的标题用「回首」。包名仍是 `com.leonxgp.guanyue`。
