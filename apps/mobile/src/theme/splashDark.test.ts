@@ -85,7 +85,7 @@ describe('深色冷启动不闪白（P5-8）', () => {
     const config = splash![1];
     expect(config.backgroundColor).toBe('#F4EFE4');
     expect(config.image).toBe('./assets/images/splash-icon.png');
-    expect(config.imageWidth).toBe(200);
+    expect(config.imageWidth).toBe(132);
     expect(config.resizeMode).toBe('contain');
     expect(config.dark).toEqual({
       backgroundColor: '#232E28',

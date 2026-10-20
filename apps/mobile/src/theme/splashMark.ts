@@ -1,5 +1,5 @@
 /** 与 app.json 里 expo-splash-screen 的 imageWidth 相同。 */
-export const SPLASH_MARK_WIDTH = 200;
+export const SPLASH_MARK_WIDTH = 132;
 
 /** 「正在打开…」与标志的间距。字号不封顶，间距不跟着放大。 */
 export const BOOT_CAPTION_GAP = 16;

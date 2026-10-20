@@ -250,7 +250,7 @@ function Boot({ label, onImageLoad, onImageError }: { label: string; onImageLoad
       <View style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center' }]}>
         <View style={{ width: '100%', alignItems: 'center' }}>
           <View style={{ width: mark.width }}>
-            {/* 启动标志是字号规则的例外：固定 200dp，不随系统字号放大。 */}
+            {/* 启动标志是字号规则的例外：固定 132dp，不随系统字号放大。 */}
             <Image
               accessibilityLabel="回首"
               fadeDuration={0}
