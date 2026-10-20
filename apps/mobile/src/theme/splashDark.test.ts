@@ -146,6 +146,9 @@ describe('深色冷启动不闪白（P5-8）', () => {
     expect(boot).toContain('marginTop: BOOT_CAPTION_GAP');
     expect(boot).toContain('numberOfLines={1}');
     expect(boot).toContain('useType(13)');
+    expect(boot).toContain('accessibilityLabel="回首"');
+    expect(boot).not.toContain('票根');
+    expect(boot).not.toContain('手账');
     expect(boot).toContain('fadeDuration={0}');
     expect(boot).toContain('onLoad={onImageLoad}');
     expect(boot).toContain('onError={onImageError}');

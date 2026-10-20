@@ -19,7 +19,7 @@ export default function TicketDemoScreen() {
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, paddingHorizontal: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ fontSize: 29, lineHeight: 38, fontWeight: '700', color: palette.text }}>票根</Text>
+          <Text style={{ fontSize: 29, lineHeight: 38, fontWeight: '700', color: palette.text }}>回首</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <SchemeButton label="浅色" selected={scheme === 'light'} onPress={() => setScheme('light')} palette={palette} />
             <SchemeButton label="深色" selected={scheme === 'dark'} onPress={() => setScheme('dark')} palette={palette} />
