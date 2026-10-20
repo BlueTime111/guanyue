@@ -49,6 +49,8 @@ export {
   sliceTimeline,
 } from './timeline.ts';
 
+export { clampSloganInput, DEFAULT_SHARE_SLOGAN, saveSlogan, SHARE_SLOGAN_MAX_WIDTH, shareSloganFromBackup, sloganGraphemeHalves, sloganWidth } from './slogan.ts';
+
 export type { BackupErrorCode, BackupFailure, BackupFile, BackupResult, BackupZipEntrySize, ParsedAutoBackupName } from './backup.ts';
 export {
   AUTO_BACKUP_KEEP,

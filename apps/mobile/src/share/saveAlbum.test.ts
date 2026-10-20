@@ -37,6 +37,10 @@ const mockPlatform = {
   select: (options: { android?: unknown; default?: unknown }) => options.android ?? options.default,
 };
 
+jest.mock('expo-sqlite', () => ({
+  useSQLiteContext: () => ({ getFirstAsync: async () => null }),
+}));
+
 jest.mock('react-native-view-shot', () => ({
   captureRef: (node: unknown, options: CaptureOptions) => mockCaptureRef(node, options),
 }));

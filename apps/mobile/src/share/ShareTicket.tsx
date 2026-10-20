@@ -1,4 +1,4 @@
-import { WORK_TYPE_LABEL, type WorkType } from '@guanyue/shared';
+import { DEFAULT_SHARE_SLOGAN, WORK_TYPE_LABEL, saveSlogan, type WorkType } from '@guanyue/shared';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -31,6 +31,7 @@ import {
   mixHex,
   shareCanvasMetrics,
 } from '@/share/canvas';
+import { SHARE_BRAND_DOT_GAP_PX, shareFooterLayout } from '@/share/brandLayout';
 import { sharePerforationXs, shareTicketOutline } from '@/share/outline';
 import type { ShareBodyLayout } from '@/share/truncate';
 import type { Palette } from '@/theme/palette';
@@ -135,6 +136,7 @@ export function ShareTicket({
   onImageLoad,
   onImageError,
   imageEpoch = 0,
+  slogan = DEFAULT_SHARE_SLOGAN,
 }: {
   palette: Palette;
   title: string;
@@ -152,6 +154,8 @@ export function ShareTicket({
   onImageError?: (slotKey: string) => void;
   /** 重试时加一，让图片重新挂载并再等一轮 onLoad。 */
   imageEpoch?: number;
+  /** 已经按保存规则整理过。空字符串只画「回首」。 */
+  slogan?: string;
 }) {
   const [titleLines, setTitleLines] = useState(1);
   const [stubHeight, setStubHeight] = useState(SHARE_STUB_HEIGHT_PX);
@@ -166,6 +170,16 @@ export function ShareTicket({
     stubHeight,
   });
   const typeLabel = WORK_TYPE_LABEL[type];
+  const brandSlogan = saveSlogan(slogan);
+  const dateLine = `${date}  ${clock}`;
+  const footer = shareFooterLayout(dateLine, brandSlogan);
+  const brandText = {
+    color: palette.shareBrand,
+    fontFamily: 'sans-serif',
+    fontSize: SHARE_BRAND_FONT_PX,
+    lineHeight: SHARE_BRAND_FONT_PX,
+    letterSpacing: SHARE_BRAND_TRACKING_PX,
+  } as const;
 
   return (
     <View testID="share-canvas" style={{ width: SHARE_CANVAS_WIDTH_PX, height: metrics.height, backgroundColor: palette.shareMat }}>
@@ -234,18 +248,27 @@ export function ShareTicket({
       })}
       <View testID="share-stub" style={{ position: 'absolute', left: 0, width: SHARE_CANVAS_WIDTH_PX, top: metrics.stubTop, height: stubHeight }}>
         <ShareTear palette={palette} />
-        <Text {...locked} style={{ position: 'absolute', left: SHARE_MARGIN_PX, top: SHARE_STUB_DATE_TOP_PX, color: palette.text, fontSize: 40, lineHeight: SHARE_STUB_DATE_LINE_PX, fontWeight: '700' }}>{`${date}  ${clock}`}</Text>
+        <Text testID="share-date" {...locked} style={{ position: 'absolute', left: SHARE_MARGIN_PX, top: SHARE_STUB_DATE_TOP_PX, color: palette.text, fontSize: 40, lineHeight: SHARE_STUB_DATE_LINE_PX, fontWeight: '700' }}>{dateLine}</Text>
         <Text
+          testID="share-meta"
           {...locked}
           onTextLayout={(event) => {
             const next = SHARE_STUB_HEIGHT_PX + Math.max(0, event.nativeEvent.lines.length - 1) * SHARE_STUB_LINE_PX;
             setStubHeight((current) => (current === next ? current : next));
           }}
-          style={{ position: 'absolute', left: SHARE_MARGIN_PX, right: 200, top: SHARE_STUB_META_TOP_PX, color: palette.text2, fontSize: 30, lineHeight: SHARE_STUB_LINE_PX }}>
+          style={{ position: 'absolute', left: SHARE_MARGIN_PX, right: footer.metaRight, top: SHARE_STUB_META_TOP_PX, color: palette.text2, fontSize: 30, lineHeight: SHARE_STUB_LINE_PX }}>
           {`${title} · ${typeLabel}`}
         </Text>
-        <View testID="share-brand" style={{ position: 'absolute', right: SHARE_MARGIN_PX, top: SHARE_BRAND_TOP_PX, height: SHARE_BRAND_BLOCK_PX, justifyContent: 'center' }}>
-          <Text {...locked} style={{ color: palette.shareBrand, fontFamily: 'sans-serif', fontSize: SHARE_BRAND_FONT_PX, lineHeight: SHARE_BRAND_FONT_PX, fontWeight: '500', letterSpacing: SHARE_BRAND_TRACKING_PX }}>回首</Text>
+        <View testID="share-brand" style={{ position: 'absolute', right: SHARE_MARGIN_PX, top: SHARE_BRAND_TOP_PX, height: SHARE_BRAND_BLOCK_PX, maxWidth: footer.brandMaxWidth, justifyContent: 'center', alignItems: 'flex-end' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', maxWidth: footer.brandMaxWidth }}>
+            <Text testID="share-brand-name" {...locked} style={{ ...brandText, fontWeight: '500' }}>回首</Text>
+            {brandSlogan ? (
+              <>
+                <Text {...locked} style={{ ...brandText, marginHorizontal: SHARE_BRAND_DOT_GAP_PX, letterSpacing: 0, fontWeight: '400' }}>·</Text>
+                <Text testID="share-brand-slogan" {...locked} numberOfLines={1} ellipsizeMode="tail" style={{ ...brandText, flexShrink: 1, fontWeight: '400' }}>{brandSlogan}</Text>
+              </>
+            ) : null}
+          </View>
         </View>
       </View>
     </View>

@@ -30,6 +30,7 @@ jest.mock('@/images/frame', () => {
 });
 
 const { SHARE_BEFORE_STUB_PX, SHARE_BRAND_BLOCK_PX, SHARE_BRAND_FONT_PX, SHARE_BRAND_TOP_PX, SHARE_BRAND_TRACKING_PX, SHARE_MARGIN_PX, shareCanvasMetrics } = require('./canvas');
+const { SHARE_BRAND_CLEARANCE_PX, SHARE_BRAND_DOT_GAP_PX, shareFooterLayout } = require('./brandLayout');
 
 /** build_v2.py 的 LONG。标题「哆啦」一行；这段超过 8 行，截断后 fullInApp。 */
 const LONG_NOTE =
@@ -231,7 +232,7 @@ describe('分享图 A 竖版票根', () => {
     expect(frames.map((frame: { props: { resizeMode: string } }) => frame.props.resizeMode)).toEqual(['cover', 'cover', 'cover', 'cover']);
   });
 
-  it('页脚只有回首：右距等于日期左距，垂直落在两行日期中间', () => {
+  it('页脚是回首加落款：右距等于日期左距，垂直落在两行日期中间', () => {
     const tree = renderTicket({
       title: '哆啦',
       note: '',
@@ -241,6 +242,7 @@ describe('分享图 A 竖版票根', () => {
     const stub = tree.root.findByProps({ testID: 'share-stub' });
     const joined = textsUnder(stub).join('');
     expect(joined).toContain('回首');
+    expect(joined).toContain('拾忆');
     expect(joined).not.toContain('票根手账');
     expect(joined).not.toContain('手账');
     expect(joined).not.toContain('阅');
@@ -249,9 +251,15 @@ describe('分享图 A 竖版票根', () => {
     expect(brand.props.style.top).toBe(SHARE_BRAND_TOP_PX);
     expect(brand.props.style.height).toBe(SHARE_BRAND_BLOCK_PX);
     expect(brand.props.style.justifyContent).toBe('center');
-    const label = brand.findByType('Text');
-    expect(label.props.children).toBe('回首');
-    expect(label.props.style).toMatchObject({
+    const name = brand.findByProps({ testID: 'share-brand-name' });
+    const slogan = brand.findByProps({ testID: 'share-brand-slogan' });
+    expect(name.props.children).toBe('回首');
+    expect(name.props.allowFontScaling).toBe(false);
+    expect(slogan.props.allowFontScaling).toBe(false);
+    expect(slogan.props.children).toBe('拾忆');
+    expect(slogan.props.numberOfLines).toBe(1);
+    expect(slogan.props.ellipsizeMode).toBe('tail');
+    expect(name.props.style).toMatchObject({
       color: '#676C66',
       fontFamily: 'sans-serif',
       fontSize: SHARE_BRAND_FONT_PX,
@@ -259,15 +267,74 @@ describe('分享图 A 竖版票根', () => {
       letterSpacing: SHARE_BRAND_TRACKING_PX,
       lineHeight: SHARE_BRAND_FONT_PX,
     });
+    expect(slogan.props.style).toMatchObject({
+      color: '#676C66',
+      fontFamily: 'sans-serif',
+      fontWeight: '400',
+      letterSpacing: SHARE_BRAND_TRACKING_PX,
+    });
+    const dot = brand.findAll((node: { type: string; props: { children?: string } }) => node.type === 'Text' && node.props.children === '·')[0];
+    expect(dot.props.style.marginHorizontal).toBe(SHARE_BRAND_DOT_GAP_PX);
+    expect(dot.props.style.color).toBe('#676C66');
     expect(SHARE_BRAND_FONT_PX).toBe(39);
     expect(SHARE_BRAND_TRACKING_PX).toBeCloseTo(5.85);
     const source = require('node:fs').readFileSync(require('node:path').join(process.cwd(), 'src/share/ShareTicket.tsx'), 'utf8');
     expect(source).not.toContain('票根手账');
     expect(source).not.toContain('手账');
     expect(source).not.toContain('>阅<');
+    expect(source).toContain("fontFamily: 'sans-serif'");
+    expect(source).not.toContain('fontFamily: SERIF, fontSize: SHARE_BRAND_FONT_PX');
   });
 
-  it('深色页脚回首用 #8E968F', () => {
+  it('空落款只有回首，没有中点', () => {
+    const tree = renderTicket({
+      title: '哆啦',
+      note: '',
+      slogan: '',
+      layout: { lines: [], fullInApp: false },
+      images: [],
+    });
+    const brand = tree.root.findByProps({ testID: 'share-brand' });
+    expect(brand.findByProps({ testID: 'share-brand-name' }).props.children).toBe('回首');
+    expect(brand.findAll((node: { type: string; props: { children?: string } }) => node.type === 'Text' && node.props.children === '·')).toHaveLength(0);
+    expect(brand.findAll((node: { props: { testID?: string } }) => node.props.testID === 'share-brand-slogan')).toHaveLength(0);
+  });
+
+  it('360dp 上 8 个全角落款和长分类不盖住日期', () => {
+    const date = '2025年12月30日';
+    const clock = '23:59';
+    const slogan = '一二三四五六七八';
+    const title = '夜航船用来检查落款会不会压住日期和很长的分类名';
+    const tree = renderTicket({
+      title,
+      type: 'SERIES',
+      date,
+      clock,
+      slogan,
+      note: '',
+      layout: { lines: [], fullInApp: false },
+      images: [],
+    });
+    const dateLine = `${date}  ${clock}`;
+    const layout = shareFooterLayout(dateLine, slogan, 1080);
+    expect(layout.canvasWidth).toBe(1080);
+    expect(layout.ellipsized).toBe(true);
+    expect(layout.brandMaxWidth + layout.dateWidth + SHARE_BRAND_CLEARANCE_PX + SHARE_MARGIN_PX * 2).toBeLessThanOrEqual(1080 + 0.01);
+    const dateNode = tree.root.findByProps({ testID: 'share-date' });
+    expect(dateNode.props.children).toBe(dateLine);
+    expect(dateNode.props.numberOfLines).toBeUndefined();
+    expect(dateNode.props.ellipsizeMode).toBeUndefined();
+    const meta = tree.root.findByProps({ testID: 'share-meta' });
+    expect(meta.props.children).toBe(`${title} · 剧集`);
+    expect(meta.props.numberOfLines).toBeUndefined();
+    expect(meta.props.style.right).toBe(layout.metaRight);
+    expect(layout.metaRight).toBeGreaterThanOrEqual(SHARE_MARGIN_PX + SHARE_BRAND_CLEARANCE_PX);
+    const brand = tree.root.findByProps({ testID: 'share-brand' });
+    expect(brand.props.style.maxWidth).toBe(layout.brandMaxWidth);
+    expect(brand.findByProps({ testID: 'share-brand-slogan' }).props.ellipsizeMode).toBe('tail');
+  });
+
+  it('深色页脚整行用 #8E968F', () => {
     let tree: any;
     TR.act(() => {
       tree = TR.create(createElement(ShareTicket, {
@@ -281,8 +348,10 @@ describe('分享图 A 竖版票根', () => {
         images: [],
       }));
     });
-    const label = tree.root.findByProps({ testID: 'share-brand' }).findByType('Text');
-    expect(label.props.style.color).toBe('#8E968F');
+    const brand = tree.root.findByProps({ testID: 'share-brand' });
+    const colors = brand.findAll((node: { type: string }) => node.type === 'Text').map((node: { props: { style: { color: string } } }) => node.props.style.color);
+    expect(colors.length).toBeGreaterThan(0);
+    expect(new Set(colors)).toEqual(new Set(['#8E968F']));
     expect(darkPalette.shareBrand).toBe('#8E968F');
     expect(lightPalette.shareBrand).toBe('#676C66');
   });

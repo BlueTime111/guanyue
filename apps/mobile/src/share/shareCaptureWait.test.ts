@@ -4,6 +4,10 @@ import { createElement } from 'react';
 type CaptureOptions = { width: number; height: number };
 const mockCaptureRef = jest.fn(async (_node: unknown, _options: CaptureOptions) => 'file:///tmp/share.png');
 
+jest.mock('expo-sqlite', () => ({
+  useSQLiteContext: () => ({ getFirstAsync: async () => null }),
+}));
+
 jest.mock('react-native-view-shot', () => ({
   captureRef: (node: unknown, options: CaptureOptions) => mockCaptureRef(node, options),
 }));

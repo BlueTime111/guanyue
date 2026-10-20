@@ -1,5 +1,6 @@
 import type { ImageSize } from './aspect.ts';
 import { countGraphemes } from './grapheme.ts';
+import { shareSloganFromBackup } from './slogan.ts';
 import { isWorkType, type Entry, type Work, type WorkType } from './types.ts';
 
 export const BACKUP_SCHEMA_VERSION = 2;
@@ -12,6 +13,11 @@ export interface BackupFile {
   exportedAt: number;
   works: Work[];
   entries: Entry[];
+  /**
+   * 分享落款。缺省表示默认「拾忆」。空字符串表示页脚只有「回首」。
+   * 不升 schema：旧版解析时会丢掉不认识的字段，仍能导入。
+   */
+  shareSlogan?: string;
 }
 
 export type BackupErrorCode =
@@ -217,9 +223,17 @@ export function parseBackup(raw: string, files?: ReadonlySet<string>): BackupRes
     entries.push(checked.entry);
   }
 
+  const shareSlogan = 'shareSlogan' in parsed ? shareSloganFromBackup(parsed.shareSlogan) : undefined;
   return {
     ok: true,
-    backup: { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: parsed.exportedAt, works, entries },
+    backup: {
+      app: 'guanyue',
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      exportedAt: parsed.exportedAt,
+      works,
+      entries,
+      ...(shareSlogan !== undefined ? { shareSlogan } : {}),
+    },
   };
 }
 

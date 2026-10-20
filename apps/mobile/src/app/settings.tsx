@@ -1,6 +1,8 @@
 import {
   BACKUP_SCHEMA_VERSION,
+  DEFAULT_SHARE_SLOGAN,
   exportFileName,
+  saveSlogan,
   formatDateTime,
   type BackupFile,
 } from '@guanyue/shared';
@@ -28,6 +30,8 @@ import { leave, tryEnter } from '@/ui/reentry';
 import { useDataSignal } from '@/db/signal';
 import { nowMs } from '@/lib/id';
 import { OPEN_SOURCE_NOTICES } from '@/legal/notices';
+import { ShareSloganSettings } from '@/share/ShareSloganSettings';
+import { readShareSlogan, writeShareSlogan } from '@/share/sloganStore';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
@@ -55,6 +59,11 @@ export default function SettingsScreen() {
   const [bad, setBad] = useState<string | null>(null);
   const [watchlog, setWatchlog] = useState(false);
   const [licenseOpen, setLicenseOpen] = useState(false);
+  const [slogan, setSlogan] = useState(DEFAULT_SHARE_SLOGAN);
+  const [sloganOpen, setSloganOpen] = useState(false);
+  const [sloganDraft, setSloganDraft] = useState(DEFAULT_SHARE_SLOGAN);
+  const sloganOpenRef = useRef(false);
+  sloganOpenRef.current = sloganOpen;
   const version = Constants.expoConfig?.version ?? '0.1.0';
 
   const refresh = useCallback(async () => {
@@ -62,6 +71,9 @@ export default function SettingsScreen() {
     setEntries(await countEntries(db));
     const exported = await getMeta(db, 'lastExportAt');
     setLastExport(exported ? Number(exported) : null);
+    const nextSlogan = await readShareSlogan(db);
+    setSlogan(nextSlogan);
+    if (!sloganOpenRef.current) setSloganDraft(nextSlogan);
     setAutos(await listAutoBackups(backupDirectory()));
   }, [db]);
 
@@ -85,7 +97,7 @@ export default function SettingsScreen() {
         return;
       }
       const stamp = nowMs();
-      const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: entriesForExport(library.entries, images) };
+      const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: entriesForExport(library.entries, images), shareSlogan: await readShareSlogan(db) };
       const json = JSON.stringify(file);
       const filename = exportFileName(stamp, timeZone);
       const accepted = await confirmLargeBackup(estimateBackupBytes(json, images), askLargeExport);
@@ -197,6 +209,7 @@ export default function SettingsScreen() {
           exportedAt: nowMs(),
           works: library.works,
           entries: entriesForExport(library.entries, currentImages),
+          shareSlogan: await readShareSlogan(db),
         };
         try {
           await writeAutoBackup(backupDirectory(), file, new Date(), currentImages);
@@ -213,6 +226,7 @@ export default function SettingsScreen() {
       let revised = false;
       try {
         await replaceLibrary(db, pending.backup.works, pending.backup.entries);
+        await writeShareSlogan(db, pending.backup.shareSlogan ?? DEFAULT_SHARE_SLOGAN, nowMs());
         committed = true;
         await promoteIncoming(nextPaths);
         await bumpImageCacheRevision(db, nowMs());
@@ -292,7 +306,28 @@ export default function SettingsScreen() {
         </Group>
         <Text style={{ marginTop: 10, color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
         <Text style={{ color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>备份文件是可读的明文，请妥善保管。</Text>
-        <View style={{ marginTop: 16, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ marginTop: 16 }}>
+          <ShareSloganSettings
+            saved={slogan}
+            open={sloganOpen}
+            draft={sloganDraft}
+            onOpen={() => {
+              setSloganDraft(slogan);
+              setSloganOpen(true);
+            }}
+            onDraft={(value) => {
+              setSloganDraft(value);
+              const next = saveSlogan(value);
+              if (next === slogan) return;
+              void writeShareSlogan(db, next, nowMs()).then(setSlogan);
+            }}
+            onReset={() => {
+              setSloganDraft(DEFAULT_SHARE_SLOGAN);
+              void writeShareSlogan(db, DEFAULT_SHARE_SLOGAN, nowMs()).then(setSlogan);
+            }}
+          />
+        </View>
+        <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ color: palette.text3, fontSize: px(12) }}>关于 · 回首</Text>
           <Text style={{ color: palette.text3, fontSize: px(12) }}>版本 {version}</Text>
         </View>

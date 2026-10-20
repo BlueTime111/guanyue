@@ -324,3 +324,27 @@ test('同一张图被两条记录引用时整份恢复失败', () => {
     assert.equal(parsed.message, '备份里有重复的数据');
   }
 });
+
+test('旧备份没有落款时仍是 schema 2，新字段可有可无', () => {
+  const oldBackup = parseBackup(file({ schemaVersion: 2 }));
+  assert.equal(oldBackup.ok, true);
+  if (oldBackup.ok) {
+    assert.equal(oldBackup.backup.schemaVersion, 2);
+    assert.equal(oldBackup.backup.shareSlogan, undefined);
+  }
+  const withSlogan = parseBackup(file({ schemaVersion: 2, shareSlogan: '  春风又绿  ' }));
+  assert.equal(withSlogan.ok, true);
+  if (withSlogan.ok) {
+    assert.equal(withSlogan.backup.schemaVersion, 2);
+    assert.equal(withSlogan.backup.shareSlogan, '春风又绿');
+  }
+  const empty = parseBackup(file({ schemaVersion: 2, shareSlogan: '   ' }));
+  assert.equal(empty.ok, true);
+  if (empty.ok) assert.equal(empty.backup.shareSlogan, '');
+  const ignored = parseBackup(file({ schemaVersion: 2, shareSlogan: 12 }));
+  assert.equal(ignored.ok, true);
+  if (ignored.ok) assert.equal(ignored.backup.shareSlogan, undefined);
+  const tooWide = parseBackup(file({ schemaVersion: 2, shareSlogan: '一二三四五六七八九' }));
+  assert.equal(tooWide.ok, true);
+  if (tooWide.ok) assert.equal(tooWide.backup.shareSlogan, '一二三四五六七八');
+});

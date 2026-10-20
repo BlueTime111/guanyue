@@ -16,6 +16,7 @@ import { createId } from '@/lib/id';
 import { sharePngFileName } from '@/share/name';
 import { saveToGallery } from '@/share/gallery';
 import { ShareTicket } from '@/share/ShareTicket';
+import { useShareSlogan } from '@/share/sloganStore';
 import { shareClipboardText, sharePreviewAccessibilityLabel } from '@/share/text';
 import { layoutShareBody, type ShareBodyLayout } from '@/share/truncate';
 import { useTheme } from '@/theme/Theme';
@@ -182,6 +183,7 @@ function SharePreviewBody({
   const [saveBusy, setSaveBusy] = useState(false);
   const [slowPreview, setSlowPreview] = useState(false);
   const [slowCapture, setSlowCapture] = useState(false);
+  const slogan = useShareSlogan();
   const clock = formatClock(recordedAt, timeZone);
   const date = formatDate(recordedAt, now, timeZone);
   const when = formatDateTime(recordedAt, now, timeZone);
@@ -204,7 +206,7 @@ function SharePreviewBody({
   const readyRef = useRef(ready);
   readyRef.current = ready;
   const imageKey = images.join('\n');
-  const captureKey = `${scheme}\n${title}\n${type}\n${note}\n${recordedAt}\n${imageKey}`;
+  const captureKey = `${scheme}\n${title}\n${type}\n${note}\n${recordedAt}\n${imageKey}\n${slogan}`;
   const seenCapture = useRef(captureKey);
   const seenNote = useRef(note);
   const seenImages = useRef(imageKey);
@@ -498,6 +500,7 @@ function SharePreviewBody({
       imageRevision={imageRevision}
       onMeasure={listen && layout == null && note.trim() ? measure : undefined}
       imageEpoch={loadAttempt}
+      slogan={slogan}
       onImageLoad={
         listen && layout
           ? (key: string) => {
