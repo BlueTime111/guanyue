@@ -23,6 +23,7 @@ export function ShareSloganSettings({
   onDraft,
   onCommit,
   onReset,
+  commitRef,
 }: {
   saved: string;
   open: boolean;
@@ -31,6 +32,8 @@ export function ShareSloganSettings({
   onDraft: (value: string) => void;
   onCommit?: (value: string) => void;
   onReset: () => void;
+  /** 设置页卸载时调用，和失焦、提交走同一个 finish。 */
+  commitRef?: { current: (() => void) | null };
 }) {
   const { palette } = useTheme();
   const px = usePx();
@@ -85,6 +88,8 @@ export function ShareSloganSettings({
     if (next !== latestRef.current) push(next, latestRef.current);
     onCommit?.(next);
   }
+
+  if (commitRef) commitRef.current = finish;
 
   return (
     <View style={{ marginBottom: 24 }}>

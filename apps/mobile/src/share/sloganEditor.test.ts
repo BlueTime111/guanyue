@@ -143,4 +143,22 @@ describe('分享落款设置', () => {
     pasted.root.findByType('TextInput').props.onChangeText('一二三四五六七八九');
     expect(onDraft).toHaveBeenLastCalledWith('一二三四五六七八');
   });
+
+  it('离开页面和失焦同一条收口，半截拼音不会原样提交', () => {
+    const onCommit = jest.fn();
+    const commitRef = { current: null as null | (() => void) };
+    const tree = render({ draft: '拾忆', onCommit, commitRef });
+    tree.root.findByType('TextInput').props.onChangeText('拾n');
+    expect(onCommit).not.toHaveBeenCalled();
+    commitRef.current?.();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith('拾忆');
+
+    const settings = readFileSync(join(process.cwd(), 'src/app/settings.tsx'), 'utf8');
+    const at = settings.indexOf('if (!sloganOpenRef.current) return;');
+    const cleanup = settings.slice(at, at + 160);
+    expect(cleanup).toContain('commitSloganRef.current?.()');
+    expect(cleanup).not.toContain('sloganDraftRef');
+    expect(cleanup).not.toContain('writeShareSlogan');
+  });
 });

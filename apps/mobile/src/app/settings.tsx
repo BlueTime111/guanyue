@@ -66,6 +66,7 @@ export default function SettingsScreen() {
   sloganOpenRef.current = sloganOpen;
   const sloganDraftRef = useRef(sloganDraft);
   sloganDraftRef.current = sloganDraft;
+  const commitSloganRef = useRef<(() => void) | null>(null);
   const version = Constants.expoConfig?.version ?? '0.1.0';
 
   const refresh = useCallback(async () => {
@@ -91,8 +92,8 @@ export default function SettingsScreen() {
 
   useEffect(() => () => {
     if (!sloganOpenRef.current) return;
-    void writeShareSlogan(db, sloganDraftRef.current, nowMs(), false);
-  }, [db]);
+    commitSloganRef.current?.();
+  }, []);
 
   async function exportCurrent() {
     if (!tryEnter(exporting)) return;
@@ -321,6 +322,7 @@ export default function SettingsScreen() {
             saved={slogan}
             open={sloganOpen}
             draft={sloganDraft}
+            commitRef={commitSloganRef}
             onOpen={() => {
               setSloganDraft(slogan);
               setSloganOpen(true);
