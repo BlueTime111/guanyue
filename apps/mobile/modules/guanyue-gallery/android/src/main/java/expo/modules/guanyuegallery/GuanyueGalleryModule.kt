@@ -49,7 +49,7 @@ class GuanyueGalleryModule : Module() {
 
     // 首次启动调用。只搬本 App 自己写入的图。单张失败就留在原处，不弹权限框。
     AsyncFunction("migrateOwnedAlbum") {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@AsyncFunction
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@AsyncFunction null
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
       val resolver = context.contentResolver
       val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
