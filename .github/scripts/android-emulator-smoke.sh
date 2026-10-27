@@ -97,6 +97,55 @@ tap_desc() {
   tap_xy "$xy"
 }
 
+# 目录格子的名字在不可点的 TextView 上，要点外层卡片。
+tap_row() {
+  local xy
+  refresh_ui || return 1
+  xy=$(python3 "$UI" row "$DUMP" "$1" 2>/dev/null) || return 1
+  tap_xy "$xy"
+}
+
+# 列表项在屏幕外时 uiautomator 看不到。每次只滑一小段，避免一步滑过目标。
+scroll_until() {
+  local tries="$1"
+  shift
+  local i
+  for i in $(seq 1 "$tries"); do
+    if screen_ok -q "$@"; then
+      return 0
+    fi
+    adb shell input swipe 540 1600 540 1120 420 || true
+    sleep 0.45
+  done
+  screen_ok -q "$@"
+}
+
+# 详情按记录时间倒序。10 月 15 日那条是拨快时钟存的，会压在后写的长正文上面。
+# 不能点屏幕上第一颗「记录操作」。
+tap_note_more() {
+  local needle="$1" i xy y
+  for i in $(seq 1 8); do
+    refresh_ui || return 1
+    xy=$(python3 "$ROOT/.github/scripts/entry_more.py" "$DUMP" "$needle" 2>/dev/null || true)
+    if [[ -n "$xy" ]]; then
+      y="${xy##* }"
+      if [[ "$y" -ge 180 && "$y" -le 2200 ]]; then
+        tap_xy "$xy"
+        return 0
+      fi
+      if [[ "$y" -lt 180 ]]; then
+        adb shell input swipe 540 800 540 1600 280 || true
+      else
+        adb shell input swipe 540 1700 540 800 280 || true
+      fi
+    else
+      adb shell input swipe 540 1700 540 800 280 || true
+    fi
+    sleep 0.45
+  done
+  return 1
+}
+
 ime_shown() {
   local dump
   dump=$(adb shell dumpsys input_method 2>/dev/null | tr -d '\r' || true)
@@ -314,9 +363,15 @@ start_activity() {
     wait_boot || return 1
   fi
   if [[ ! -f "$OUT/logcat.pid" ]] || ! kill -0 "$(cat "$OUT/logcat.pid")" 2>/dev/null; then
+    if [[ "$comp" == "$CONTROL_PKG/"* ]]; then
+      reinstall_if_missing "$CONTROL_PKG" "$OUT/force-dark-control.apk" || true
+    else
+      reinstall_if_missing "$PKG" "$APP_APK" || true
+    fi
     adb shell am start -n "$comp" >/dev/null
     return
   fi
+  local repaired=0
   for i in $(seq 1 30); do
     mark=$(wc -c <"$OUT/logcat-full.txt" 2>/dev/null || echo 0)
     adb shell am start -n "$comp" >/dev/null 2>&1 || true
@@ -325,11 +380,14 @@ start_activity() {
 import sys
 path, mark, comp = sys.argv[1], int(sys.argv[2] or "0"), sys.argv[3]
 try:
-    data = open(path, encoding="utf-8", errors="replace").read()
+    with open(path, "rb") as handle:
+        handle.seek(max(0, mark))
+        tail = handle.read().decode("utf-8", "replace")
 except OSError:
     sys.exit(0)
 code = None
-for line in data[mark:].splitlines():
+# mark 来自 wc -c，是字节偏移。整文件按字符切片会在中文 logcat 上跳过刚写入的 result code。
+for line in tail.splitlines():
     if comp not in line or "result code=" not in line:
         continue
     try:
@@ -343,7 +401,17 @@ PY
     if [[ -n "${code:-}" && "$code" -ge 0 ]]; then
       return 0
     fi
-    if (( i % 5 == 0 )); then
+    if [[ "${code:-}" == "-92" && "$repaired" == 0 ]]; then
+      repaired=1
+      if [[ "$comp" == "$CONTROL_PKG/"* ]]; then
+        reinstall_if_missing "$CONTROL_PKG" "$OUT/force-dark-control.apk" || true
+      else
+        reinstall_if_missing "$PKG" "$APP_APK" || true
+      fi
+    fi
+    if (( i % 4 == 0 )); then
+      refresh_ui || true
+      dismiss_anr
       log "还没拉起 $comp（result ${code:-无}）"
     fi
     sleep 0.8
@@ -494,6 +562,21 @@ theme_suffix() {
 FORCE_DARK_STATE=0
 ADB_ROOTED=0
 CONTROL_PKG=com.leonxgp.forcedarkcontrol
+APP_APK=""
+
+# adb root 之后偶发「Invalid packageName」，am start 一直返回 -92。包不在就再装一次。
+reinstall_if_missing() {
+  local pkg="$1" apk="$2"
+  if adb shell pm path "$pkg" >/dev/null 2>&1; then
+    return 0
+  fi
+  if [[ -z "$apk" || ! -f "$apk" ]]; then
+    return 1
+  fi
+  log "重新安装 $pkg"
+  adb install -r -d "$apk" >>"$OUT/steps.log" 2>&1 || return 1
+  adb shell pm path "$pkg" >/dev/null 2>&1
+}
 
 wait_boot() {
   adb wait-for-device
@@ -555,6 +638,9 @@ shot_control() {
     return 1
   fi
   for i in $(seq 1 20); do
+    refresh_ui || true
+    # 开机后 System UI 的 ANR 会盖住对照页。先关掉再认 CONTROL。
+    dismiss_anr
     if splash_only; then
       sleep 0.4
       continue
@@ -1125,7 +1211,16 @@ shoot_rest() {
   fi
   wait_screen 8 "我的作品" || true
   tap "时间线" || mark_fail "点不开时间线 ($suffix)"
-  if ! wait_screen 12 "SmokeNote"; then
+  # 插图记录更新，会排在 SmokeNote 前面，扁列表先看不见它。
+  local try
+  for try in 1 2 3 4 5 6 7 8; do
+    if screen_ok -q "SmokeNote"; then
+      break
+    fi
+    adb shell input swipe 540 1800 540 900 280 || true
+    sleep 0.35
+  done
+  if ! screen_ok -q "SmokeNote"; then
     mark_fail "时间线没有刚保存的记录 ($suffix)"
     capture "FAIL-timeline-${suffix}" || true
     printf 'FAIL %s\n' "timeline-${suffix}" >>"$OUT/checks.txt"
@@ -1397,6 +1492,8 @@ shoot_font_pass() {
   back_key
   wait_screen 8 "我的作品" || true
   tap "时间线" || mark_fail "${tag} 点不开时间线"
+  # 2× 时前面的插图记录比一屏高，SmokeNote 在扁列表下面。标题在列表外，滑完还在。
+  scroll_until 16 "SmokeNote" || true
   shot_if "timeline-light-${tag}" "时间线" "SmokeNote" || mark_fail "${tag} 时间线不对"
   shoot_filter_sheet "light-${tag}" || true
   shoot_oct15_stub "light-${tag}" || true
@@ -1711,6 +1808,546 @@ PY
   } >>"$OUT/meta.txt"
 }
 
+push_gallery() {
+  local wide="$ROOT/.github/scripts/fixtures/wide-3000x2000.jpg"
+  local tall="$ROOT/.github/scripts/fixtures/tall-800x1200.jpg"
+  if [[ ! -f "$wide" || ! -f "$tall" ]]; then
+    mark_fail "仓库里没有测试图"
+    return 1
+  fi
+  adb shell mkdir -p /sdcard/DCIM/Camera >/dev/null 2>&1 || true
+  adb push "$wide" /sdcard/DCIM/Camera/guanyue-wide.jpg >/dev/null || return 1
+  adb push "$tall" /sdcard/DCIM/Camera/guanyue-tall.jpg >/dev/null || return 1
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/guanyue-wide.jpg >/dev/null 2>&1 || true
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/guanyue-tall.jpg >/dev/null 2>&1 || true
+  sleep 1
+}
+
+focus_line() {
+  adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep -m1 mCurrentFocus || true
+}
+
+# 「添加图片」在第二张缩略图下面，常常在「保存记录」挡住的区域之外。
+# 只滑一次不够，而且滑的时候按钮可能还在屏外，uiautomator 不会把它写进 dump。
+tap_add_image() {
+  local try xy y
+  for try in $(seq 1 8); do
+    refresh_ui || return 1
+    xy=$(python3 "$UI" "$DUMP" "添加图片" 2>/dev/null || true)
+    if [[ -n "$xy" ]]; then
+      y="${xy##* }"
+      if [[ "$y" -ge 220 && "$y" -le 2160 ]]; then
+        tap_xy "$xy"
+        return 0
+      fi
+      if [[ "$y" -lt 220 ]]; then
+        adb shell input swipe 280 900 280 1500 450 || true
+      else
+        adb shell input swipe 280 1500 280 700 450 || true
+      fi
+    else
+      adb shell input swipe 280 1500 280 700 450 || true
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+# 相册选择器有时和本应用在同一个任务里，mCurrentFocus 一直带着包名，
+# 脚本看不见「离开再回来」。图已经回到记录页（出现「删除第 N 张」且选择器已关）就算选上了。
+gallery_returned() {
+  local want="$1"
+  python3 "$UI" contains "$DUMP" "删除第 ${want} 张图片" "保存记录" >/dev/null 2>&1 || return 1
+  python3 -c 'import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+open_picker = any("photopicker" in (node.attrib.get("package") or "") or (node.attrib.get("package") or "") == "com.google.android.providers.media.module" for node in root.iter("node"))
+raise SystemExit(0 if open_picker else 1)' "$DUMP" && return 1
+  return 0
+}
+
+pick_gallery_once() {
+  local want="$1" i xy focus saw_other=0
+  for i in $(seq 1 12); do
+    sleep 0.45
+    focus=$(focus_line)
+    if [[ "$focus" != *"$PKG"* ]]; then
+      saw_other=1
+    fi
+    if [[ "$saw_other" == 1 && "$focus" == *"$PKG"* ]]; then
+      return 0
+    fi
+    refresh_ui || true
+    if gallery_returned "$want"; then
+      return 0
+    fi
+    # 第三张缩略图在保存按钮下面，dump 里没有「删除第 N 张」，但选择器已经关了。
+    # 这时再点会点到表单，不要当成还在相册里。
+    if python3 "$UI" contains "$DUMP" "保存记录" "substr:删除第" >/dev/null 2>&1 \
+      && ! python3 -c 'import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+open_picker = any("photopicker" in (node.attrib.get("package") or "") or (node.attrib.get("package") or "") == "com.google.android.providers.media.module" for node in root.iter("node"))
+raise SystemExit(0 if open_picker else 1)' "$DUMP"; then
+      adb shell input swipe 540 1600 540 1000 360 || true
+      sleep 0.4
+      if gallery_returned "$want"; then
+        return 0
+      fi
+      continue
+    fi
+    xy=$(python3 "$ROOT/.github/scripts/picker_tap.py" "$DUMP" "$i" 2>/dev/null || true)
+    if [[ -n "$xy" ]]; then
+      tap_xy "$xy"
+    fi
+  done
+  return 1
+}
+
+add_image_record() {
+  local note="$1" count="$2" i
+  if ! tap "添加记录"; then
+    mark_fail "点不开添加记录（$note）"
+    return 1
+  fi
+  if ! wait_screen 12 "保存记录" "写一句话"; then
+    mark_fail "记录页没打开（$note）"
+    return 1
+  fi
+  tap_desc "写一句话，选填" || true
+  sleep 0.2
+  adb shell input text "$note" || { mark_fail "没写上 $note"; return 1; }
+  hide_keyboard
+  sleep 0.3
+  for i in $(seq 1 "$count"); do
+    if ! tap_add_image; then
+      mark_fail "找不到添加图片（$note 第 $i 张）"
+      capture "FAIL-picker-$note-$i" || true
+      return 1
+    fi
+    if ! pick_gallery_once "$i"; then
+      mark_fail "相册没选上（$note 第 $i 张）"
+      capture "FAIL-picker-$note-$i" || true
+      back_key || true
+      return 1
+    fi
+  done
+  hide_keyboard
+  if [[ "$count" == 3 ]]; then
+    local try
+    for try in 1 2 3 4 5; do
+      if screen_ok -q "上移" "下移" "添加图片"; then
+        break
+      fi
+      adb shell input swipe 540 1700 540 900 280 || true
+      sleep 0.35
+    done
+    shot_if "record-form-3-images" "上移" "下移" "添加图片" "substr:删除第" || mark_fail "三张图的记录表单不对"
+  fi
+  if ! tap "保存记录"; then
+    mark_fail "没能保存 $note"
+    return 1
+  fi
+  if ! wait_screen 18 "Frieren" "$note" "记录足迹"; then
+    mark_fail "保存 $note 后详情没有这条记录"
+    capture "FAIL-saved-$note" || true
+    return 1
+  fi
+}
+
+go_home() {
+  local i
+  for i in 1 2 3 4 5 6; do
+    if screen_ok -q "我的作品" && ! screen_ok -q "保存记录" && ! screen_ok -q "放弃修改？" && ! screen_ok -q "复制文字"; then
+      return 0
+    fi
+    if screen_ok -q "放弃修改？"; then
+      tap "放弃" || true
+      sleep 0.3
+      continue
+    fi
+    if screen_ok -q "复制文字"; then
+      tap "关闭" || back_key
+      sleep 0.3
+      continue
+    fi
+    # 时间线是底栏页。先按返回会直接退出应用，后面就点不到「作品」。
+    if screen_ok -q "时间线" && ! screen_ok -q "我的作品"; then
+      tap "作品" || true
+      sleep 0.4
+      continue
+    fi
+    hide_keyboard
+    back_key
+  done
+  tap "作品" || true
+  screen_ok -q "我的作品"
+}
+
+open_frieren() {
+  go_home || true
+  tap "作品" || true
+  wait_screen 8 "我的作品" || true
+  tap "Frieren" || return 1
+  wait_screen 12 "记录足迹" "添加记录"
+}
+
+open_share_preview() {
+  local suffix="$1"
+  tap_desc "记录操作" || return 1
+  sleep 0.4
+  shot_if "entry-menu-${suffix}" "分享" "编辑" "删除" || mark_fail "记录菜单顺序不对 ($suffix)"
+  tap "分享" || return 1
+  if ! wait_screen 12 "分享预览" "复制文字" "关闭"; then
+    mark_fail "分享预览没出现 ($suffix)"
+    capture "FAIL-share-preview-${suffix}" || true
+    return 1
+  fi
+  shot_if "share-preview-${suffix}" "分享预览" "分享" "复制文字" || return 1
+  tap "关闭" || back_key
+  sleep 0.3
+}
+
+shoot_v04_images() {
+  push_gallery || return 1
+  open_frieren || { mark_fail "插图流程进不了详情"; return 1; }
+  add_image_record OnePic 1 || return 1
+  add_image_record ThreePic 3 || return 1
+  shot_if "detail-light-images" "Frieren" "OnePic" "ThreePic" "记录足迹" || mark_fail "浅色详情插图不对"
+  back_key
+  wait_screen 8 "我的作品" || true
+  tap "时间线" || mark_fail "浅色插图进不了时间线"
+  if ! wait_screen 12 "OnePic" "ThreePic"; then
+    mark_fail "浅色时间线没有插图记录"
+    capture "FAIL-timeline-light-images" || true
+  else
+    shot_if "timeline-light-images" "时间线" "OnePic" "ThreePic" || mark_fail "浅色时间线插图不对"
+  fi
+  open_frieren || return 1
+  open_share_preview light || mark_fail "浅色分享预览没打开"
+  go_home || true
+}
+
+shoot_v04_views() {
+  local suffix="$1"
+  open_frieren || { mark_fail "插图截图进不了详情 ($suffix)"; return 1; }
+  if ! screen_ok -q "Frieren" "记录足迹"; then
+    mark_fail "详情页头不对 ($suffix)"
+    capture "FAIL-detail-${suffix}-images" || true
+  elif ! screen_ok -q "OnePic"; then
+    # 2× 时 Oct15 和三张图把 OnePic 顶出第一屏。作品名在列表里，滑下去后不会和 OnePic 同时留下。
+    scroll_until 16 "OnePic" || true
+    if screen_ok -q "OnePic"; then
+      shot_if "detail-${suffix}-images" "OnePic" || mark_fail "详情插图不对 ($suffix)"
+    else
+      mark_fail "详情插图不对 ($suffix)"
+      capture "FAIL-detail-${suffix}-images" || true
+    fi
+  else
+    shot_if "detail-${suffix}-images" "Frieren" "记录足迹" "OnePic" || mark_fail "详情插图不对 ($suffix)"
+  fi
+  back_key
+  wait_screen 8 "我的作品" || true
+  tap "时间线" || { mark_fail "进不了时间线 ($suffix)"; return 1; }
+  # 标题「时间线」在列表外。只滑到 OnePic 出现，不要固定滑一次把目标滑走。
+  scroll_until 16 "OnePic" || true
+  shot_if "timeline-${suffix}-images" "时间线" "OnePic" || mark_fail "时间线插图不对 ($suffix)"
+  if [[ "$suffix" == "dark" ]]; then
+    open_frieren || return 1
+    open_share_preview dark || mark_fail "深色分享预览没打开"
+  fi
+  go_home || true
+}
+
+png_file() {
+  python3 -c 'import sys; raise SystemExit(0 if open(sys.argv[1],"rb").read(8).startswith(b"\x89PNG\r\n\x1a\n") else 1)' "$1"
+}
+
+pull_share_png() {
+  local dest="$OUT/share-long.png" uri rel
+  rm -f "$dest"
+  # 文件名是「观阅-分享-….png」，logcat 里的 URI 做了百分号编码。
+  # 旧路径 cache/guanyue-share.png 不存在；cat 的报错写进文件后不能当成图。
+  uri=$(adb logcat -d -t 8000 | tr -d '\r' | grep 'GuanyueSmoke SHARE_PNG' | tail -1 | sed 's/.*SHARE_PNG //')
+  rel=$(python3 -c 'import sys, urllib.parse; uri=sys.argv[1]; path=urllib.parse.unquote(uri); print(path.split("/cache/",1)[-1] if "/cache/" in path else "")' "$uri" 2>/dev/null || true)
+  if [[ -n "$rel" ]]; then
+    adb exec-out run-as "$PKG" cat "cache/$rel" >"$dest" 2>/dev/null || true
+    if png_file "$dest"; then
+      return 0
+    fi
+  fi
+  rm -f "$dest"
+  rel=$(adb shell run-as "$PKG" ls cache 2>/dev/null | tr -d '\r' | grep '\.png$' | tail -1 || true)
+  if [[ -n "$rel" ]]; then
+    adb exec-out run-as "$PKG" cat "cache/$rel" >"$dest" 2>/dev/null || true
+  fi
+  png_file "$dest"
+}
+
+shoot_long_share() {
+  local i
+  open_frieren || return 1
+  tap "添加记录" || return 1
+  wait_screen 12 "保存记录" || return 1
+  tap_desc "写一句话，选填" || true
+  # 每行够长，即使回车没进输入框，按分享画布宽度折行也会超过 8 行。
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    adb shell input text "Line${i}xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" || true
+    adb shell input keyevent 66 || true
+  done
+  hide_keyboard
+  tap "保存记录" || return 1
+  if ! wait_screen 18 "Frieren" "substr:Line1" "记录足迹"; then
+    mark_fail "长正文没有保存"
+    capture "FAIL-long-note" || true
+    return 1
+  fi
+  tap_note_more "Line1" || { mark_fail "长正文那条没有点开记录操作"; capture "FAIL-long-note-more" || true; return 1; }
+  tap "分享" || return 1
+  if ! wait_screen 15 "分享预览" "全文见 App" "复制文字"; then
+    mark_fail "长正文分享没有截断提示"
+    capture "FAIL-share-long" || true
+    return 1
+  fi
+  shot_if "share-preview-long" "分享预览" "全文见 App" "复制文字" "分享" || mark_fail "长正文预览不对"
+  tap "分享" || { mark_fail "预览里点不了分享"; return 1; }
+  sleep 1.6
+  if ! pull_share_png; then
+    mark_fail "没有拉到分享长图"
+    return 1
+  fi
+  if python3 "$ROOT/.github/scripts/png_width.py" "$OUT/share-long.png" >>"$OUT/steps.log"; then
+    printf 'PASS %s\n' "share-long-width-1080" >>"$OUT/checks.txt"
+    log "分享长图宽 1080"
+  else
+    mark_fail "分享长图宽度不是 1080"
+    printf 'FAIL %s\n' "share-long-width" >>"$OUT/checks.txt"
+    return 1
+  fi
+  back_key
+  sleep 0.4
+  back_key
+  go_home || true
+}
+
+# API 34 不允许把主存储根目录交给应用。警告还在时点 USE THIS FOLDER 没有用。
+# 文件夹名字在不可点的 TextView 上，要点卡片。Download 同样被系统拒绝，先进 Documents。
+saf_blocked() {
+  python3 "$UI" contains "$DUMP" "substr:choose another folder" >/dev/null 2>&1
+}
+
+saf_open_allowed_dir() {
+  tap_row "Documents" || tap_row "文档" || tap_row "Download" || tap_row "下载" || return 1
+  sleep 0.45
+}
+
+saf_make_folder() {
+  local xy
+  refresh_ui || return 1
+  xy=$(python3 "$UI" "$DUMP" "CREATE NEW FOLDER" 2>/dev/null || python3 "$UI" "$DUMP" "新建文件夹" 2>/dev/null || python3 "$UI" desc "$DUMP" "New folder" 2>/dev/null || true)
+  if [[ -z "$xy" ]]; then
+    return 1
+  fi
+  tap_xy "$xy"
+  sleep 0.6
+  adb shell input text 'GuanyueSmoke' || true
+  sleep 0.3
+  tap "OK" || tap "确定" || tap "CREATE" || tap "创建" || adb shell input keyevent 66 >/dev/null || true
+  sleep 0.7
+}
+
+dump_has_picker() {
+  python3 -c 'import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+raise SystemExit(0 if any((node.attrib.get("package") or "") == "com.google.android.documentsui" for node in root.iter("node")) else 1)' "$1"
+}
+
+picker_open() {
+  dump_has_picker "$DUMP"
+}
+
+# 确认目录授权，并等到「备份已导出」。选中按钮后不要立刻返回，否则第二次乱点会把提示条拖没。
+saf_export() {
+  local label xy i tapped blocked_tries=0 blind_dir=0 focus
+  for i in $(seq 1 24); do
+    refresh_ui || return 1
+    dismiss_anr
+    # 提示条只有 4 秒。导出成功后设置页会留下「上次导出」，dump 来不及赶上提示条时认这个。
+    if python3 "$UI" contains "$DUMP" "备份已导出" >/dev/null 2>&1 \
+      || python3 "$UI" contains "$DUMP" "substr:上次导出" >/dev/null 2>&1; then
+      return 0
+    fi
+    if ! picker_open; then
+      # --windows 有时只写出状态栏，目录选择器的像素在、节点不在。
+      # 焦点已经在 DocumentsUI 时，再抓当前窗口；还是没有，就按这台 1080x2400
+      # 模拟器的格子点：先 Documents（根目录被系统拒绝），下一轮再点底部确认。
+      focus=$(focus_line)
+      if [[ "$focus" == *documentsui* ]]; then
+        if adb shell uiautomator dump /sdcard/uidump-focus.xml >/dev/null 2>&1 \
+          && adb pull /sdcard/uidump-focus.xml "$OUT/uidump-focus.xml" >/dev/null 2>&1 \
+          && dump_has_picker "$OUT/uidump-focus.xml"; then
+          cp "$OUT/uidump-focus.xml" "$DUMP"
+          log "saf: 当前窗口 dump 补上了目录选择器"
+        else
+          if [[ "$blind_dir" -eq 0 ]]; then
+            log "saf: dump 没有选择器，点 Documents"
+            adb shell input tap 296 1216 >/dev/null || true
+            blind_dir=1
+            sleep 1.0
+          else
+            log "saf: dump 没有选择器，点确认文件夹"
+            adb shell input tap 540 2274 >/dev/null || true
+            sleep 0.8
+          fi
+          continue
+        fi
+      else
+        sleep 0.45
+        continue
+      fi
+    fi
+    if saf_blocked; then
+      # 选择器还没出现时的空等不计入这里，避免还没点进 Documents 就耗尽次数。
+      blocked_tries=$((blocked_tries + 1))
+      if [[ "$blocked_tries" -le 3 ]]; then
+        saf_open_allowed_dir || true
+      elif [[ "$blocked_tries" -eq 4 ]]; then
+        saf_make_folder || saf_open_allowed_dir || true
+      else
+        tap_row "GuanyueSmoke" || saf_open_allowed_dir || true
+      fi
+      sleep 0.35
+      continue
+    fi
+    tapped=0
+    for label in "使用此文件夹" "USE THIS FOLDER" "ALLOW" "Allow" "允许"; do
+      xy=$(python3 "$UI" "$DUMP" "$label" 2>/dev/null || true)
+      if [[ -n "$xy" ]]; then
+        tap_xy "$xy"
+        tapped=1
+        sleep 0.5
+        break
+      fi
+    done
+    if [[ "$tapped" == 0 ]]; then
+      saf_open_allowed_dir || true
+      sleep 0.35
+    fi
+  done
+  return 1
+}
+
+shoot_backup_roundtrip() {
+  go_home || true
+  tap "更多" || { mark_fail "备份前进不了更多"; return 1; }
+  tap "数据与备份" || { mark_fail "备份前进不了数据页"; return 1; }
+  wait_screen 10 "导出备份" || { mark_fail "备份页没打开"; return 1; }
+  tap "导出备份" || { mark_fail "点不了导出备份"; return 1; }
+  sleep 1.2
+  if ! saf_export; then
+    mark_fail "没有看到备份已导出"
+    capture "FAIL-backup-exported" || true
+    back_key || true
+    return 1
+  fi
+  # saf_export 已经确认导出成功。再按 shot_if 等 12 轮会把 4 秒提示条等没，并记成失败。
+  refresh_ui || true
+  capture "backup-exported" || true
+  printf 'PASS %s\n' "backup-exported" >>"$OUT/checks.txt"
+  log "ok backup-exported"
+  log "清空应用数据后再恢复"
+  adb shell pm clear "$PKG" >/dev/null
+  sleep 0.6
+  start_activity "$ACT" || { mark_fail "清空后没有启动"; return 1; }
+  # 空库首页不渲染「更多」。时间线标题栏始终有「更多」，从那里进备份页。
+  if ! wait_screen 24 "我的作品"; then
+    mark_fail "清空后首页没出现"
+    capture "FAIL-backup-home" || true
+    return 1
+  fi
+  if ! screen_ok -q "更多"; then
+    tap "时间线" || { mark_fail "清空后进不了时间线"; capture "FAIL-backup-home" || true; return 1; }
+    if ! wait_screen 12 "时间线" "更多"; then
+      mark_fail "清空后时间线没有更多"
+      capture "FAIL-backup-home" || true
+      return 1
+    fi
+  fi
+  local nav
+  for nav in 1 2 3 4 5; do
+    tap "更多" || true
+    sleep 0.35
+    if tap "数据与备份"; then
+      break
+    fi
+    back_key
+    sleep 0.3
+  done
+  if ! wait_screen 10 "从备份恢复"; then
+    mark_fail "清空后进不了备份页"
+    capture "FAIL-backup-home" || true
+    return 1
+  fi
+  tap "从备份恢复" || { mark_fail "清空后点不了从备份恢复"; capture "FAIL-backup-restore" || true; return 1; }
+  sleep 1.2
+  local i
+  for i in 1 2 3 4 5 6; do
+    if screen_ok -q "替换并恢复"; then
+      break
+    fi
+    tap_row "Documents" || tap_row "文档" || tap_row "Download" || tap_row "下载" || true
+    sleep 0.45
+    tap_row "GuanyueSmoke" || true
+    sleep 0.4
+    tap_row "观阅" || true
+    sleep 0.6
+  done
+  if ! wait_screen 14 "替换并恢复"; then
+    mark_fail "没有打开恢复确认"
+    capture "FAIL-backup-restore" || true
+    return 1
+  fi
+  shot_if "backup-restore-confirm" "替换并恢复" "取消" || true
+  tap "替换并恢复" || return 1
+  if ! wait_screen 20 "Frieren"; then
+    mark_fail "恢复后没有原来的作品"
+    capture "FAIL-backup-restored" || true
+    return 1
+  fi
+  go_home || true
+  shot_if "home-restored" "我的作品" "Frieren" || mark_fail "恢复后首页不对"
+}
+
+shoot_v04_share_and_backup() {
+  set_night no || true
+  cold_start light || { mark_fail "分享备份前冷启动失败"; return 1; }
+  shoot_long_share || return 1
+  shoot_backup_roundtrip || return 1
+}
+
+
+assert_a48_permissions() {
+  # vc4 是旧基线。A48 只核对这次安装包，对照 vc5 已有的三项。
+  if [[ "${SMOKE_LABEL:-}" == "vc4" ]]; then
+    return 0
+  fi
+  local dump line extra=0
+  dump=$(adb shell dumpsys package "$PKG" | tr -d '\r' || true)
+  : >"$OUT/a48-permissions.txt"
+  while IFS= read -r line; do
+    printf '%s\n' "$line" >>"$OUT/a48-permissions.txt"
+    case "$line" in
+      *android.permission.INTERNET*|*android.permission.VIBRATE*|*DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION*) ;;
+      *android.permission.*|*com.leonxgp.guanyue.*)
+        extra=1
+        mark_fail "A48 多了权限: $line"
+        ;;
+    esac
+  done < <(printf '%s\n' "$dump" | awk '/requested permissions:/{flag=1; next} /install permissions:/{flag=0} flag && NF { print }')
+  if [[ "$extra" == 0 ]]; then
+    printf 'PASS %s\n' "A48-no-new-dangerous-permissions" >>"$OUT/checks.txt"
+    log "A48 权限与 vc5 一致"
+  fi
+}
+
 main() {
   local apk
   apk="${APK:-}"
@@ -1723,6 +2360,7 @@ main() {
   fi
   log "install $apk"
   adb install -r -d "$apk" | tee -a "$OUT/steps.log"
+  assert_a48_permissions
   if ! bash "$ROOT/.github/scripts/build-force-dark-control.sh" "$OUT/force-dark-control.apk" >>"$OUT/steps.log" 2>&1; then
     mark_fail "对照包没有编出来"
     exit 1
@@ -1732,6 +2370,9 @@ main() {
     exit 1
   fi
   ensure_root || exit 1
+  APP_APK="$apk"
+  reinstall_if_missing "$PKG" "$APP_APK" || mark_fail "root 之后观阅包不在"
+  reinstall_if_missing "$CONTROL_PKG" "$OUT/force-dark-control.apk" || mark_fail "root 之后对照包不在"
   adb shell settings put global hide_error_dialogs 1 || true
   adb shell wm size 1080x2400
   adb shell wm density 420
@@ -1747,13 +2388,17 @@ main() {
 
   apply_font_scale 1.0 light || exit 1
   pass_create "$(theme_suffix light)"
+  shoot_v04_images || mark_fail "浅色插图流程没有走完"
   pass_existing dark "$(theme_suffix dark)"
+  shoot_v04_views dark || mark_fail "深色插图截图没有走完"
   pass_existing forcedark "$(theme_suffix forcedark)" || mark_fail "forcedark 这一组没有完成"
   shoot_filled_paper 1 1.0 || true
   shoot_filled_paper 13 1.3 || true
   shoot_filled_paper 2 2.0 || true
   shoot_font_pass fontmax 2.0
+  shoot_v04_views light-fontmax || mark_fail "两倍字号插图截图没有走完"
   apply_font_scale 1.0 restore || mark_fail "没能把字号设回 1.0"
+  shoot_v04_share_and_backup || mark_fail "分享长图或备份恢复没有走完"
 
   finish_logcat
   if [[ "$FAIL" != 0 ]]; then

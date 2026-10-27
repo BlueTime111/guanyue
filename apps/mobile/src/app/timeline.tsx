@@ -1,34 +1,36 @@
-import { TIMELINE_FETCH_SIZE, WORK_TYPE_LABEL, WORK_TYPES, formatDate, pageFromFetch, zonedParts, type WorkType } from '@guanyue/shared';
+import { TIMELINE_FETCH_SIZE, categoryFilterItems, formatClock, formatDate, pageFromFetch, zonedParts } from '@guanyue/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCategoryCatalog, useCategoryReady } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { DateHeader, EmptyMark, TimelineTicket } from '@/components/rows';
-import { AnchoredMenu, RadioRow, Sheet, useAnchor } from '@/components/ui';
-import { getMeta, queryTimeline, setMeta, type TimelineItem } from '@/db/repository';
+import { ActionSheet, AnchoredMenu, Dialog, RadioRow, Sheet, useAnchor, useToast } from '@/components/ui';
+import { entryDeletePreview, entryMenuCaption } from '@/copy/dialogs';
+import { deleteEntry, getMeta, queryTimeline, readImageCacheRevision, setMeta, type TimelineItem } from '@/db/repository';
+import { imageContentRevision } from '@/images/uriRevision';
+import { removeImages } from '@/images/files';
+import { SharePreview } from '@/share/SharePreview';
 import { useDataSignal } from '@/db/signal';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { armTimelineReset, beginTimelineRefresh, canLoadEarlier, finishTimelineReset, loadTimelineFirst, timelineShowsSpinner } from '@/list/timelineRefresh';
 import { mergeIfCurrent } from '@/list/timelineMerge';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import { APP_BAR_BASE, structuralSize } from '@guanyue/shared';
 
-type Filter = 'ALL' | WorkType;
-
 type Row =
   | { kind: 'date'; key: string; label: string; year?: string; date: string }
   | { kind: 'entry'; key: string; item: TimelineItem };
 
-function isFilter(value: string | null): value is Filter {
-  return value === 'ALL' || value === 'MANGA' || value === 'MOVIE' || value === 'SERIES';
-}
-
 export default function TimelineScreen() {
   const db = useSQLiteContext();
+  const categories = useCategoryCatalog();
+  const catalogReady = useCategoryReady();
   const version = useDataSignal();
   const { palette } = useTheme();
   const { now, timeZone } = usePhoneTime();
@@ -37,44 +39,82 @@ export default function TimelineScreen() {
   const titleType = useType(29, 38);
   const subType = useType(14, 20);
   const px = usePx();
+  const toast = useToast();
   const reduceMotion = useReduceMotion();
-  const [filter, setFilter] = useState<Filter>('ALL');
+  const [filter, setFilter] = useState('ALL');
+  const filterItems = categoryFilterItems(categories);
   const [items, setItems] = useState<TimelineItem[]>([]);
+  const [imageGeneration, setImageGeneration] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [cursor, setCursor] = useState<{ recordedAt: number; id: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [sheet, setSheet] = useState(false);
+  const [menuItem, setMenuItem] = useState<TimelineItem | null>(null);
+  const [confirmItem, setConfirmItem] = useState<TimelineItem | null>(null);
+  const [shareItem, setShareItem] = useState<TimelineItem | null>(null);
+  const [busy, setBusy] = useState(false);
   const more = useAnchor();
   const listRef = useRef<FlatList<Row>>(null);
   const listBox = useRef<View>(null);
   const scrollY = useRef(0);
   const cardRefs = useRef<Record<string, View | null>>({});
   const request = useRef(0);
+  const pendingReset = useRef(false);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const appliedFilter = useRef(filter);
 
   useEffect(() => {
+    if (!catalogReady) return;
     let cancel = false;
     getMeta(db, 'timelineType').then((value) => {
-      if (!cancel && isFilter(value)) setFilter(value);
+      if (cancel || !value) return;
+      const allowed = categoryFilterItems(categories).some((item) => item.id === value);
+      if (allowed) setFilter(value);
+      else if (value !== 'ALL') {
+        setFilter('ALL');
+        void setMeta(db, 'timelineType', 'ALL', Date.now(), false);
+      }
     });
     return () => {
       cancel = true;
     };
-  }, [db, version]);
+  }, [db, version, catalogReady, categories]);
 
   const loadFirst = useCallback(async () => {
     const token = request.current + 1;
     request.current = token;
-    setLoading(true);
+    pendingReset.current = armTimelineReset(pendingReset.current, appliedFilter.current, filter);
+    appliedFilter.current = filter;
+    const loadedCount = itemsRef.current.length;
+    if (beginTimelineRefresh(loadedCount).showSpinner) setLoading(true);
+    setRefreshing(true);
     setLoadingMore(false);
-    const fetched = await queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit: TIMELINE_FETCH_SIZE });
-    if (request.current !== token) return;
-    const page = pageFromFetch(fetched);
-    setItems(page.items);
-    setHasMore(page.hasMore);
-    setCursor(page.nextCursor);
-    setLoading(false);
+    try {
+      const page = await loadTimelineFirst({
+        loadedCount,
+        token,
+        isCurrent: () => request.current === token,
+        query: (limit) => queryTimeline(db, { type: filter === 'ALL' ? null : filter, cursor: null, limit }),
+      });
+      if (!page) return;
+      setImageGeneration(await readImageCacheRevision(db));
+      setItems(page.items);
+      setHasMore(page.hasMore);
+      setCursor(page.nextCursor);
+      setLoading(false);
+      const reset = finishTimelineReset(pendingReset.current, true);
+      pendingReset.current = reset.pending;
+      if (reset.scrollToTop) {
+        setExpanded(new Set());
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }
+    } finally {
+      if (request.current === token) setRefreshing(false);
+    }
   }, [db, filter]);
 
   useEffect(() => {
@@ -84,7 +124,7 @@ export default function TimelineScreen() {
   useFocusEffect(useCallback(() => () => setExpanded(new Set()), []));
 
   async function loadMore() {
-    if (!hasMore || !cursor || loadingMore) return;
+    if (!canLoadEarlier({ refreshing, hasMore, loadingMore, hasCursor: cursor != null })) return;
     const token = request.current;
     const pageCursor = cursor;
     const pageType = filter === 'ALL' ? null : filter;
@@ -101,10 +141,10 @@ export default function TimelineScreen() {
     }
   }
 
-  async function choose(next: Filter) {
+  async function choose(next: string) {
     setFilter(next);
     setSheet(false);
-    await setMeta(db, 'timelineType', next, Date.now());
+    await setMeta(db, 'timelineType', next, Date.now(), false);
   }
 
   const rows: Row[] = [];
@@ -140,7 +180,22 @@ export default function TimelineScreen() {
     });
   }
 
-  const filterLabel = filter === 'ALL' ? '全部' : WORK_TYPE_LABEL[filter];
+  async function removeEntry() {
+    if (!confirmItem || busy) return;
+    setBusy(true);
+    try {
+      const paths = await deleteEntry(db, confirmItem.id);
+      await removeImages(paths);
+      setConfirmItem(null);
+      toast({ tone: 'ok', message: '已删除' });
+    } catch {
+      toast({ tone: 'err', message: '没有删除，请再试一次' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const filterLabel = filterItems.find((item) => item.id === filter)?.label ?? '全部';
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
@@ -169,7 +224,7 @@ export default function TimelineScreen() {
           <Icon name="more" size={22} color={palette.text2} />
         </Pressable>
       </View>
-      {loading ? (
+      {timelineShowsSpinner(loading, items.length) ? (
         <ActivityIndicator color={palette.accent} style={{ marginTop: 48 }} />
       ) : items.length === 0 ? (
         <EmptyMark
@@ -209,10 +264,14 @@ export default function TimelineScreen() {
                   type={item.item.type}
                   recordedAt={item.item.recordedAt}
                   note={item.item.note}
+                  images={item.item.images}
+                  imageSizes={item.item.imageSizes}
+                  imageRevision={imageContentRevision(imageGeneration, item.item.updatedAt)}
                   timeZone={timeZone}
                   expanded={expanded.has(item.item.id)}
                   onToggle={(next) => toggle(item.item.id, next)}
                   onOpen={() => router.push(`/work/${item.item.workId}`)}
+                  onMore={() => setMenuItem(item.item)}
                 />
               </View>
             )
@@ -222,8 +281,8 @@ export default function TimelineScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="加载更早的记录"
-                accessibilityState={{ busy: loadingMore, disabled: loadingMore }}
-                disabled={loadingMore}
+                accessibilityState={{ busy: loadingMore, disabled: loadingMore || refreshing }}
+                disabled={loadingMore || refreshing}
                 onPress={() => void loadMore()}
                 style={{ marginHorizontal: 16, marginTop: 8, height: 48, borderRadius: 14, backgroundColor: palette.accentSoft, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}>
                 {loadingMore ? <ActivityIndicator color={palette.accent} /> : (
@@ -244,16 +303,58 @@ export default function TimelineScreen() {
         />
         </View>
       )}
-      <Sheet visible={sheet} title="只看这类记录" onClose={() => setSheet(false)}>
-        {(['ALL', ...WORK_TYPES] as const).map((item) => {
-          const label = item === 'ALL' ? '全部' : WORK_TYPE_LABEL[item];
-          const selected = filter === item;
-          return (
-            <RadioRow key={item} label={label} selected={selected} onPress={() => void choose(item)} />
-          );
-        })}
+      <Sheet visible={sheet} title="只看这类记录" scroll onClose={() => setSheet(false)}>
+        {filterItems.map((item) => (
+          <RadioRow key={item.id} label={item.label} selected={filter === item.id} onPress={() => void choose(item.id)} />
+        ))}
       </Sheet>
       <AnchoredMenu pin="end" visible={more.open} anchor={more.anchor} onClose={() => more.setOpen(false)} items={[{ label: '数据与备份', icon: 'db', onPress: () => router.push('/settings') }]} />
+      <ActionSheet
+        visible={menuItem != null && confirmItem == null && shareItem == null}
+        caption={menuItem ? entryMenuCaption(formatDate(menuItem.recordedAt, now, timeZone), formatClock(menuItem.recordedAt, timeZone)) : ''}
+        onClose={() => setMenuItem(null)}
+        items={[
+          { label: '分享', icon: 'share', onPress: () => menuItem && setShareItem(menuItem) },
+          { label: '编辑', icon: 'pen', onPress: () => menuItem && router.push(`/entry/${menuItem.id}`) },
+          { label: '删除', icon: 'trash', danger: true, onPress: () => menuItem && setConfirmItem(menuItem) },
+        ]}
+      />
+      {shareItem ? (
+      <SharePreview
+        key={shareItem.id}
+        visible
+        onClose={() => setShareItem(null)}
+        title={shareItem.title}
+        type={shareItem.type}
+        note={shareItem.note}
+        recordedAt={shareItem.recordedAt}
+        images={shareItem.images}
+        imageSizes={shareItem.imageSizes}
+        imageRevision={imageContentRevision(imageGeneration, shareItem.updatedAt)}
+      />
+      ) : null}
+      <Dialog
+        visible={confirmItem != null}
+        title="删除这条记录？"
+        icon="trash"
+        iconTone="danger"
+        body="删除后无法恢复。"
+        cancelLabel="取消"
+        confirmLabel="删除"
+        danger
+        busy={busy}
+        a11yBusyLabel="正在删除"
+        onCancel={() => setConfirmItem(null)}
+        onConfirm={() => void removeEntry()}>
+        {confirmItem ? (
+          <View style={{ marginTop: 12, borderRadius: 12, backgroundColor: palette.surface2, paddingVertical: 10, paddingHorizontal: 12 }}>
+            <Text style={{ textAlign: 'center', color: palette.text, fontSize: px(12), lineHeight: px(16), fontWeight: '600' }}>
+              {formatDate(confirmItem.recordedAt, now, timeZone)} {formatClock(confirmItem.recordedAt, timeZone)}
+            </Text>
+            <Text numberOfLines={2} ellipsizeMode="tail" style={{ marginTop: 4, textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(18) }}>{entryDeletePreview(confirmItem.note)}</Text>
+          </View>
+        ) : null}
+      </Dialog>
     </View>
   );
 }

@@ -5,7 +5,7 @@ export const SPLASH_MARK_WIDTH = 132;
 export const BOOT_CAPTION_GAP = 16;
 
 /** splash-icon.png 与 splash-icon-dark.png 的像素尺寸，两张一致。 */
-export const SPLASH_MARK_SOURCE = { width: 526, height: 259 };
+export const SPLASH_MARK_SOURCE = { width: 1024, height: 1024 };
 
 export function splashMarkSize(): { width: number; height: number } {
   return {

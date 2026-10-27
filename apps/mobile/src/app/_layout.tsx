@@ -1,7 +1,7 @@
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
 import * as SplashScreen from 'expo-splash-screen';
-import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
+import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -9,6 +9,7 @@ import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { readBootQuery } from '@/lib/bootQuery';
+import { CategoryProvider } from '@/category/provider';
 import { BottomNav } from '@/components/BottomNav';
 import { PrimaryButton, ToastProvider } from '@/components/ui';
 import { initDatabase } from '@/db/migrate';
@@ -36,6 +37,57 @@ function installWebOutlineReset() {
 
 installWebOutlineReset();
 
+async function openDatabase(db: SQLiteDatabase) {
+  await initDatabase(db);
+  try {
+    const { listAllImagePaths } = await import('@/db/repository');
+    const { sweepStartupImages } = await import('@/images/files');
+    await sweepStartupImages(await listAllImagePaths(db));
+  } catch {
+    // 清扫失败不挡住打开。迁移失败时不会走到这里。
+  }
+}
+
+/** 首屏画出来之后再搬相册。不挡住打开；失败只记日志，下次再试。 */
+function AlbumMigrate() {
+  const db = useSQLiteContext();
+  useEffect(() => {
+    let cancel = false;
+    void import('@/share/albumMigrate')
+      .then(({ migrateAlbumOnLaunch }) => {
+        if (cancel) return;
+        return migrateAlbumOnLaunch(db);
+      })
+      .catch((error: unknown) => {
+        console.warn('相册搬家失败', error);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [db]);
+  return null;
+}
+
+function ImageSizeBackfill() {
+  const db = useSQLiteContext();
+  useEffect(() => {
+    let cancel = false;
+    void (async () => {
+      try {
+        const { backfillImageSizes } = await import('@/images/backfill');
+        if (cancel) return;
+        await backfillImageSizes(db);
+      } catch {
+        // 补宽高失败不挡住已经打开的界面。展示时缺尺寸按 16:9。
+      }
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [db]);
+  return null;
+}
+
 function WebOutlineReset() {
   useEffect(() => {
     installWebOutlineReset();
@@ -53,7 +105,7 @@ function ErrorFallback({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg, paddingHorizontal: 24, paddingBottom: insets.bottom + 16 }}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ textAlign: 'center', fontSize: 16, fontWeight: '700', color: palette.text }}>观阅遇到问题，没能打开</Text>
+        <Text style={{ textAlign: 'center', fontSize: 16, fontWeight: '700', color: palette.text }}>回首遇到问题，没能打开</Text>
         <View style={{ marginTop: 20 }}>
           <PrimaryButton compact label="重新打开" onPress={() => { void retry(); }} />
         </View>
@@ -112,7 +164,10 @@ export default function RootLayout() {
               <DbErrorBoundary onFailure={hideSplash.onFailure}>
                 {boot.error ? <InjectedFault kind={boot.error} /> : null}
                 <Suspense fallback={<Boot label="正在打开…" onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError} />}>
-                  <SQLiteProvider databaseName="guanyue.db" onInit={initDatabase} useSuspense>
+                  <SQLiteProvider databaseName="guanyue.db" onInit={openDatabase} useSuspense>
+                    <ImageSizeBackfill />
+                    <AlbumMigrate />
+                    <CategoryProvider>
                     <Ready>
                       <Seed enabled={boot.seed} onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError}>
                         <ToastProvider>
@@ -120,6 +175,7 @@ export default function RootLayout() {
                         </ToastProvider>
                       </Seed>
                     </Ready>
+                    </CategoryProvider>
                   </SQLiteProvider>
                 </Suspense>
               </DbErrorBoundary>
@@ -199,7 +255,7 @@ function Boot({ label, onImageLoad, onImageError }: { label: string; onImageLoad
           <View style={{ width: mark.width }}>
             {/* 启动标志是字号规则的例外：固定 132dp，不随系统字号放大。 */}
             <Image
-              accessibilityLabel="观阅"
+              accessibilityLabel="回首"
               fadeDuration={0}
               onLoad={onImageLoad}
               onError={onImageError}

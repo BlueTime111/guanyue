@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { inflateSync } from 'zlib';
@@ -66,7 +67,7 @@ function rgbaPixels(buf: Buffer) {
 }
 
 describe('深色冷启动不闪白（P5-8）', () => {
-  it('expo-splash-screen 深色底与「观阅」图，浅色配置和版本号保持不变', () => {
+  it('expo-splash-screen 用回框，浅色纸底、深色墨底，版本号保持不变', () => {
     const app = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8')) as {
       expo: {
         version: string;
@@ -76,65 +77,57 @@ describe('深色冷启动不闪白（P5-8）', () => {
       };
     };
     expect(app.expo.version).toBe('0.1.0');
-    expect(app.expo.android?.versionCode).toBe(5);
+    expect(app.expo.android?.versionCode).toBe(18);
     expect(app.expo.userInterfaceStyle).toBe('automatic');
     const splash = app.expo.plugins.find(
       (plugin): plugin is [string, Record<string, unknown>] => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen',
     );
     expect(splash).toBeTruthy();
     const config = splash![1];
-    expect(config.backgroundColor).toBe('#F6F4EE');
+    expect(config.backgroundColor).toBe('#F4EFE4');
     expect(config.image).toBe('./assets/images/splash-icon.png');
     expect(config.imageWidth).toBe(132);
+    expect(config.resizeMode).toBe('contain');
     expect(config.dark).toEqual({
-      backgroundColor: '#121519',
+      backgroundColor: '#232E28',
       image: './assets/images/splash-icon-dark.png',
     });
+    expect(app.expo.plugins.some((plugin) => plugin === 'expo-notifications' || (Array.isArray(plugin) && plugin[0] === 'expo-notifications'))).toBe(false);
   });
 
-  it('浅色和深色「观阅」同画布同位，字色分别是 accent #345E48 / #86BC9A', () => {
+  it('浅色回框是苔绿，深色回框是纸色，两张同画布', () => {
     const light = readFileSync(join(ROOT, 'assets/images/splash-icon.png'));
     const dark = readFileSync(join(ROOT, 'assets/images/splash-icon-dark.png'));
-    const size = { width: 526, height: 259, bitDepth: 8, colorType: 6 };
+    const size = { width: 1024, height: 1024, bitDepth: 8, colorType: 6 };
     expect(pngSize(light)).toEqual(size);
     expect(pngSize(dark)).toEqual(size);
     const lightPx = rgbaPixels(light);
     const darkPx = rgbaPixels(dark);
-    expect(darkPx).toHaveLength(lightPx.length);
-    let ink = 0;
-    let minX = size.width;
-    let minY = size.height;
-    let maxX = -1;
-    let maxY = -1;
-    for (let i = 0; i < lightPx.length; i++) {
-      const [lr, lg, lb, la] = lightPx[i]!;
-      const [dr, dg, db, da] = darkPx[i]!;
-      expect(da).toBe(la);
-      if (la === 0) {
-        expect([lr, lg, lb]).toEqual([0, 0, 0]);
-        expect([dr, dg, db]).toEqual([0, 0, 0]);
-        continue;
-      }
-      ink += 1;
-      expect([lr, lg, lb]).toEqual([0x34, 0x5e, 0x48]);
-      expect([dr, dg, db]).toEqual([0x86, 0xbc, 0x9a]);
-      const x = i % size.width;
-      const y = Math.floor(i / size.width);
-      if (x < minX) minX = x;
-      if (y < minY) minY = y;
-      if (x > maxX) maxX = x;
-      if (y > maxY) maxY = y;
-    }
-    const inkW = maxX - minX + 1;
-    const inkH = maxY - minY + 1;
-    expect(ink).toBeGreaterThan(1000);
-    expect(inkW).toBeGreaterThan(inkH);
-    const onScreenW = (132 * inkW) / size.width;
-    const onScreenH = (132 * inkH) / size.width;
-    expect(onScreenW).toBeGreaterThanOrEqual(120);
-    expect(onScreenW).toBeLessThanOrEqual(140);
-    expect(onScreenW).toBeCloseTo(130, 0);
-    expect(onScreenH).toBeCloseTo(63, 0);
+    const count = (pixels: Array<[number, number, number, number]>, rgb: [number, number, number]) =>
+      pixels.filter(([r, g, b, a]) => a === 255 && r === rgb[0] && g === rgb[1] && b === rgb[2]).length;
+    expect(count(lightPx, [0x3f, 0x6b, 0x4f])).toBeGreaterThan(20000);
+    expect(count(darkPx, [0xf4, 0xef, 0xe4])).toBeGreaterThan(20000);
+    expect(createHash('sha256').update(light).digest('hex')).toBe('23a30a17ee22723f381bf7a91c9458865bad1afa2dd56be6c4b1474199a17da8');
+    expect(createHash('sha256').update(dark).digest('hex')).toBe('8e66c54554a67f0f27195030a2a14ec46ef97352adfac6d3f61bd10619486402');
+    const bounds = (pixels: Array<[number, number, number, number]>) => {
+      let minX = size.width;
+      let minY = size.height;
+      let maxX = -1;
+      let maxY = -1;
+      pixels.forEach(([r, g, b, a], i) => {
+        if (a < 128) return;
+        const x = i % size.width;
+        const y = Math.floor(i / size.width);
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      });
+      return { minX, minY, maxX, maxY };
+    };
+    const mark = { minX: 162, minY: 162, maxX: 861, maxY: 861 };
+    expect(bounds(lightPx)).toEqual(mark);
+    expect(bounds(darkPx)).toEqual(mark);
   });
 
   it('加载页用 flex 把启动图居中，说明文字不封顶也不把标志顶偏', () => {
@@ -153,6 +146,9 @@ describe('深色冷启动不闪白（P5-8）', () => {
     expect(boot).toContain('marginTop: BOOT_CAPTION_GAP');
     expect(boot).toContain('numberOfLines={1}');
     expect(boot).toContain('useType(13)');
+    expect(boot).toContain('accessibilityLabel="回首"');
+    expect(boot).not.toContain('票根');
+    expect(boot).not.toContain('手账');
     expect(boot).toContain('fadeDuration={0}');
     expect(boot).toContain('onLoad={onImageLoad}');
     expect(boot).toContain('onError={onImageError}');

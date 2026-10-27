@@ -9,6 +9,7 @@ const mockBridge: {
   show: Array<(event: { endCoordinates?: { height?: number; screenY?: number } }) => void>;
   hide: Array<() => void>;
   scrolls: Array<{ y: number; animated?: boolean }>;
+  measures: number;
   buttonTop: number;
   buttonHeight: number;
   windowWidth: number;
@@ -16,6 +17,7 @@ const mockBridge: {
   show: [],
   hide: [],
   scrolls: [],
+  measures: 0,
   buttonTop: 736,
   buttonHeight: 52,
   windowWidth: 393,
@@ -36,6 +38,10 @@ jest.mock('react-native', () => {
         if (style.paddingHorizontal === 16 && style.paddingBottom != null) {
           cb(16, mockBridge.buttonTop, 340, mockBridge.buttonHeight);
         }
+      },
+      measureLayout(_node: unknown, success?: (x: number, y: number, w: number, h: number) => void) {
+        mockBridge.measures += 1;
+        success?.(0, 80, 300, 48);
       },
     }));
     return h('View', props, props.children);
@@ -64,7 +70,7 @@ jest.mock('react-native', () => {
   });
   const listeners = { remove() {} };
   Object.assign(mockRN, {
-    View, Text: host('Text'), TextInput, ScrollView, Pressable,
+    View, Text: host('Text'), TextInput, Image: host('Image'), ScrollView, Pressable,
     KeyboardAvoidingView: host('KeyboardAvoidingView'),
     Modal: (p: any) => (p.visible ? h('Modal', p, p.children) : null),
     ActivityIndicator: host('ActivityIndicator'),
@@ -105,6 +111,27 @@ jest.mock('expo-router', () => ({
   useNavigation: () => mockNav,
 }));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: async () => ({ canceled: true, assets: [] }) }));
+jest.mock('expo-image-manipulator', () => ({
+  manipulateAsync: async () => ({ uri: 'file://crop.jpg' }),
+  SaveFormat: { JPEG: 'jpeg' },
+}));
+jest.mock('expo-file-system', () => {
+  class File {
+    exists = false;
+    uri = 'file://doc/images/x.jpg';
+    delete() {}
+    create() {}
+    write() {}
+    bytes() { return Promise.resolve(new Uint8Array()); }
+    copy() { return Promise.resolve(); }
+  }
+  class Directory {
+    exists = true;
+    create() {}
+  }
+  return { File, Directory, Paths: { document: { uri: 'file:///doc' }, cache: { uri: 'file:///cache' } } };
+});
 jest.mock('@/time/Timezone', () => ({ usePhoneTime: () => ({ timeZone: 'Asia/Shanghai', now: 0 }) }));
 jest.mock('@/db/repository', () => ({
   getWork: async () => ({ id: 'w1', title: '葬送的芙莉莲', type: 'MOVIE', createdAt: 1, updatedAt: 1 }),
@@ -115,11 +142,20 @@ jest.mock('@/db/repository', () => ({
   listWorkSummaries: async () => [],
   updateWork: async () => {},
   updateEntryNote: async () => {},
+  readImageCacheRevision: async () => 0,
 }));
 jest.mock('react-native-svg', () => {
-  const { createElement: h } = require('react');
+  const React = require('react');
+  const { createElement: h } = React;
   const host = (name: string) => (props: any) => h(name, props, props.children);
-  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path') };
+  const mounts = { svg: 0 };
+  const Svg = (props: any) => {
+    React.useEffect(() => {
+      mounts.svg += 1;
+    }, []);
+    return h('Svg', props, props.children);
+  };
+  return { __esModule: true, default: Svg, Svg, Circle: host('Circle'), Path: host('Path'), G: host('G'), __mounts: mounts };
 });
 
 const { createElement } = require('react');
@@ -150,6 +186,7 @@ afterEach(() => {
   mockBridge.show.length = 0;
   mockBridge.hide.length = 0;
   mockBridge.scrolls.length = 0;
+  mockBridge.measures = 0;
   mockBridge.buttonTop = 736;
   mockBridge.buttonHeight = 52;
   mockBridge.windowWidth = 393;
@@ -190,12 +227,152 @@ describe('qa14 按钮跟着键盘', () => {
   it('键盘弹起时按钮距键盘上沿 12，收起 = insets.bottom + 16；窗口底边距还要加上键盘高度', () => {
     expect(dock.dockedButtonGap(300, INSET)).toBe(12);
     expect(dock.dockedButtonGap(0, INSET)).toBe(INSET + 16);
+    expect(dock.HEADER_CLEARANCE).toBe(8);
+    expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400, lineHeight: 30 })).toBe(80);
+    // 光标已经在可视区里，图片行放不下。不再把光标钉到顶栏下 8。
+    expect(dock.keyboardRevealOffset({ cursorY: 100, imageBottom: 700, viewport: 300, lineHeight: 30 })).toBe(0);
+    expect(dock.keyboardRevealOffset({ cursorY: 40, imageBottom: 80, viewport: 0 })).toBe(0);
+    // 标签 8dp 放不下时不再当硬上限。光标行和图片底边放得下，就只滚到图片底边进入可视区。
+    expect(dock.keyboardRevealOffset({ cursorY: 400, imageBottom: 780, viewport: 400, labelTop: 360, lineHeight: 30 })).toBe(380);
+    expect(dock.keyboardRevealOffset({ cursorY: 200, imageBottom: 480, viewport: 400, labelTop: 100, lineHeight: 30 })).toBe(80);
+    expect(dock.caretTopInPage(100, 12, 10, 30, 4)).toBe(100 + 8 * 30);
+    expect(dock.caretRevealScroll({ current: 0, cursorTop: 100, lineHeight: 30, viewport: 400 })).toBe(0);
+    // 往下滚：光标行底边离可视区底边留 8，只滚这一段。
+    expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400 })).toBe(18);
+    expect(dock.caretRevealScroll({ current: 200, cursorTop: 220, lineHeight: 30, viewport: 400 })).toBe(200);
+    expect(dock.caretRevealScroll({ current: 200, cursorTop: 700, lineHeight: 30, viewport: 400 })).toBe(338);
+    // 往上滚：行顶距顶栏 8。放得下时把「写一句话」上方 8dp 也滚进可视区。
+    expect(dock.caretRevealScroll({ current: 200, cursorTop: 10, lineHeight: 30, viewport: 400 })).toBe(2);
+    expect(dock.caretRevealScroll({ current: 400, cursorTop: 70, lineHeight: 30, viewport: 400, labelTop: 40 })).toBe(32);
+    expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400, labelTop: 40 })).toBe(18);
+    expect(dock.caretRevealScroll({ current: 40, cursorTop: 10, lineHeight: 30, viewport: 0 })).toBe(40);
+    const { readFileSync } = require('fs');
+    const { join } = require('path');
+    const form = readFileSync(join(process.cwd(), 'src/screens/RecordForm.tsx'), 'utf8');
+    expect(form).toContain('ref={labelRef}');
+    expect(form).toContain('labelTop');
+    expect(form).toContain('imageTop: iy');
+    expect(form).toContain('写一句话</Text>');
     expect(dock.dockedButtonOffset(300, INSET)).toBe(312);
     expect(dock.dockedButtonOffset(0, INSET)).toBe(INSET + 16);
   });
 
   it('滚动区不再把键盘高度加第二次', () => {
     expect(dock.formScrollPadding()).toBe(16);
+  });
+
+  describe('REC-03 光标行优先于图片行，图片行优先于标签 8dp', () => {
+    const fitted = {
+      viewport: 400,
+      labelTop: 80,
+      cursorTop: 120,
+      lineHeight: 40,
+      imageTop: 200,
+      imageBottom: 460,
+    };
+
+    it('放得下：三条都满足，已经看得见就不滚，不够时只滚最小距离', () => {
+      expect(dock.caretRevealScroll({ current: 70, ...fitted })).toBe(70);
+      expect(dock.keyboardRevealOffset({ current: 0, cursorY: fitted.cursorTop, ...fitted })).toBe(60);
+      const scroll = 60;
+      expect(fitted.labelTop - scroll).toBeGreaterThanOrEqual(8);
+      expect(fitted.cursorTop - scroll).toBeGreaterThanOrEqual(8);
+      expect(fitted.cursorTop + fitted.lineHeight).toBeLessThanOrEqual(scroll + fitted.viewport - 8);
+      expect(fitted.imageTop).toBeGreaterThanOrEqual(scroll);
+      expect(fitted.imageBottom).toBeLessThanOrEqual(scroll + fitted.viewport);
+    });
+
+    it('往下滚：光标贴进底边 8dp 以内才滚，并且不被标签再往上拉', () => {
+      expect(dock.caretRevealScroll({ current: 0, cursorTop: 360, lineHeight: 30, viewport: 400 })).toBe(0);
+      expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400, labelTop: 40 })).toBe(18);
+      expect(dock.caretRevealScroll({ current: 0, cursorTop: 380, lineHeight: 30, viewport: 400, labelTop: 40 })).not.toBe(32);
+    });
+
+    it('往上滚：光标回到前两行时，放得下就把标签上方 8dp 滚进可视区', () => {
+      const page = { viewport: 400, labelTop: 100, lineHeight: 30, imageTop: 220, imageBottom: 400, current: 480 };
+      const firstLine = dock.caretRevealScroll({ ...page, cursorTop: 140 });
+      const secondLine = dock.caretRevealScroll({ ...page, cursorTop: 170 });
+      expect(firstLine).toBe(92);
+      expect(secondLine).toBe(92);
+      expect(page.labelTop - firstLine).toBe(8);
+      expect(140 - firstLine).toBeGreaterThanOrEqual(8);
+      expect(170 + 30).toBeLessThanOrEqual(secondLine + page.viewport - 8);
+      // 只顾光标行会停在 132，标签被顶栏切掉。放得下时不能停在那里。
+      expect(firstLine).toBeLessThan(140 - 8);
+    });
+
+    it('放不下：标签让路，光标行和图片行仍一起可见', () => {
+      const tight = {
+        viewport: 323,
+        labelTop: 70,
+        cursorTop: 180,
+        lineHeight: 40,
+        imageTop: 240,
+        imageBottom: 490,
+      };
+      const scroll = dock.keyboardRevealOffset({ current: 0, cursorY: tight.cursorTop, ...tight });
+      expect(scroll).toBe(167);
+      expect(tight.labelTop - scroll).toBeLessThan(8);
+      expect(tight.cursorTop - scroll).toBeGreaterThanOrEqual(8);
+      expect(tight.cursorTop + tight.lineHeight).toBeLessThanOrEqual(scroll + tight.viewport - 8);
+      expect(tight.imageTop).toBeGreaterThanOrEqual(scroll);
+      expect(tight.imageBottom).toBeLessThanOrEqual(scroll + tight.viewport);
+      expect(dock.caretRevealScroll({ current: 400, ...tight })).toBe(172);
+    });
+
+    it('图片行单独放得下，但和光标行合不进一屏时，丢掉图片行', () => {
+      const page = {
+        viewport: 300,
+        labelTop: 400,
+        cursorTop: 40,
+        lineHeight: 40,
+        imageTop: 250,
+        imageBottom: 520,
+      };
+      expect(page.imageBottom - page.imageTop).toBeLessThanOrEqual(page.viewport);
+      const caretOnly = dock.caretRevealScroll({ current: 250, cursorTop: page.cursorTop, lineHeight: page.lineHeight, viewport: page.viewport });
+      const withImage = dock.caretRevealScroll({ current: 250, ...page });
+      expect(withImage).toBe(caretOnly);
+      expect(withImage).toBe(32);
+      expect(page.cursorTop - withImage).toBeGreaterThanOrEqual(8);
+      expect(page.cursorTop + page.lineHeight).toBeLessThanOrEqual(withImage + page.viewport - 8);
+      expect(page.imageBottom).toBeGreaterThan(withImage + page.viewport);
+      expect(withImage).toBeLessThan(page.imageBottom - page.viewport);
+      expect(dock.keyboardRevealOffset({ current: 0, cursorY: page.cursorTop, ...page })).toBe(0);
+    });
+
+    it('光标行比可视区还高时，钉在行顶离顶栏 8dp，不再顾图片行和标签', () => {
+      const page = {
+        current: 400,
+        viewport: 200,
+        labelTop: 30,
+        cursorTop: 100,
+        lineHeight: 220,
+        imageTop: 340,
+        imageBottom: 500,
+      };
+      expect(page.lineHeight).toBeGreaterThan(page.viewport - 16);
+      expect(page.imageBottom - page.imageTop).toBeLessThanOrEqual(page.viewport);
+      const scroll = dock.caretRevealScroll(page);
+      expect(scroll).toBe(page.cursorTop - 8);
+      expect(scroll).toBe(dock.keyboardRevealOffset({ ...page, cursorY: page.cursorTop, current: page.current }));
+      expect(scroll).not.toBe(page.imageTop);
+      expect(scroll).not.toBe(page.labelTop - 8);
+    });
+
+    it('图片行也放不下时只留光标行，已经看得见的光标不被拽走', () => {
+      const overflow = {
+        current: 0,
+        viewport: 323,
+        labelTop: 20,
+        cursorTop: 40,
+        lineHeight: 30,
+        imageTop: 200,
+        imageBottom: 600,
+      };
+      expect(dock.caretRevealScroll(overflow)).toBe(0);
+      expect(dock.keyboardRevealOffset({ ...overflow, cursorY: overflow.cursorTop })).toBe(0);
+    });
   });
 
   it('下拉天花板用键盘 screenY 和按钮实测上沿，不看窗口高里有没有导航栏', () => {
@@ -332,7 +509,7 @@ describe('qa14 按钮跟着键盘', () => {
     [1, 31],
     [1.3, 36],
     [2, 34],
-  ])('记录页 %s×：lineHeight 是 30，横线间距来自实测，7 行纸放下 7 行', async (scale, measured) => {
+  ])('记录页 %s×：lineHeight 是 30，横线间距来自实测，空纸最少 3 行', async (scale, measured) => {
     let tree: any;
     await act(async () => {
       tree = TR.create(
@@ -358,15 +535,15 @@ describe('qa14 按钮跟着键盘', () => {
     expect(probeStyle.opacity).toBe(0);
     expect(probe.props.accessibilityElementsHidden).toBe(true);
     expect(probe.props.importantForAccessibility).toBe('no-hide-descendants');
-    expect(flat(note.parent.props.style).height).toBeCloseTo(30 * scale * 7);
+    expect(flat(note.parent.props.style).height).toBeCloseTo(30 * scale * 3);
     act(() => {
       probe.props.onTextLayout({ nativeEvent: { lines: [{ height: measured, text: '字' }] } });
     });
-    expect(flat(note.parent.props.style).height).toBeCloseTo(measured * 7);
-    expect(flat(note.props.style).height).toBeCloseTo(measured * 7);
+    expect(flat(note.parent.props.style).height).toBeCloseTo(measured * 3);
+    expect(flat(note.props.style).height).toBeCloseTo(measured * 3);
     expect(flat(note.props.style).lineHeight).toBe(30);
     const guides = note.parent.findAll((node: any) => node.type === 'View' && flat(node.props.style).position === 'absolute');
-    expect(guides).toHaveLength(7);
+    expect(guides).toHaveLength(3);
     guides.forEach((guide: any, index: number) => {
       expect(flat(guide.props.style).top).toBeCloseTo(measured * (index + 1) - 1);
     });
@@ -378,6 +555,40 @@ describe('qa14 按钮跟着键盘', () => {
       expect(buttonGap(tree, '保存记录')).toBe(12);
       expect(tree.root.findByProps({ accessibilityLabel: '保存记录' })).toBeTruthy();
     }
+  });
+
+  it('REC-01 正文变高到 10 行就停住，再长只在框里滚', async () => {
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: 1 }, createElement(RecordForm, { workId: 'w1' }))));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const note = () => tree.root.findByProps({ accessibilityLabel: '写一句话，选填，最多 1000 个字' });
+    const measure = () => tree.root.findByProps({ testID: 'paper-note-lines' });
+    expect(flat(note().parent.props.style).height).toBeCloseTo(90);
+    expect(note().props.scrollEnabled).toBe(false);
+    expect(note().props.placeholder).toBe('写一句话吧（可不填）');
+    const lines = (count: number) => Array.from({ length: count }, () => ({ text: '字', width: 10, chars: 1 }));
+    act(() => {
+      note().props.onChangeText('五行字');
+    });
+    act(() => {
+      measure().props.onLines(lines(5));
+    });
+    expect(flat(note().parent.props.style).height).toBeCloseTo(150);
+    expect(note().props.scrollEnabled).toBe(false);
+    act(() => {
+      measure().props.onLines(lines(12));
+    });
+    expect(flat(note().parent.props.style).height).toBeCloseTo(300);
+    expect(note().props.scrollEnabled).toBe(true);
+    const guides = note().parent.findAll((node: any) => node.type === 'View' && flat(node.props.style).position === 'absolute');
+    expect(guides).toHaveLength(10);
+    expect(tree.root.findByProps({ accessibilityLabel: '添加图片' })).toBeTruthy();
+    expect(tree.root.findAll((node: any) => node.props?.accessibilityLabel === '添加图片，暂不可用，每条记录最多 3 张')).toHaveLength(0);
   });
 
   it('安卓 softwareKeyboardLayoutMode 仍是 resize；两端 KeyboardAvoidingView 都是 padding', () => {
@@ -415,60 +626,60 @@ describe('qa14 按钮跟着键盘', () => {
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 40, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 3);
     mockBridge.windowWidth = 320;
     await act(async () => {
       tree.update(mount('light', 1));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 3);
     const stale = probe().props.onTextLayout;
     mockBridge.windowWidth = 280;
     await act(async () => {
       stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
       tree.update(mount('light', 1));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 3);
     await act(async () => {
       tree.update(mount('dark', 1));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(32 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(32 * 3);
     const beforeScale = probe().props.onTextLayout;
     await act(async () => {
       beforeScale({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
       tree.update(mount('dark', 1.3));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 3);
     act(() => {
       beforeScale({ nativeEvent: { lines: [{ height: 32, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 1.3 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36.2, text: '字' }] } });
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 36, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 7);
-    expect(paperHeight()).toBeCloseTo(36 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(36 * 3);
+    expect(paperHeight()).toBeCloseTo(36 * 3);
   });
 
   it('深浅色变化后行高测量被去重，探针换 key 重挂载后仍能重新量到', async () => {
@@ -501,7 +712,7 @@ describe('qa14 按钮跟着键盘', () => {
     expect(input().props.value).toBe('还没保存');
     const inputMount = input().props.mountId;
     const inputKey = reactKey(input());
-    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(34 * 3);
     const keyBefore = reactKey(probe());
     const stale = probe().props.onTextLayout;
     await act(async () => {
@@ -509,7 +720,7 @@ describe('qa14 按钮跟着键盘', () => {
       stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
       tree.update(mount('dark'));
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     expect(reactKey(probe())).not.toBe(keyBefore);
     expect(input().props.mountId).toBe(inputMount);
     expect(input().props.value).toBe('还没保存');
@@ -524,12 +735,125 @@ describe('qa14 按钮跟着键盘', () => {
     act(() => {
       stale({ nativeEvent: { lines: [{ height: 34, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(30 * 3);
     act(() => {
       probe().props.onTextLayout({ nativeEvent: { lines: [{ height: 38, text: '字' }] } });
     });
-    expect(flat(noteParent().props.style).height).toBeCloseTo(38 * 7);
+    expect(flat(noteParent().props.style).height).toBeCloseTo(38 * 3);
     expect(input().props.value).toBe('还没保存');
     mockBridge.windowWidth = 393;
+  });
+
+  it.each(['light', 'dark'] as const)('入场券 %s 左右缺口是闭合轮廓，圆心那一行没有卡片直边', async (scheme) => {
+    const { ADMISSION_CORNER, ADMISSION_NOTCH_RADIUS, sideNotchOutline } = require('@/components/ticketOutline');
+    const { straightSegmentCrosses } = require('@/components/notch');
+    const { darkPalette, lightPalette } = require('@/theme/palette');
+    const palette = scheme === 'dark' ? darkPalette : lightPalette;
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(createElement(ThemeProvider, { forced: scheme }, createElement(FontScaleProvider, { forced: 1 }, createElement(RecordForm, { workId: 'w1' }))));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const card = tree.root.findByProps({ testID: 'admission-card' });
+    const cardStyle = flat(card.props.style);
+    expect(cardStyle.borderWidth).toBe(1);
+    expect(cardStyle.backgroundColor).toBe(palette.card);
+    expect(cardStyle.borderColor).toBe(palette.cardLine);
+    expect(cardStyle.overflow).toBe('hidden');
+    expect(flat(card.findByProps({ testID: 'admission-body' }).props.style).padding).toBe(0);
+    const row = tree.root.findAll((node: any) => node.type === 'View' && node.props.onLayout && flat(node.props.style).height === 16)[0];
+    act(() => {
+      row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 120, width: 358, height: 16 } } });
+      card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 400 } } });
+    });
+    expect(flat(card.props.style).borderWidth).toBeUndefined();
+    expect(flat(card.props.style).backgroundColor).toBeUndefined();
+    expect(flat(card.findByProps({ testID: 'admission-body' }).props.style).padding).toBe(1);
+    const decor = card.parent.findByProps({ testID: 'admission-decor' });
+    expect(decor.props.pointerEvents).toBe('none');
+    expect(flat(decor.props.style).position).toBe('absolute');
+    expect(flat(decor.props.style).width).toBe(358);
+    expect(flat(decor.props.style).height).toBe(400);
+    expect(flat(card.props.style).position).toBe('relative');
+    const zHits: { type: unknown; testID: unknown; zIndex: unknown }[] = [];
+    const cardId = card.props?.testID;
+    const walkZ = (node: any) => {
+      for (const child of node?.children ?? []) {
+        if (!child || typeof child === 'string') continue;
+        const style = flat(child.props?.style);
+        if (child.props?.testID !== cardId && style.zIndex != null) zHits.push({ type: typeof child.type === 'string' ? child.type : child.type?.name, testID: child.props?.testID, zIndex: style.zIndex });
+        walkZ(child);
+      }
+    };
+    walkZ(card);
+    expect(zHits).toEqual([]);
+    const siblings = card.parent.children.filter((child: { props?: { testID?: string } }) => child?.props?.testID);
+    expect(siblings.map((child: { props: { testID: string } }) => child.props.testID)).toEqual(['admission-decor', 'admission-card']);
+    expect(card.findAll((node: any) => node.props?.testID === 'admission-outline')).toHaveLength(0);
+    const outline = decor.findByProps({ testID: 'admission-outline' });
+    expect(outline.props.fill).toBe(palette.card);
+    expect(outline.props.stroke).toBe(palette.cardLine);
+    expect(outline.props.strokeWidth).toBe(1);
+    expect(outline.props.d).toBe(sideNotchOutline(358, 400, 128, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER));
+    expect(straightSegmentCrosses(outline.props.d, 128, 0, ADMISSION_NOTCH_RADIUS)).toBe(false);
+    expect(straightSegmentCrosses(outline.props.d, 128, 358 - ADMISSION_NOTCH_RADIUS, 358)).toBe(false);
+    const oldDiscs = card.findAll((node: any) => node.type === 'View' && flat(node.props.style).width === 16 && flat(node.props.style).borderRadius === 8);
+    expect(oldDiscs).toHaveLength(0);
+    const dots = card.findAll((node: any) => node.type === 'Circle' && node.props.r === 1);
+    expect(dots.length).toBeGreaterThan(0);
+    for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);
+  });
+
+  it('最后一行把卡片撑高后，背景按新高度重画', async () => {
+    const { ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER, sideNotchOutline } = require('@/components/ticketOutline');
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: 2 }, createElement(RecordForm, { workId: 'w1' }))));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const card = tree.root.findByProps({ testID: 'admission-card' });
+    const row = tree.root.findAll((node: any) => node.type === 'View' && node.props.onLayout && flat(node.props.style).height === 16)[0];
+    const svg = () => tree.root.findByProps({ testID: 'admission-outline' }).parent;
+    act(() => {
+      row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 120, width: 358, height: 16 } } });
+      card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 400 } } });
+    });
+    expect(svg().props.height).toBe(400);
+    const svgMounts = require('react-native-svg').__mounts as { svg: number };
+    const mounted = svgMounts.svg;
+    expect(mounted).toBeGreaterThan(0);
+    act(() => {
+      card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 358, height: 438 } } });
+    });
+    expect(svg().props.height).toBe(438);
+    expect(svgMounts.svg).toBe(mounted + 1);
+    expect(svg().findByProps({ testID: 'admission-outline' }).props.d).toBe(sideNotchOutline(358, 438, 128, ADMISSION_NOTCH_RADIUS, ADMISSION_CORNER));
+  });
+
+  it('卡片变高后再量一次滚动，不用最后一行出现前的位置', async () => {
+    let tree: any;
+    await act(async () => {
+      tree = TR.create(createElement(ThemeProvider, { forced: 'light' }, createElement(FontScaleProvider, { forced: 2 }, createElement(RecordForm, { workId: 'w1' }))));
+    });
+    trees.push(tree);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      tree.root.findByType('ScrollView').props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 420 } } });
+    });
+    emitShow(280);
+    const before = mockBridge.measures;
+    expect(before).toBeGreaterThan(0);
+    act(() => {
+      tree.root.findByProps({ testID: 'admission-card' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 328, height: 520 } } });
+    });
+    expect(mockBridge.measures).toBeGreaterThan(before);
   });
 });

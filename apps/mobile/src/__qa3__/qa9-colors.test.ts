@@ -71,7 +71,6 @@ describe('qa9 主题单一来源 / 无写死颜色（静态）', () => {
     for (const f of files) {
       if (isDev(f) || rel(f) === 'theme/palette.ts') continue;
       readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-        if (/boxShadow/.test(line)) return; // Ticket 阴影（web）
         if (/['"`]#[0-9A-Fa-f]{3,8}\b|['"`](white|black)['"`]|rgba?\(/.test(line)) hits.push(`${rel(f)}:${i + 1}`);
       });
     }
@@ -84,8 +83,8 @@ describe('qa9 主题单一来源 / 无写死颜色（静态）', () => {
   it('白色 token 只出现在 SPEC 规定的深底上：accentInk/dangerInk(浅色)=#FFFFFF，toastFg(深色)=#FFFFFF', () => {
     const { lightPalette, darkPalette } = require('@/theme/palette');
     const whites = (p: any) => Object.entries(p).filter(([, v]) => /^#fff(fff)?$/i.test(String(v))).map(([k]) => k).sort();
-    expect(whites(lightPalette)).toEqual(['accentInk', 'dangerInk']);
-    expect(whites(darkPalette)).toEqual(['toastFg']);
+    expect(whites(lightPalette)).toEqual(['accentInk', 'alphaMat', 'dangerInk']);
+    expect(whites(darkPalette)).toEqual(['alphaMat', 'toastFg']);
   });
 });
 

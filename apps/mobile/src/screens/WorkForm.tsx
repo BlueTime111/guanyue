@@ -1,14 +1,14 @@
-import { WORK_TYPE_LABEL, WORK_TYPES, countGraphemes, formatDateTime, isSameTitle, isWorkUnchanged, trimTitleEdges, validateTitle, type WorkType } from '@guanyue/shared';
+import { countGraphemes, formatDateTime, isSameTitle, isWorkUnchanged, isWorkType, restoreWorkType, trimTitleEdges, UNKNOWN_CATEGORY_LABEL, validateTitle, WORK_TYPE_LABEL, workTypeChoices } from '@guanyue/shared';
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { categoryIconName, categoryPaint, useCategoryCatalog, useCategoryReady } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { dockedButtonGap, formScrollPadding, menuCeilingY, scrollToClear, useKeyboardFrame } from '@/keyboard/dock';
 import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } from '@/components/ui';
-import { workTypeIcon } from '@/copy/dialogs';
 import { getWork, insertWorkOnce, listWorkSummaries, updateWork } from '@/db/repository';
 import { clearMemoryDraft, readMemoryDraft, rememberDraft } from '@/draft/memory';
 import { leave, tryEnter } from '@/ui/reentry';
@@ -22,7 +22,9 @@ import { useFontScale } from '@/theme/scale';
 
 export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: string }) {
   const db = useSQLiteContext();
-  const { palette } = useTheme();
+  const { palette, scheme } = useTheme();
+  const categories = useCategoryCatalog();
+  const catalogReady = useCategoryReady();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardFrame();
   const keyboardHeight = keyboard.height;
@@ -40,12 +42,12 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const [ready, setReady] = useState(mode === 'new');
   const [formIdentity, setFormIdentity] = useState(() => createId());
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<WorkType | null>(null);
-  const [initial, setInitial] = useState({ title: '', type: null as WorkType | null });
+  const [type, setType] = useState<string | null>(null);
+  const [initial, setInitial] = useState({ title: '', type: null as string | null });
   const [titleError, setTitleError] = useState('');
   const [typeError, setTypeError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [same, setSame] = useState<{ id: string; title: string; type: WorkType; summary: string } | null>(null);
+  const [same, setSame] = useState<{ id: string; title: string; type: string; summary: string } | null>(null);
   const [askLeave, setAskLeave] = useState(false);
   const menu = useAnchor();
   const allowLeave = useRef(false);
@@ -79,7 +81,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       const draftRaw = readMemoryDraft(draftKey);
       if (draftRaw) {
         try {
-          const draft = JSON.parse(draftRaw) as { id?: string; title?: string; type?: WorkType | null };
+          const draft = JSON.parse(draftRaw) as { id?: string; title?: string; type?: string | null };
           if (draft.id) setFormIdentity(draft.id);
           setTitle(draft.title ?? existing?.title ?? '');
           setType(draft.type ?? existing?.type ?? null);
@@ -99,6 +101,11 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       cancel = true;
     };
   }, [db, draftKey, mode, workId]);
+
+  useEffect(() => {
+    if (!ready || !catalogReady) return;
+    setType((current) => restoreWorkType(categories, current, initial.type));
+  }, [ready, catalogReady, categories, initial.type]);
 
   useEffect(() => {
     if (!ready) return;
@@ -139,28 +146,32 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
 
   const liveCount = countGraphemes(title.replace(/\r\n|\n|\r/g, ' '));
   const summaryFor = useMemo(() => {
-    return async (candidateType: WorkType, candidateTitle: string, exclude?: string) => {
+    return async (candidateType: string, candidateTitle: string, exclude?: string) => {
       const rows = await listWorkSummaries(db);
       const matches = rows.filter((work) => work.type === candidateType && work.id !== exclude && isSameTitle(work.title, candidateTitle));
       const picked = pickSameTitle(matches);
       if (!picked) return null;
       const recent = picked.latestRecordedAt ? `最近 ${formatDateTime(picked.latestRecordedAt, now, timeZone)}` : '暂无记录';
-      const summary = picked.entryCount === 0 ? `${WORK_TYPE_LABEL[picked.type]} · 暂无记录` : `${WORK_TYPE_LABEL[picked.type]} · ${picked.entryCount} 条记录 · ${recent}`;
+      const known = categories.find((category) => category.id === picked.type);
+      const typeName = known?.name ?? (isWorkType(picked.type) ? WORK_TYPE_LABEL[picked.type] : UNKNOWN_CATEGORY_LABEL);
+      const summary = picked.entryCount === 0 ? `${typeName} · 暂无记录` : `${typeName} · ${picked.entryCount} 条记录 · ${recent}`;
       return { id: picked.id, title: picked.title, type: picked.type, summary };
     };
-  }, [db, now, timeZone]);
+  }, [db, now, timeZone, categories]);
 
   async function persist(force: boolean) {
     if (!tryEnter(saving)) return;
     const checked = validateTitle(title);
-    const missingType = type == null;
+    const savedType = mode === 'edit' ? initial.type : null;
+    const acceptedType = catalogReady ? restoreWorkType(categories, type, savedType) : type;
     setTitleError(checked.ok ? '' : checked.message);
-    setTypeError(missingType ? '请选择类型' : '');
-    if (!checked.ok || !type) {
+    setTypeError(acceptedType ? '' : '请选择类型');
+    if (!checked.ok || !acceptedType) {
+      if (type !== acceptedType) setType(acceptedType);
       leave(saving);
       return;
     }
-    if (mode === 'edit' && workId && initial.type && checked.title === trimTitleEdges(initial.title) && isWorkUnchanged(initial.title, initial.type, title, type)) {
+    if (mode === 'edit' && workId && initial.type && checked.title === trimTitleEdges(initial.title) && isWorkUnchanged(initial.title, initial.type, title, acceptedType)) {
       clearMemoryDraft(draftKey);
       allowLeave.current = true;
       router.back();
@@ -169,7 +180,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
     setBusy(true);
     try {
       if (!force) {
-        const hit = await summaryFor(type, checked.title, mode === 'edit' ? workId : undefined);
+        const hit = await summaryFor(acceptedType, checked.title, mode === 'edit' ? workId : undefined);
         if (hit) {
           setSame(hit);
           setBusy(false);
@@ -179,9 +190,9 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       }
       const stamp = nowMs();
       if (mode === 'new') {
-        await insertWorkOnce(db, { id: formIdentity, title: checked.title, type, createdAt: stamp, updatedAt: stamp });
+        await insertWorkOnce(db, { id: formIdentity, title: checked.title, type: acceptedType, createdAt: stamp, updatedAt: stamp });
       } else if (workId) {
-        await updateWork(db, workId, checked.title, type, stamp);
+        await updateWork(db, workId, checked.title, acceptedType, stamp);
       }
       clearMemoryDraft(draftKey);
       allowLeave.current = true;
@@ -193,6 +204,11 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       leave(saving);
     }
   }
+
+  const choices = workTypeChoices(categories, type != null && type === initial.type ? initial.type : null);
+  const selectedCategory = categories.find((category) => category.id === type);
+  const typeLabel = selectedCategory ? (selectedCategory.hidden ? `${selectedCategory.name}（已隐藏）` : selectedCategory.name) : '';
+  const sameCategory = same ? categories.find((category) => category.id === same.type) : undefined;
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: palette.bg }} />;
 
@@ -271,7 +287,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         <Pressable
           ref={menu.ref}
           accessibilityRole="button"
-          accessibilityLabel={`作品类型，必选，当前${type ? WORK_TYPE_LABEL[type] : '未选择'}`}
+          accessibilityLabel={`作品类型，必选，当前${typeLabel || '未选择'}`}
           onLayout={(event) => {
             const { y, height } = event.nativeEvent.layout;
             typeBox.current = { y, height };
@@ -295,7 +311,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
             flexDirection: 'row',
             alignItems: 'center',
           }}>
-          <Text style={{ flex: 1, color: type ? palette.text : palette.placeholder, fontSize: inputType.fontSize, lineHeight: inputType.lineHeight, includeFontPadding: false, textAlignVertical: 'center' }}>{type ? WORK_TYPE_LABEL[type] : '请选择类型'}</Text>
+          <Text style={{ flex: 1, color: type ? palette.text : palette.placeholder, fontSize: inputType.fontSize, lineHeight: inputType.lineHeight, includeFontPadding: false, textAlignVertical: 'center' }}>{typeLabel || '请选择类型'}</Text>
           <Icon name="down" size={20} color={palette.text2} />
         </Pressable>
         {typeError ? <FieldError message={typeError} /> : null}
@@ -319,12 +335,13 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
         visible={menu.open}
         anchor={menu.anchor}
         onClose={() => menu.setOpen(false)}
-        items={WORK_TYPES.map((item) => ({
-          label: WORK_TYPE_LABEL[item],
-          icon: workTypeIcon(item),
-          selected: type === item,
+        items={choices.map((item) => ({
+          label: item.hidden ? `${item.name}（已隐藏）` : item.name,
+          icon: categoryIconName(item.icon),
+          iconColor: categoryPaint(palette, scheme, item.color).fg,
+          selected: type === item.id,
           onPress: () => {
-            setType(item);
+            setType(item.id);
             setTypeError('');
           },
         }))}
@@ -332,7 +349,8 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       <Dialog
         visible={same != null}
         title="已有同名作品"
-        icon={same ? workTypeIcon(same.type) : undefined}
+        icon={sameCategory ? categoryIconName(sameCategory.icon) : undefined}
+        iconColor={sameCategory ? categoryPaint(palette, scheme, sameCategory.color).fg : undefined}
         body={same ? `已经有《${same.title}》了` : ''}
         confirmLabel={mode === 'new' ? '仍然添加' : '仍然保存'}
         cancelLabel="打开已有的"

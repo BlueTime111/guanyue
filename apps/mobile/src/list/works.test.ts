@@ -13,6 +13,9 @@ function work(partial: Partial<WorkSummary> & Pick<WorkSummary, 'id' | 'title'>)
     entryCount: 0,
     latestRecordedAt: null,
     latestNote: null,
+    latestCoverPath: null,
+    latestCoverRevision: null,
+    imageCacheRevision: 0,
     ...partial,
   };
 }

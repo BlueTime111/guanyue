@@ -1,13 +1,15 @@
-import { WORK_TYPE_LABEL, WORK_TYPES, type WorkType } from '@guanyue/shared';
-import { router } from 'expo-router';
+import { builtinCategories, categoryFilterItems } from '@guanyue/shared';
+import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCategoryCatalog, useCategoryReady } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { EmptyMark, ListWorkRow, SectionLabel } from '@/components/rows';
-import { AnchoredMenu, Chip, PrimaryButton, RadioRow, Sheet, useAnchor } from '@/components/ui';
+import { AnchoredMenu, PrimaryButton, RadioRow, Sheet, useAnchor } from '@/components/ui';
+import { FilterChipRow } from '@/list/FilterChipRow';
 import { getMeta, listWorkSummaries, setMeta } from '@/db/repository';
 import { useDataSignal } from '@/db/signal';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -19,13 +21,10 @@ import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import { structuralSize, APP_BAR_BASE } from '@guanyue/shared';
 
-const FILTERS: { id: TypeFilter; label: string }[] = [
-  { id: 'ALL', label: '全部' },
-  ...WORK_TYPES.map((type) => ({ id: type, label: WORK_TYPE_LABEL[type] })),
-];
-
 export default function WorksScreen() {
   const db = useSQLiteContext();
+  const categories = useCategoryCatalog();
+  const catalogReady = useCategoryReady();
   const version = useDataSignal();
   const { palette } = useTheme();
   const { timeZone, now } = usePhoneTime();
@@ -42,6 +41,14 @@ export default function WorksScreen() {
   const [query, setQuery] = useState(() => readWorksSession().query);
   const debounced = useDebouncedValue(query, 200);
   const [type, setType] = useState<TypeFilter>(() => readWorksSession().type);
+  useFocusEffect(
+    useCallback(() => {
+      const session = readWorksSession();
+      setQuery(session.query);
+      setType(session.type);
+    }, []),
+  );
+  const filters = useMemo(() => categoryFilterItems(categories), [categories]);
   const [sort, setSort] = useState<WorksSort>('recent');
   const [sortOpen, setSortOpen] = useState(false);
   const more = useAnchor();
@@ -73,6 +80,11 @@ export default function WorksScreen() {
     updateWorksSession({ query, type });
   }, [query, type]);
 
+  useEffect(() => {
+    if (!catalogReady) return;
+    if (type !== 'ALL' && !filters.some((item) => item.id === type)) setType('ALL');
+  }, [catalogReady, filters, type]);
+
   const filtered = useMemo(() => filterWorks(works, debounced, type), [works, debounced, type]);
   const sections = useMemo(() => sectionWorks(filtered, sort, debounced, now, timeZone), [filtered, sort, debounced, now, timeZone]);
   const rows = sections.flatMap((section) => [
@@ -90,7 +102,7 @@ export default function WorksScreen() {
   async function chooseSort(next: WorksSort) {
     setSort(next);
     setSortOpen(false);
-    await setMeta(db, 'worksSort', next, Date.now());
+    await setMeta(db, 'worksSort', next, Date.now(), false);
   }
 
   return (
@@ -100,8 +112,8 @@ export default function WorksScreen() {
           <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700' }}>我的作品</Text>
           <Text style={{ marginTop: 2, color: palette.text2, fontSize: subType.fontSize, lineHeight: subType.lineHeight }}>每一个故事，都留一点痕迹。</Text>
         </View>
-        {emptyLibrary ? null : (
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {emptyLibrary ? null : (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`调整：排序，当前${SORT_LABEL[sort]}`}
@@ -111,15 +123,15 @@ export default function WorksScreen() {
                 <Icon name="sort" size={18} color={palette.accent} />
               </View>
             </Pressable>
-            <Pressable ref={more.ref} accessibilityRole="button" accessibilityLabel="更多" onPress={more.measure} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="more" size={22} color={palette.text2} />
-            </Pressable>
-          </View>
-        )}
+          )}
+          <Pressable ref={more.ref} accessibilityRole="button" accessibilityLabel="更多" onPress={more.measure} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="more" size={22} color={palette.text2} />
+          </Pressable>
+        </View>
       </View>
 
       {emptyLibrary ? (
-        <EmptyMark title="添加你的第一部作品" body="漫画、电影、剧集都可以。之后每看一次，就记一笔。" action={<PrimaryButton label="添加作品" icon="plus" onPress={() => router.push('/work/new')} />} />
+        <EmptyMark ticket title="添加你的第一部作品" body={`${builtinCategories().map((category) => category.name).join('、')}都可以。之后每看一次，就记一笔。`} action={<PrimaryButton label="添加作品" icon="plus" onPress={() => router.push('/work/new')} />} />
       ) : (
         <>
           <View style={{ marginHorizontal: 16, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 }}>
@@ -140,15 +152,13 @@ export default function WorksScreen() {
               <View style={{ width: 12 }} />
             )}
           </View>
-          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 }}>
-            {FILTERS.map((item) => (
-              <Chip key={item.id} label={item.label} selected={type === item.id} onPress={() => setType(item.id)} />
-            ))}
+          <View accessibilityRole="radiogroup">
+            <FilterChipRow items={filters} selectedId={type} onSelect={setType} />
           </View>
           {noMatch ? (
             <EmptyMark
               title="没有找到作品"
-              body={debounced.trim() ? `没有名称包含「${debounced.trim()}」的作品。` : `「${type === 'ALL' ? '全部' : WORK_TYPE_LABEL[type as WorkType]}」下还没有作品。`}
+              body={debounced.trim() ? `没有名称包含「${debounced.trim()}」的作品。` : `「${filters.find((item) => item.id === type)?.label ?? '全部'}」下还没有作品。`}
               action={
                 <Pressable
                   accessibilityRole="button"

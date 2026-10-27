@@ -68,6 +68,25 @@ const texts = (n: any) => n.findAll((x: any) => x.type === 'Text');
 const visibleTexts = (n: any) => texts(n).filter((x: any) => flat(x.props.style).opacity !== 0).map(textOf).filter(Boolean);
 const noop = () => {};
 
+function contrast(fg: string, bg: string): number {
+  const lum = (hex: string) => {
+    const body = hex.replace('#', '');
+    const channels = [0, 2, 4].map((index) => parseInt(body.slice(index, index + 2), 16) / 255)
+      .map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+  };
+  const [hi, lo] = [lum(fg), lum(bg)].sort((left, right) => right - left);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
+function renderScheme(scheme: 'light' | 'dark', el: any) {
+  let tree: any;
+  act(() => {
+    tree = TR.create(createElement(ThemeProvider, { forced: scheme }, el));
+  });
+  return tree;
+}
+
 function expectMedium(btn: any) {
   const s = flat(btn.props.style);
   expect(s).toMatchObject({ minHeight: 44, paddingHorizontal: 18, borderRadius: 14 });
@@ -172,6 +191,8 @@ describe('qa12 按钮规格', () => {
     const [b] = buttons(t);
     const sp = b.findAll((n: any) => n.type === 'ActivityIndicator');
     expect(sp).toHaveLength(1);
+    expect(sp[0].props.size).toBe(20);
+    expect(sp[0].props.color).toBe('#FFFFFF');
     let par = sp[0].parent;
     while (par && par.type !== 'View' && par.type !== 'Pressable') par = par.parent;
     expect(par.type).toBe('Pressable');
@@ -179,6 +200,37 @@ describe('qa12 按钮规格', () => {
     expect(b.props.accessibilityLabel).toBe('正在保存…');
     expect(b.props.accessibilityState).toMatchObject({ busy: true });
     expect(b.findAll((n: any) => n.type === 'Icon')).toHaveLength(0);
+  });
+
+  it('按钮内转圈跟按钮文字同色，和按钮底色的对比度至少 3:1', () => {
+    const { lightPalette, darkPalette } = require('@/theme/palette');
+    const cases = [
+      { scheme: 'light' as const, palette: lightPalette, label: '保存记录', busyLabel: '正在保存…', danger: false, ink: lightPalette.accentInk, bg: lightPalette.accent },
+      { scheme: 'dark' as const, palette: darkPalette, label: '保存记录', busyLabel: '正在保存…', danger: false, ink: darkPalette.accentInk, bg: darkPalette.accent },
+      { scheme: 'light' as const, palette: lightPalette, label: '替换并恢复', busyLabel: '正在恢复…', danger: true, ink: lightPalette.dangerInk, bg: lightPalette.danger },
+      { scheme: 'dark' as const, palette: darkPalette, label: '替换并恢复', busyLabel: '正在恢复…', danger: true, ink: darkPalette.dangerInk, bg: darkPalette.danger },
+    ];
+    for (const item of cases) {
+      const button = buttons(renderScheme(item.scheme, createElement(ui.PrimaryButton, {
+        label: item.label,
+        danger: item.danger,
+        busy: true,
+        busyLabel: item.busyLabel,
+        onPress: noop,
+      })))[0];
+      const spinner = button.findAll((node: any) => node.type === 'ActivityIndicator')[0];
+      const label = texts(button).find((node: any) => textOf(node) === item.busyLabel);
+      expect(spinner.props.color).toBe(item.ink);
+      expect(spinner.props.color).toBe(flat(label.props.style).color);
+      expect(flat(button.props.style).backgroundColor).toBe(item.bg);
+      expect(contrast(spinner.props.color, item.bg)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('不带文字的转圈也是 20dp', () => {
+    const button = buttons(render(createElement(ui.PrimaryButton, { label: '创建作品', busy: true, onPress: noop })))[0];
+    const spinner = button.findAll((node: any) => node.type === 'ActivityIndicator')[0];
+    expect(spinner.props.size).toBe(20);
   });
 
   it('源码：保存记录和替换并恢复才带 busyLabel，两处删除确认只给读屏「正在删除」', () => {

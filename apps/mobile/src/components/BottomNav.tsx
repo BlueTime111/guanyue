@@ -37,7 +37,7 @@ export function BottomNav() {
       }}>
       {TABS.map((tab) => {
         const selected = pathname === tab.href;
-        const color = selected ? palette.accent : palette.text2;
+        const color = selected ? palette.accent : palette.tabIdle;
         return (
           <Pressable
             key={tab.href}
@@ -47,8 +47,14 @@ export function BottomNav() {
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={tab.label}
-            style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? palette.accentSoft : 'transparent' }}>
+            style={({ pressed }) => ({
+              flex: 1,
+              minHeight: 48,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: pressed ? 0.6 : 1,
+            })}>
+            <View style={{ width: 56, height: 30, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={tab.icon} size={22} color={color} />
             </View>
             <Text style={{ marginTop: 2, fontSize: labelType.fontSize, lineHeight: labelType.lineHeight, fontWeight: selected ? '700' : '500', color }}>{tab.label}</Text>

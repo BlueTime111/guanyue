@@ -1,15 +1,19 @@
-import { WORK_TYPE_LABEL, countGraphemes, formatClock, formatDate, formatDateTime } from '@guanyue/shared';
+import { countGraphemes, formatClock, formatDate, formatDateTime } from '@guanyue/shared';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCategoryPresentation } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { DetailTicket, EmptyMark } from '@/components/rows';
 import { ActionSheet, Dialog, PrimaryButton, useToast } from '@/components/ui';
 import { deleteWorkBody, entryDeletePreview, entryMenuCaption } from '@/copy/dialogs';
-import { deleteEntry, deleteWork, getWork, listEntries } from '@/db/repository';
+import { deleteEntry, deleteWork, getWork, listEntries, readImageCacheRevision } from '@/db/repository';
+import { imageContentRevision } from '@/images/uriRevision';
+import { removeImages } from '@/images/files';
+import { SharePreview } from '@/share/SharePreview';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useDataSignal } from '@/db/signal';
 import { useSerif } from '@/theme/font';
@@ -34,9 +38,12 @@ export default function WorkDetailScreen() {
   const px = usePx();
   const reduceMotion = useReduceMotion();
   const [work, setWork] = useState<Work | null>(null);
+  const shownCategory = useCategoryPresentation(work?.type ?? '');
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [imageGeneration, setImageGeneration] = useState(0);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [menuEntry, setMenuEntry] = useState<Entry | null>(null);
+  const [shareEntry, setShareEntry] = useState<Entry | null>(null);
   const [workMenu, setWorkMenu] = useState(false);
   const [confirmEntry, setConfirmEntry] = useState<Entry | null>(null);
   const [confirmWork, setConfirmWork] = useState(false);
@@ -49,6 +56,7 @@ export default function WorkDetailScreen() {
   const load = useCallback(async () => {
     if (!id) return;
     const found = await getWork(db, id);
+    setImageGeneration(await readImageCacheRevision(db));
     setWork(found);
     setEntries(found ? await listEntries(db, found.id) : []);
   }, [db, id]);
@@ -81,7 +89,8 @@ export default function WorkDetailScreen() {
     if (!confirmEntry || busy) return;
     setBusy(true);
     try {
-      await deleteEntry(db, confirmEntry.id);
+      const paths = await deleteEntry(db, confirmEntry.id);
+      await removeImages(paths);
       setConfirmEntry(null);
       toast({ tone: 'ok', message: '已删除' });
     } catch {
@@ -95,7 +104,8 @@ export default function WorkDetailScreen() {
     if (!work || busy) return;
     setBusy(true);
     try {
-      await deleteWork(db, work.id);
+      const paths = await deleteWork(db, work.id);
+      await removeImages(paths);
       setConfirmWork(false);
       toast({ tone: 'ok', message: '已删除' });
       router.replace('/');
@@ -137,7 +147,7 @@ export default function WorkDetailScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 100, paddingHorizontal: 24 }}
         ListHeaderComponent={
           <View>
-            <Text style={{ color: typeColor(palette, work.type), fontSize: px(12), fontWeight: '700', letterSpacing: 1 }}>{WORK_TYPE_LABEL[work.type]}</Text>
+            <Text style={{ color: shownCategory.paint.fg, fontSize: px(12), fontWeight: '700', letterSpacing: 1 }}>{shownCategory.label}</Text>
             <Text style={{ marginTop: 6, color: palette.text, fontFamily: serif, fontSize: name.fontSize, lineHeight: name.lineHeight, includeFontPadding: false }}>{work.title}</Text>
             <Text style={{ marginTop: 6, color: palette.text2, fontSize: metaType.fontSize, lineHeight: metaType.lineHeight }}>{summary}</Text>
             <View style={{ marginTop: 18, height: 8, flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -165,6 +175,9 @@ export default function WorkDetailScreen() {
               recordedAt={item.recordedAt}
               updatedAt={item.updatedAt}
               note={item.note}
+              images={item.images}
+              imageSizes={item.imageSizes}
+              imageRevision={imageContentRevision(imageGeneration, item.updatedAt)}
               now={now}
               timeZone={timeZone}
               expanded={expanded.has(item.id)}
@@ -193,10 +206,25 @@ export default function WorkDetailScreen() {
         caption={menuEntry ? entryMenuCaption(formatDate(menuEntry.recordedAt, now, timeZone), formatClock(menuEntry.recordedAt, timeZone)) : ''}
         onClose={() => setMenuEntry(null)}
         items={[
+          { label: '分享', icon: 'share', onPress: () => menuEntry && setShareEntry(menuEntry) },
           { label: '编辑', icon: 'pen', onPress: () => menuEntry && router.push(`/entry/${menuEntry.id}`) },
           { label: '删除', icon: 'trash', danger: true, onPress: () => menuEntry && setConfirmEntry(menuEntry) },
         ]}
       />
+      {shareEntry ? (
+      <SharePreview
+        key={shareEntry.id}
+        visible
+        onClose={() => setShareEntry(null)}
+        title={work.title}
+        type={work.type}
+        note={shareEntry?.note ?? ''}
+        recordedAt={shareEntry?.recordedAt ?? 0}
+        images={shareEntry.images}
+        imageSizes={shareEntry.imageSizes}
+        imageRevision={imageContentRevision(imageGeneration, shareEntry.updatedAt)}
+      />
+      ) : null}
       <Dialog
         visible={confirmEntry != null}
         title="删除这条记录？"
@@ -235,10 +263,4 @@ export default function WorkDetailScreen() {
       />
     </View>
   );
-}
-
-function typeColor(palette: { manga: string; movie: string; series: string }, type: Work['type']): string {
-  if (type === 'MOVIE') return palette.movie;
-  if (type === 'SERIES') return palette.series;
-  return palette.manga;
 }

@@ -28,4 +28,23 @@ describe('对话框和面板文案', () => {
     expect(header).not.toMatch(/numberOfLines|ellipsizeMode/);
     expect(screen).toContain('title={`删除《${work.title}》？`}');
   });
+
+  it('四种内置类型的图标还在，作品表单按分类自己的图标上色', () => {
+    const icon = readFileSync(join(__dirname, '../components/Icon.tsx'), 'utf8');
+    const names = icon.slice(icon.indexOf('const NAMES'), icon.indexOf('const COMMUNITY'));
+    expect(names).toContain("manga: 'book-outline'");
+    expect(names).toContain("film: 'film-outline'");
+    expect(names).toContain("tv: 'tv-outline'");
+    expect(names).toContain("gamepad: 'game-controller-outline'");
+    const form = readFileSync(join(__dirname, '../screens/WorkForm.tsx'), 'utf8');
+    const menu = form.slice(form.indexOf('<AnchoredMenu'), form.indexOf('/>', form.indexOf('<AnchoredMenu')));
+    expect(menu).toContain('icon: categoryIconName(item.icon)');
+    expect(menu).toContain('iconColor: categoryPaint(palette, scheme, item.color).fg');
+    const dialog = form.slice(form.indexOf('title="已有同名作品"') - 80, form.indexOf('title="放弃修改？"'));
+    expect(dialog).toContain('icon={sameCategory ? categoryIconName(sameCategory.icon) : undefined}');
+    expect(dialog).toContain('iconColor={sameCategory ? categoryPaint(palette, scheme, sameCategory.color).fg : undefined}');
+    const ui = readFileSync(join(__dirname, '../components/ui.tsx'), 'utf8');
+    expect(ui).toContain('item.iconColor ?? (item.danger ? palette.danger : item.selected ? palette.accent : palette.text)');
+    expect(ui).toContain('const iconFg = iconColor ?? (tone === \'danger\' ? palette.danger : palette.text2)');
+  });
 });

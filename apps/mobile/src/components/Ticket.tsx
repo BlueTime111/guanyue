@@ -16,7 +16,17 @@ import {
 } from '@guanyue/shared';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Text, View, type TextStyle } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, G, Path } from 'react-native-svg';
+
+import {
+  EMPTY_SKETCH,
+  LIST_PERFORATION_INSET,
+  MINI_PERFORATION_INSET,
+  RECORD_PERFORATION_INSET,
+  bottomShadowNotch,
+  perforationYs,
+  ticketOutline,
+} from '@/components/ticketOutline';
 
 import type { Palette } from '@/theme/palette';
 import { POSTMARK_LINE_TEXT } from '@/text/postmarkLine';
@@ -31,49 +41,24 @@ export type TicketVariant = 'record' | 'mini' | 'list';
 function metrics(variant: TicketVariant, fontScale: number) {
   const scale = ticketScale(fontScale);
   if (variant === 'list') {
-    return { stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10, inset: LIST_TEAR_RADIUS + 3, minHeight: 65 };
+    return { stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10, inset: LIST_PERFORATION_INSET, minHeight: 65 };
   }
   if (variant === 'mini') {
-    return { stub: recordStubWidth(scale), radius: MINI_TEAR_RADIUS, corner: 10, inset: MINI_TEAR_RADIUS + 2, minHeight: 40 * scale };
+    return { stub: recordStubWidth(scale), radius: MINI_TEAR_RADIUS, corner: 10, inset: MINI_PERFORATION_INSET, minHeight: 40 * scale };
   }
-  return { stub: recordStubWidth(scale), radius: TEAR_RADIUS, corner: 12, inset: TEAR_RADIUS + 3, minHeight: 0 };
+  return { stub: recordStubWidth(scale), radius: TEAR_RADIUS, corner: 12, inset: RECORD_PERFORATION_INSET, minHeight: 0 };
 }
 
 function Perforation({ height, inset, color }: { height: number; inset: number; color: string }) {
-  const start = inset;
-  const end = height - inset;
-  const dots = [];
-  for (let y = start; y <= end; y += PERFORATION_CENTER_SPACING) {
-    dots.push(<Circle key={y} cx={PERFORATION_DIAMETER / 2} cy={y} r={PERFORATION_DIAMETER / 2} fill={color} />);
-  }
+  const dots = perforationYs(height, inset, PERFORATION_CENTER_SPACING).map((y) => (
+    <Circle key={y} cx={PERFORATION_DIAMETER / 2} cy={y} r={PERFORATION_DIAMETER / 2} fill={color} />
+  ));
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ pointerEvents: 'none' }}>
       <Svg width={PERFORATION_DIAMETER} height={height}>
         {dots}
       </Svg>
     </View>
-  );
-}
-
-function Notch({ radius, stub, edge, palette }: { radius: number; stub: number; edge: 'top' | 'bottom'; palette: Palette }) {
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{
-        pointerEvents: 'none',
-        position: 'absolute',
-        width: radius * 2,
-        height: radius * 2,
-        borderRadius: radius,
-        backgroundColor: palette.bg,
-        borderWidth: 1,
-        borderColor: palette.cardLine,
-        left: stub - radius,
-        top: edge === 'top' ? -radius : undefined,
-        bottom: edge === 'bottom' ? -radius : undefined,
-      }}
-    />
   );
 }
 
@@ -93,36 +78,82 @@ export function TicketCard({
   /** 按下时整张票根（存根和正文）换成 surface-pressed。缺口、描边、打孔、阴影不跟它走。 */
   backgroundColor?: string;
 }) {
-  const [height, setHeight] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const { scheme } = useTheme();
   const fontScale = useFontScale();
   const { stub: stubWidth, radius, corner, inset, minHeight } = metrics(variant, fontScale);
   const miniPad = 11 * ticketScale(fontScale);
+  const fill = backgroundColor ?? palette.card;
+  const ready = size.width > 0 && size.height > 0;
+  const dy = ticketElevation(scheme);
+  const outline = ready ? ticketOutline(size.width, size.height, stubWidth, radius, corner) : '';
+  const shadowNotch = ready ? bottomShadowNotch(stubWidth, size.height, radius + dy) : '';
   return (
-    <View
-      accessibilityLabel={accessibilityLabel}
-      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
-      style={{
-        backgroundColor: backgroundColor ?? palette.card,
-        borderRadius: corner,
-        borderWidth: 1,
-        borderColor: palette.cardLine,
-        overflow: 'hidden',
-        minHeight,
-        boxShadow: scheme === 'dark' ? '0 2px 6px rgba(0, 0, 0, 0.55)' : '0 1px 2px rgba(60, 50, 30, 0.06)',
-        elevation: ticketElevation(scheme),
-      }}>
-      <View style={{ flexDirection: 'row', minHeight }}>
-        <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>
-          {stub}
+    <View style={{ minHeight }}>
+      {/* 投影、轮廓、缺口盖层必须在正文前面。安卓上整卡填色的 Svg 若留在卡片里或作为最后一个子节点，正文不会画出来。 */}
+      <View testID="ticket-decor" pointerEvents="none" collapsable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: 0, width: ready ? size.width : 0, height: ready ? size.height + dy : 0, zIndex: 0 }}>
+        {ready ? (
+          <Svg width={size.width} height={size.height + dy} pointerEvents="none" style={{ zIndex: 0 }}>
+            <Path testID="ticket-shadow" d={outline} fill={palette.ticketShadow} transform={`translate(0 ${dy})`} />
+            {/* 盖层填 palette.bg，假定票根放在页面底色上。若放在别的背景上，改传那个父级背景色。 */}
+            <Path testID="ticket-shadow-notch" d={shadowNotch} fill={palette.bg} />
+            <Path testID="ticket-outline" d={outline} fill={fill} stroke={palette.cardLine} strokeWidth={1} />
+          </Svg>
+        ) : null}
+      </View>
+      <View
+        testID="ticket-card"
+        collapsable={false}
+        accessibilityLabel={accessibilityLabel}
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+          setSize((current) => (current.width === width && current.height === height ? current : { width, height }));
+        }}
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          borderRadius: corner,
+          overflow: ready ? 'visible' : 'hidden',
+          minHeight,
+          ...(ready ? {} : { backgroundColor: fill, borderWidth: 1, borderColor: palette.cardLine }),
+        }}>
+        <View testID="ticket-body" style={{ flexDirection: 'row', minHeight, padding: ready ? 1 : 0 }}>
+          <View style={{ width: stubWidth, alignItems: 'center', justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? 0 : 12, paddingBottom: variant === 'mini' ? 0 : 10 }}>
+            {stub}
+          </View>
+          <View style={{ flex: 1, justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? miniPad : 10, paddingRight: 14, paddingBottom: variant === 'mini' ? miniPad : 11, paddingLeft: 12 }}>{body}</View>
         </View>
-        <View style={{ flex: 1, justifyContent: variant === 'mini' ? 'center' : 'flex-start', paddingTop: variant === 'mini' ? miniPad : 10, paddingRight: 14, paddingBottom: variant === 'mini' ? miniPad : 11, paddingLeft: 12 }}>{body}</View>
+        <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {ready ? <Perforation height={size.height} inset={inset} color={palette.perf} /> : null}
+        </View>
       </View>
-      <View style={{ position: 'absolute', left: stubWidth - PERFORATION_DIAMETER / 2, top: 0, bottom: 0, pointerEvents: 'none' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {height > 0 ? <Perforation height={height} inset={inset} color={palette.perf} /> : null}
-      </View>
-      <Notch radius={radius} stub={stubWidth} edge="top" palette={palette} />
-      <Notch radius={radius} stub={stubWidth} edge="bottom" palette={palette} />
+    </View>
+  );
+}
+
+/** 「我的作品」空状态的线描票根。轮廓、分界和星绕中心转 −6°；同心圆和底部虚线不转。 */
+export function EmptyTicketSketch() {
+  const { palette } = useTheme();
+  const sketch = EMPTY_SKETCH;
+  const ink = {
+    fill: 'none' as const,
+    stroke: palette.stamp,
+    strokeWidth: sketch.stroke,
+    strokeLinecap: sketch.lineCap,
+    strokeLinejoin: sketch.lineJoin,
+  };
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: sketch.width, height: sketch.height, marginBottom: 18 }}>
+      <Svg testID="empty-ticket-sketch" width={sketch.width} height={sketch.height} pointerEvents="none">
+        <G testID="empty-ticket-rotate" transform={`rotate(${sketch.rotation} ${sketch.originX} ${sketch.originY})`}>
+          <Path testID="empty-ticket-outline" d={sketch.outline} {...ink} />
+          <Path testID="empty-ticket-stub" d={sketch.stub} strokeDasharray={sketch.stubDash} {...ink} />
+          <Path testID="empty-ticket-star" d={sketch.star} {...ink} />
+        </G>
+        <Circle testID="empty-ticket-ring" cx={sketch.ring.x} cy={sketch.ring.y} r={sketch.ring.outer} {...ink} />
+        <Circle testID="empty-ticket-ring" cx={sketch.ring.x} cy={sketch.ring.y} r={sketch.ring.inner} {...ink} />
+        <Path testID="empty-ticket-mark" d={sketch.mark} strokeDasharray={sketch.markDash} {...ink} />
+      </Svg>
     </View>
   );
 }

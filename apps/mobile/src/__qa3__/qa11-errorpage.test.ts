@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-// 新出错页（产品裁定）：标题「观阅遇到问题，没能打开」；「重新打开」= 中号主按钮（PrimaryButton compact：minHeight 44、15/700、左右 18、圆角 14），
+// 新出错页（产品裁定）：标题「回首遇到问题，没能打开」；「重新打开」= 中号主按钮（PrimaryButton compact：minHeight 44、15/700、左右 18、圆角 14），
 // 真的调用 expo-router 的 retry；技术信息小字、次要色、最多 3 行；底部留白 = insets.bottom + 16（自带 SafeAreaProvider）；
 // 网页端出错页也注入 outline 重置（只注入一次）；不依赖 window.location（RN 安全）；深浅色都用主题令牌；不套 Provider 也能渲染。
 import { readFileSync } from 'fs';
@@ -88,7 +88,7 @@ describe('qa11 出错页', () => {
       expect(root.props.style.paddingBottom).toBe(mockInsets.bottom + 16);
       expect(r.root.findAll((n: any) => n.type === 'SafeAreaProvider')).toHaveLength(1);
       const nodes = textNodes(r);
-      const title = nodes.find((n: any) => textOf(n) === '观阅遇到问题，没能打开');
+      const title = nodes.find((n: any) => textOf(n) === '回首遇到问题，没能打开');
       expect(title).toBeDefined();
       expect(title.props.style.color).toBe(P.text);
       const btn = r.root.findAll((n: any) => n.type === 'Pressable' && n.props.accessibilityRole === 'button');
@@ -124,7 +124,7 @@ describe('qa11 出错页', () => {
       (global as any).window = w;
       mockHide.mockClear();
       const r = renderPage(new Error('x'), async () => {});
-      expect(textNodes(r).map(textOf)).toContain('观阅遇到问题，没能打开');
+      expect(textNodes(r).map(textOf)).toContain('回首遇到问题，没能打开');
       expect(mockHide).toHaveBeenCalledTimes(1);
       act(() => r.unmount());
     }

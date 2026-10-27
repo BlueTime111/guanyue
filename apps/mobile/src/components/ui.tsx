@@ -9,7 +9,7 @@ import { useFirstLineIconOffset, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import type { Palette } from '@/theme/palette';
 
-type ToastInput = { message: string; detail?: string; tone: 'ok' | 'err' };
+type ToastInput = { message: string; detail?: string; tone: 'ok' | 'err'; durationMs?: number };
 
 const ToastContext = createContext<(toast: ToastInput) => void>(() => {});
 
@@ -17,7 +17,7 @@ export function useToast(): (toast: ToastInput) => void {
   return useContext(ToastContext);
 }
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({ children, bottom }: { children: ReactNode; bottom?: number }) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const [toast, setToast] = useState<ToastInput | null>(null);
@@ -35,7 +35,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => {
       visible.current = null;
       setToast(null);
-    }, 4000);
+    }, toast.durationMs ?? 4000);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             position: 'absolute',
             left: 24,
             right: 24,
-            bottom: Math.max(insets.bottom, 12) + 24,
+            bottom: bottom ?? Math.max(insets.bottom, 12) + 24,
             minHeight: 56,
             borderRadius: 14,
             backgroundColor: palette.surface3,
@@ -131,10 +131,10 @@ export function PrimaryButton({
       })}>
       {busy && !showBusyText ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={ink} size={18} />
+          <ActivityIndicator color={ink} size={20} />
         </View>
       ) : null}
-      {showBusyText ? <ActivityIndicator color={ink} size={18} /> : null}
+      {showBusyText ? <ActivityIndicator color={ink} size={20} /> : null}
       {icon && !showBusyText ? <Icon name={icon} size={20} color={ink} style={busy ? { opacity: 0 } : undefined} /> : null}
       <Text
         style={{
@@ -192,6 +192,7 @@ export function Dialog({
   title,
   body,
   icon,
+  iconColor,
   children,
   cancelLabel,
   confirmLabel,
@@ -210,6 +211,8 @@ export function Dialog({
   title: string;
   body?: string;
   icon?: IconName;
+  /** 图标本身的颜色。游戏类型传 palette.game。 */
+  iconColor?: string;
   /** 图标块配色。不传时跟着确认按钮：危险确认用 danger，否则中性。 */
   iconTone?: 'neutral' | 'danger';
   children?: ReactNode;
@@ -233,7 +236,7 @@ export function Dialog({
   const bodyType = useType(13.5, 21);
   const tone = iconTone ?? (danger ? 'danger' : 'neutral');
   const iconBg = tone === 'danger' ? palette.dangerSoft : palette.surface2;
-  const iconFg = tone === 'danger' ? palette.danger : palette.text2;
+  const iconFg = iconColor ?? (tone === 'danger' ? palette.danger : palette.text2);
 
   useEffect(() => {
     if (!visible) return;
@@ -284,16 +287,20 @@ export function Sheet({
   visible,
   title,
   onClose,
+  scroll = false,
   children,
 }: {
   visible: boolean;
   title?: string;
   onClose: () => void;
+  /** 选项多的时候面板最高占屏幕 70%，里面滚动。 */
+  scroll?: boolean;
   children: ReactNode;
 }) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const titleType = useType(17, 24);
+  const screen = useWindowDimensions();
   useEffect(() => {
     if (!visible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -305,10 +312,10 @@ export function Sheet({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: palette.scrim, justifyContent: 'flex-end' }}>
-        <Pressable onPress={() => {}} style={{ backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 24) }}>
+        <Pressable onPress={() => {}} style={{ backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 24), maxHeight: scroll ? Math.round(screen.height * 0.7) : undefined }}>
           <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.track, marginBottom: 14 }} />
           {title ? <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700', marginBottom: 8 }}>{title}</Text> : null}
-          {children}
+          {scroll ? <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
         </Pressable>
       </Pressable>
     </Modal>
@@ -379,7 +386,7 @@ function ActionSheetRow({
         borderTopColor: palette.lineRow,
         backgroundColor: pressed ? palette.surfacePressed : 'transparent',
       })}>
-      {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : palette.text} style={{ marginTop: offset }} /> : <View style={{ width: px(18) }} />}
+      {item.icon ? <Icon name={item.icon} size={18} color={item.iconColor ?? (item.danger ? palette.danger : palette.text)} style={{ marginTop: offset }} /> : <View style={{ width: px(18) }} />}
       <Text key={generation} onTextLayout={onTextLayout} style={{ flex: 1, color: item.danger ? palette.danger : palette.text, fontSize: rowType.fontSize, lineHeight: rowType.lineHeight, fontWeight: '600' }}>
         {item.label}
       </Text>
@@ -453,6 +460,8 @@ export function ActionSheet({
 export interface MenuItem {
   label: string;
   icon?: IconName;
+  /** 不传时危险用 danger，选中用 accent，其余用正文色。 */
+  iconColor?: string;
   danger?: boolean;
   selected?: boolean;
   onPress: () => void;
@@ -521,7 +530,7 @@ function AnchoredMenuRow({
         gap: 12,
         backgroundColor: pressed ? palette.surfacePressed : 'transparent',
       })}>
-      {item.icon ? <Icon name={item.icon} size={18} color={item.danger ? palette.danger : item.selected ? palette.accent : palette.text} style={{ marginTop: iconOffset }} /> : null}
+      {item.icon ? <Icon name={item.icon} size={18} color={item.iconColor ?? (item.danger ? palette.danger : item.selected ? palette.accent : palette.text)} style={{ marginTop: iconOffset }} /> : null}
       <Text key={generation} onTextLayout={onTextLayout} style={{ flex: 1, marginTop: labelTop, color: item.danger ? palette.danger : item.selected ? palette.accent : palette.text, fontSize: type.fontSize, lineHeight: type.lineHeight, fontWeight: item.selected ? '600' : '400' }}>
         {item.label}
       </Text>
@@ -614,10 +623,13 @@ export function Chip({
   label,
   selected,
   onPress,
+  numberOfLines,
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
+  /** 筛选栏传 1。别的 Chip 不传，大字号可以换行，不出现省略号。 */
+  numberOfLines?: number;
 }) {
   const { palette } = useTheme();
   const type = useType(14, 20);
@@ -639,7 +651,7 @@ export function Chip({
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-      <Text style={{ color: selected ? palette.accentInk : palette.text2, fontSize: type.fontSize, fontWeight: selected ? '600' : '500' }}>{label}</Text>
+      <Text numberOfLines={numberOfLines} style={{ color: selected ? palette.accentInk : palette.text2, fontSize: type.fontSize, fontWeight: selected ? '600' : '500' }}>{label}</Text>
     </Pressable>
   );
 }

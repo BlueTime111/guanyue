@@ -17,10 +17,27 @@ export interface Palette {
   manga: string;
   movie: string;
   series: string;
+  game: string;
   danger: string;
   line: string;
   surface: string;
   surface2: string;
+  /** 缺图占位底。只用于读不到的图片槽，不替代 surface2。 */
+  imageMissing: string;
+  /** 超长竖图 contain 时左右留边。 */
+  imgMat: string;
+  /** 透明 PNG 的像素洞。浅色和深色都是纯白，不跟 img-mat 走。 */
+  alphaMat: string;
+  /** 分享图外圈 32px。 */
+  shareMat: string;
+  /** 分享图票根轮廓 2px。 */
+  shareEdge: string;
+  /** 分享页脚「回首」。浅色 #676C66，深色 #8E968F。 */
+  shareBrand: string;
+  /** 票根投影。浅色沿用 1px 软影，深色沿用 2px 重影。 */
+  ticketShadow: string;
+  /** 全屏原图底。不跟卡片色走。 */
+  viewerScrim: string;
   surface3: string;
   surfaceDisabled: string;
   lineRow: string;
@@ -38,6 +55,7 @@ export interface Palette {
   mangaBg: string;
   movieBg: string;
   seriesBg: string;
+  gameBg: string;
   toastFg: string;
   toastFg2: string;
   toastOk: string;
@@ -62,10 +80,19 @@ export const lightPalette: Palette = {
   manga: '#345E48',
   movie: '#87552F',
   series: '#3D5D72',
+  game: '#6B4A78',
   danger: '#B23A2E',
   line: '#E4DFD3',
   surface: '#FFFEFA',
   surface2: '#F1EEE6',
+  imageMissing: '#E8E4DC',
+  imgMat: '#ECE8DE',
+  alphaMat: '#FFFFFF',
+  shareMat: '#E6E1D5',
+  shareEdge: '#D6D0C1',
+  shareBrand: '#676C66',
+  ticketShadow: 'rgba(60, 50, 30, 0.06)',
+  viewerScrim: '#000000',
   surface3: '#2B3530',
   surfaceDisabled: '#EEEBE3',
   lineRow: '#ECE8DE',
@@ -83,6 +110,7 @@ export const lightPalette: Palette = {
   mangaBg: '#EAF0E6',
   movieBg: '#F4EADF',
   seriesBg: '#E5ECF0',
+  gameBg: '#EFE8F1',
   toastFg: '#F4F3EE',
   toastFg2: '#C3C9C1',
   toastOk: '#A9D3B8',
@@ -107,10 +135,19 @@ export const darkPalette: Palette = {
   manga: '#9CCBAE',
   movie: '#E3B98F',
   series: '#9EC2DB',
+  game: '#CDB0DD',
   danger: '#F38D86',
   line: '#363E47',
   surface: '#272E36',
   surface2: '#313840',
+  imageMissing: '#3A3A3A',
+  imgMat: '#1E242B',
+  alphaMat: '#FFFFFF',
+  shareMat: '#0B0D10',
+  shareEdge: '#3B434D',
+  shareBrand: '#8E968F',
+  ticketShadow: 'rgba(0, 0, 0, 0.55)',
+  viewerScrim: '#000000',
   surface3: '#363E47',
   surfaceDisabled: '#1F242A',
   lineRow: '#2F363E',
@@ -128,12 +165,25 @@ export const darkPalette: Palette = {
   mangaBg: 'rgba(156,203,174,0.16)',
   movieBg: 'rgba(227,185,143,0.16)',
   seriesBg: 'rgba(158,194,219,0.16)',
+  gameBg: 'rgba(205,176,221,0.16)',
   toastFg: '#FFFFFF',
   toastFg2: '#B9B4A8',
   toastOk: '#86BC9A',
   toastErr: '#EF7B73',
   scrim: 'rgba(0,0,0,0.55)',
 };
+
+/** 编辑页删除钮。深浅色同一套：圆底 #232E28、不透明度 0.9，× 为白色，不跟着主题反色。 */
+export const REMOVE_BADGE_BACKGROUND = 'rgba(35, 46, 40, 0.9)';
+export const REMOVE_MARK_COLOR = '#FFFFFF';
+/** 看原图关闭钮底。#000 的 50%，叉本身用 REMOVE_MARK_COLOR，不跟着变淡。 */
+export const ORIGINAL_CLOSE_BACKGROUND = 'rgba(0, 0, 0, 0.5)';
+export const REMOVE_BADGE_DIAMETER = 22;
+export const REMOVE_BADGE_INSET = 6;
+export const REMOVE_BADGE_HIT = 48;
+/** 列表封面 1px 内描边。浅色照片和卡片分开。 */
+export const COVER_STROKE_LIGHT = 'rgba(0,0,0,0.10)';
+export const COVER_STROKE_DARK = 'rgba(255,255,255,0.09)';
 
 export type ColorScheme = 'light' | 'dark';
 

@@ -106,7 +106,7 @@ test('纽约跨午夜与跨年', () => {
 
 test('导出文件名按传入时区，不按运行环境', () => {
   const instant = Date.parse('2026-10-04T13:08:00Z');
-  assert.equal(exportFileName(instant, SH), '观阅-2026-10-04-210800.json');
-  assert.equal(exportFileName(instant, UTC), '观阅-2026-10-04-130800.json');
-  assert.equal(exportFileName(instant, KI), '观阅-2026-10-05-030800.json');
+  assert.equal(exportFileName(instant, SH), '回首-2026-10-04-210800.zip');
+  assert.equal(exportFileName(instant, UTC), '回首-2026-10-04-130800.zip');
+  assert.equal(exportFileName(instant, KI), '回首-2026-10-05-030800.zip');
 });

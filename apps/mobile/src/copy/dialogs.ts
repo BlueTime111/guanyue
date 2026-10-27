@@ -1,7 +1,3 @@
-import type { WorkType } from '@guanyue/shared';
-
-import type { IconName } from '@/components/Icon';
-
 export function deleteWorkBody(entryCount: number): string {
   if (entryCount === 0) return '删除后无法恢复。';
   return `将同时删除这部作品的 ${entryCount} 条记录，\n删除后无法恢复。`;
@@ -15,10 +11,4 @@ export function entryMenuCaption(date: string, clock: string): string {
 export function entryDeletePreview(note: string): string {
   if (!note.trim()) return '记录了一次';
   return note.split(/\r\n|\n|\r/).slice(0, 2).join('\n');
-}
-
-export function workTypeIcon(type: WorkType): IconName {
-  if (type === 'MOVIE') return 'film';
-  if (type === 'SERIES') return 'tv';
-  return 'manga';
 }

@@ -1,28 +1,39 @@
 import {
   BACKUP_SCHEMA_VERSION,
+  DEFAULT_SHARE_SLOGAN,
+  builtinCategories,
   exportFileName,
+  saveSlogan,
   formatDateTime,
-  parseBackup,
   type BackupFile,
 } from '@guanyue/shared';
 import Constants from 'expo-constants';
+import { Paths } from 'expo-file-system';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { listAutoBackups, writeAutoBackup, type AutoBackupRow } from '@/backup/auto';
+import { restoreHasRoom } from '@/backup/room';
 import { backupDirectory } from '@/backup/directory';
-import { pickBackupText, saveBackupFile } from '@/backup/transfer';
+import { pickBackupBytes, saveBackupBytes, saveBackupFile } from '@/backup/transfer';
+import { confirmLargeBackup, estimateBackupBytes, LARGE_BACKUP_MESSAGE, LARGE_BACKUP_TITLE, largeBackupAlertButtons } from '@/backup/estimate';
+import { entriesForExport } from '@/backup/sizes';
+import { interpretBackup, packBackupZip, type BackupPackage } from '@/backup/zip';
 import { Icon } from '@/components/Icon';
 import { Dialog, useToast } from '@/components/ui';
-import { countEntries, countWorks, getMeta, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
+import { bumpImageCacheRevision, countEntries, countWorks, getMeta, listAllImagePaths, listCategories, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
 import { clearAllMemoryDrafts } from '@/draft/memory';
+import { clearIncoming, promoteIncoming, readEntryImageFiles, removeImages, stageIncoming } from '@/images/files';
+import { readWorksSession, updateWorksSession } from '@/list/session';
 import { leave, tryEnter } from '@/ui/reentry';
 import { useDataSignal } from '@/db/signal';
 import { nowMs } from '@/lib/id';
 import { OPEN_SOURCE_NOTICES } from '@/legal/notices';
+import { ShareSloganSettings } from '@/share/ShareSloganSettings';
+import { publishShareSlogan, readShareSlogan, SHARE_SLOGAN_META_KEY, writeShareSlogan } from '@/share/sloganStore';
 import { useFontScale, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
@@ -43,12 +54,22 @@ export default function SettingsScreen() {
   const [entries, setEntries] = useState(0);
   const [lastExport, setLastExport] = useState<number | null>(null);
   const [autos, setAutos] = useState<AutoBackupRow[]>([]);
-  const [pending, setPending] = useState<BackupFile | null>(null);
+  const [pending, setPending] = useState<BackupPackage | null>(null);
   const [busy, setBusy] = useState(false);
   const exporting = useRef(false);
+  const largeDecide = useRef<((accepted: boolean) => void) | null>(null);
   const [bad, setBad] = useState<string | null>(null);
   const [watchlog, setWatchlog] = useState(false);
   const [licenseOpen, setLicenseOpen] = useState(false);
+  const [slogan, setSlogan] = useState(DEFAULT_SHARE_SLOGAN);
+  const [categorySubtitle, setCategorySubtitle] = useState('4 个内置 · 0 个自定义');
+  const [sloganOpen, setSloganOpen] = useState(false);
+  const [sloganDraft, setSloganDraft] = useState(DEFAULT_SHARE_SLOGAN);
+  const sloganOpenRef = useRef(false);
+  sloganOpenRef.current = sloganOpen;
+  const sloganDraftRef = useRef(sloganDraft);
+  sloganDraftRef.current = sloganDraft;
+  const commitSloganRef = useRef<(() => void) | null>(null);
   const version = Constants.expoConfig?.version ?? '0.1.0';
 
   const refresh = useCallback(async () => {
@@ -56,6 +77,11 @@ export default function SettingsScreen() {
     setEntries(await countEntries(db));
     const exported = await getMeta(db, 'lastExportAt');
     setLastExport(exported ? Number(exported) : null);
+    const nextSlogan = await readShareSlogan(db);
+    setSlogan(nextSlogan);
+    const categoryRows = await listCategories(db);
+    setCategorySubtitle(`4 个内置 · ${categoryRows.filter((category) => !category.builtin).length} 个自定义`);
+    if (!sloganOpenRef.current) setSloganDraft(nextSlogan);
     setAutos(await listAutoBackups(backupDirectory()));
   }, [db]);
 
@@ -63,14 +89,33 @@ export default function SettingsScreen() {
     void refresh();
   }, [refresh, versionSignal]);
 
+  useEffect(() => () => {
+    const decide = largeDecide.current;
+    largeDecide.current = null;
+    decide?.(false);
+  }, []);
+
+  useEffect(() => () => {
+    if (!sloganOpenRef.current) return;
+    commitSloganRef.current?.();
+  }, []);
+
   async function exportCurrent() {
     if (!tryEnter(exporting)) return;
     try {
       const library = await readLibrary(db);
+      const images = await readEntryImageFiles(library.entries);
+      if (!images) {
+        toast({ tone: 'err', message: '没有导出：备份里的插图不完整或无法读取' });
+        return;
+      }
       const stamp = nowMs();
-      const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: library.entries };
+      const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: entriesForExport(library.entries, images), categories: await listCategories(db), shareSlogan: await readShareSlogan(db) };
+      const json = JSON.stringify(file);
       const filename = exportFileName(stamp, timeZone);
-      const result = await saveBackupFile(filename, JSON.stringify(file, null, 2));
+      const accepted = await confirmLargeBackup(estimateBackupBytes(json, images), askLargeExport);
+      if (!accepted) return;
+      const result = await saveBackupBytes(filename, packBackupZip(json, images));
       if (!result.ok) {
         if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
         return;
@@ -82,16 +127,37 @@ export default function SettingsScreen() {
     }
   }
 
+  function askLargeExport(): Promise<boolean> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const decide = (accepted: boolean) => {
+        if (settled) return;
+        settled = true;
+        if (largeDecide.current === decide) largeDecide.current = null;
+        resolve(accepted);
+      };
+      largeDecide.current = decide;
+      Alert.alert(LARGE_BACKUP_TITLE, LARGE_BACKUP_MESSAGE, largeBackupAlertButtons(decide), { cancelable: true, onDismiss: () => decide(false) });
+    });
+  }
+
   async function exportOne(row: AutoBackupRow) {
     if (!tryEnter(exporting)) return;
     try {
-      const raw = await backupDirectory().read(row.name);
-      if (!raw) {
-        toast({ tone: 'err', message: '没有导出：这份备份无法读取' });
-        return;
-      }
-      const filename = exportFileName(row.at, timeZone);
-      const result = await saveBackupFile(filename, raw);
+      const filename = row.name.endsWith('.json')
+        ? exportFileName(row.at, timeZone).replace(/\.zip$/i, '.json')
+        : exportFileName(row.at, timeZone);
+      const result = row.name.endsWith('.zip')
+        ? await (async () => {
+            const bytes = await backupDirectory().readBytes(row.name);
+            if (!bytes) return { ok: false as const, cancelled: false as const, message: '这份备份无法读取' };
+            return saveBackupBytes(filename, bytes);
+          })()
+        : await (async () => {
+            const raw = await backupDirectory().read(row.name);
+            if (!raw) return { ok: false as const, cancelled: false as const, message: '这份备份无法读取' };
+            return saveBackupFile(filename, raw);
+          })();
       if (!result.ok) {
         if (!result.cancelled) toast({ tone: 'err', message: `没有导出：${result.message}` });
         return;
@@ -103,37 +169,64 @@ export default function SettingsScreen() {
   }
 
   async function chooseFile() {
-    const picked = await pickBackupText();
+    const picked = await pickBackupBytes();
     if (!picked.ok) {
       if (!picked.cancelled) setBad(picked.message);
       return;
     }
-    const parsed = parseBackup(picked.text);
+    const parsed = interpretBackup(picked.bytes);
     if (!parsed.ok) {
       if (parsed.code === 'watchlog') setWatchlog(true);
       else setBad(parsed.message);
       return;
     }
-    setPending(parsed.backup);
+    setPending({ backup: parsed.backup, files: parsed.files });
   }
 
   async function restore() {
     if (!pending || busy) return;
     setBusy(true);
+    let committed = false;
     try {
+      const incomingBytes = Object.values(pending.files).reduce((sum, file) => sum + file.byteLength, 0);
       const localWorks = await countWorks(db);
       const localEntries = await countEntries(db);
+      let currentImages: Record<string, Uint8Array> | null = null;
+      let library: Awaited<ReturnType<typeof readLibrary>> | null = null;
       if (localWorks + localEntries > 0) {
-        const library = await readLibrary(db);
+        library = await readLibrary(db);
+        currentImages = await readEntryImageFiles(library.entries);
+        if (!currentImages) {
+          setPending(null);
+          setBusy(false);
+          toast({ tone: 'err', message: '自动备份没成功，这次没有恢复，当前数据没有变' });
+          return;
+        }
+      }
+      const currentBytes = currentImages ? Object.values(currentImages).reduce((sum, file) => sum + file.byteLength, 0) : 0;
+      let freeBytes = Number.NaN;
+      try {
+        freeBytes = Paths.availableDiskSpace;
+      } catch {
+        freeBytes = Number.NaN;
+      }
+      if (!restoreHasRoom(freeBytes, currentBytes + incomingBytes)) {
+        setBusy(false);
+        toast({ tone: 'err', message: '图片没能保存，请再试一次' });
+        return;
+      }
+      if (library && currentImages) {
         const file: BackupFile = {
           app: 'guanyue',
           schemaVersion: BACKUP_SCHEMA_VERSION,
           exportedAt: nowMs(),
           works: library.works,
-          entries: library.entries,
+          entries: entriesForExport(library.entries, currentImages),
+          categories: await listCategories(db),
+          shareSlogan: await readShareSlogan(db),
         };
         try {
-          await writeAutoBackup(backupDirectory(), file, new Date());
+          await writeAutoBackup(backupDirectory(), file, new Date(), currentImages);
         } catch {
           setPending(null);
           setBusy(false);
@@ -141,12 +234,49 @@ export default function SettingsScreen() {
           return;
         }
       }
-      await replaceLibrary(db, pending.works, pending.entries);
+      const previous = await listAllImagePaths(db);
+      const nextPaths = Object.keys(pending.files);
+      await stageIncoming(pending.files);
+      let revised = false;
+      try {
+        const restoredSlogan = saveSlogan(pending.backup.shareSlogan ?? DEFAULT_SHARE_SLOGAN);
+        const restoredCategories = pending.backup.categories ?? builtinCategories();
+        await replaceLibrary(db, pending.backup.works, pending.backup.entries, [
+          { key: SHARE_SLOGAN_META_KEY, value: restoredSlogan, updatedAt: nowMs() },
+        ], restoredCategories);
+        const timeline = await getMeta(db, 'timelineType');
+        if (timeline && timeline !== 'ALL' && !restoredCategories.some((category) => category.id === timeline && !category.hidden)) {
+          await setMeta(db, 'timelineType', 'ALL', nowMs(), false);
+        }
+        const sessionType = readWorksSession().type;
+        if (sessionType !== 'ALL' && !restoredCategories.some((category) => category.id === sessionType && !category.hidden)) {
+          updateWorksSession({ type: 'ALL' });
+        }
+        publishShareSlogan(restoredSlogan);
+        committed = true;
+        await promoteIncoming(nextPaths);
+        await bumpImageCacheRevision(db, nowMs());
+        revised = true;
+        const keep = new Set(nextPaths);
+        await removeImages(previous.filter((path) => !keep.has(path)));
+        await clearIncoming(nextPaths);
+      } catch (error) {
+        if (committed && !revised) {
+          try {
+            await bumpImageCacheRevision(db, nowMs());
+          } catch (revisionError) {
+            // 文件已经盖住而修订号没加上时，下一轮恢复还会再加。
+            void revisionError;
+          }
+        }
+        if (!committed) await clearIncoming(nextPaths);
+        throw error;
+      }
       clearAllMemoryDrafts();
       setPending(null);
       toast({ tone: 'ok', message: '已恢复' });
     } catch {
-      toast({ tone: 'err', message: '恢复失败，原有数据没有改动' });
+      toast({ tone: 'err', message: committed ? '已恢复，有的图片没有写入' : '恢复失败，原有数据没有改动' });
     } finally {
       setBusy(false);
     }
@@ -202,8 +332,44 @@ export default function SettingsScreen() {
         </Group>
         <Text style={{ marginTop: 10, color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
         <Text style={{ color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>备份文件是可读的明文，请妥善保管。</Text>
-        <View style={{ marginTop: 16, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ color: palette.text3, fontSize: px(12) }}>关于 · 观阅</Text>
+        <View style={{ marginTop: 16 }}>
+          <Group>
+            <Row icon="categories" title="分类" subtitle={categorySubtitle} onPress={() => router.push('/categories')} />
+          </Group>
+        </View>
+        <View style={{ marginTop: 16 }}>
+          <ShareSloganSettings
+            saved={slogan}
+            open={sloganOpen}
+            draft={sloganDraft}
+            commitRef={commitSloganRef}
+            onOpen={() => {
+              setSloganDraft(slogan);
+              setSloganOpen(true);
+            }}
+            onDraft={(value) => {
+              sloganDraftRef.current = value;
+              setSloganDraft(value);
+              publishShareSlogan(value);
+            }}
+            onCommit={(value) => {
+              const next = saveSlogan(value);
+              sloganDraftRef.current = next;
+              setSloganDraft(next);
+              setSlogan(next);
+              if (next === slogan) return;
+              void writeShareSlogan(db, next, nowMs(), false).then(setSlogan);
+            }}
+            onReset={() => {
+              sloganDraftRef.current = DEFAULT_SHARE_SLOGAN;
+              setSloganDraft(DEFAULT_SHARE_SLOGAN);
+              setSlogan(DEFAULT_SHARE_SLOGAN);
+              void writeShareSlogan(db, DEFAULT_SHARE_SLOGAN, nowMs(), false).then(setSlogan);
+            }}
+          />
+        </View>
+        <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={{ color: palette.text3, fontSize: px(12) }}>关于 · 回首</Text>
           <Text style={{ color: palette.text3, fontSize: px(12) }}>版本 {version}</Text>
         </View>
         <Text style={{ marginTop: 12, color: palette.accent, fontSize: px(12), fontWeight: '700', letterSpacing: 1 }}>开源声明</Text>
@@ -223,7 +389,7 @@ export default function SettingsScreen() {
         title="用这份备份恢复？"
         icon="upload"
         inset={28}
-        body={pending ? `导出于 ${formatDateTime(pending.exportedAt, now, timeZone)}` : ''}
+        body={pending ? `导出于 ${formatDateTime(pending.backup.exportedAt, now, timeZone)}` : ''}
         cancelLabel="取消"
         confirmLabel="替换并恢复"
         danger
@@ -234,15 +400,15 @@ export default function SettingsScreen() {
         onConfirm={() => void restore()}>
         {pending ? (
           <View style={{ marginTop: 12 }}>
-            {pending.works.length === 0 ? <Text style={{ color: palette.danger, fontWeight: '600', textAlign: 'center', marginBottom: 6 }}>这份备份里没有作品，恢复后本机的数据会全部清空</Text> : null}
-            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(19) }}>备份文件　{pending.works.length} 部作品 · {pending.entries.length} 条记录</Text>
+            {pending.backup.works.length === 0 ? <Text style={{ color: palette.danger, fontWeight: '600', textAlign: 'center', marginBottom: 6 }}>这份备份里没有作品，恢复后本机的数据会全部清空</Text> : null}
+            <Text style={{ textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(19) }}>备份文件　{pending.backup.works.length} 部作品 · {pending.backup.entries.length} 条记录</Text>
             <Text style={{ textAlign: 'center', color: palette.text2, fontSize: px(13), lineHeight: px(19) }}>这台手机　{works} 部作品 · {entries} 条记录</Text>
             <Text style={{ marginTop: 8, textAlign: 'center', color: palette.text2, fontSize: px(13.5), lineHeight: px(21) }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
           </View>
         ) : null}
       </Dialog>
       <Dialog visible={bad != null} title={bad ?? ''} icon="filex" iconTone="danger" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setBad(null)} onConfirm={() => { setBad(null); void chooseFile(); }} />
-      <Dialog visible={watchlog} title="这是 WatchLog 的备份，观阅不能导入" icon="alert" iconTone="danger" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setWatchlog(false)} onConfirm={() => { setWatchlog(false); void chooseFile(); }} />
+      <Dialog visible={watchlog} title="这是 WatchLog 的备份，回首不能导入" icon="alert" iconTone="danger" body="当前数据没有任何改动。" cancelLabel="取消" confirmLabel="重新选择" onCancel={() => setWatchlog(false)} onConfirm={() => { setWatchlog(false); void chooseFile(); }} />
     </View>
   );
 }
@@ -252,7 +418,7 @@ function Group({ children }: { children: ReactNode }) {
   return <View style={{ marginTop: 14, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.card, overflow: 'hidden' }}>{children}</View>;
 }
 
-function Row({ icon, title, subtitle, onPress }: { icon: 'download' | 'upload'; title: string; subtitle: string; onPress: () => void }) {
+function Row({ icon, title, subtitle, onPress }: { icon: 'download' | 'upload' | 'categories'; title: string; subtitle: string; onPress: () => void }) {
   const { palette } = useTheme();
   const px = usePx();
   return (
@@ -274,4 +440,4 @@ const OFL_TEXT = `Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'.
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 https://openfontlicense.org
 
-The OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. Noto Serif SC is bundled with 观阅 under this license.`;
+The OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. Noto Serif SC is bundled with 回首 under this license.`;

@@ -98,10 +98,26 @@ jest.mock('@/components/Icon', () => {
   return { Icon: (p: any) => h('Icon', p) };
 });
 jest.mock('@/theme/font', () => ({ useSerif: () => 'serif' }));
+jest.mock('expo-file-system', () => {
+  class File {
+    exists = false;
+    uri = 'file://doc/images/x.jpg';
+    delete() {}
+    create() {}
+    write() {}
+    bytes() { return Promise.resolve(new Uint8Array()); }
+    copy() { return Promise.resolve(); }
+  }
+  class Directory {
+    exists = true;
+    create() {}
+  }
+  return { File, Directory, Paths: { document: { uri: 'file:///doc' }, cache: { uri: 'file:///cache' } } };
+});
 jest.mock('react-native-svg', () => {
   const { createElement: h } = require('react');
   const host = (n: string) => (p: any) => h(n, p, p.children);
-  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path') };
+  return { __esModule: true, default: host('Svg'), Svg: host('Svg'), Circle: host('Circle'), Path: host('Path'), G: host('G') };
 });
 
 const { createElement } = require('react');
@@ -300,18 +316,30 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(fn!({ pressed: true }).backgroundColor).toBe(P.surfacePressed);
   });
   function ticketCard(tree: any) {
-    const cards = hosts(tree, 'View').filter((n: any) => {
-      const s = flat(n.props.style);
-      return (s.borderRadius === 10 || s.borderRadius === 12) && s.borderWidth === 1 && s.overflow === 'hidden';
-    });
+    const cards = hosts(tree, 'View').filter((n: any) => n.props.testID === 'ticket-card');
     expect(cards).toHaveLength(1);
     return cards[0];
   }
-  function expectWholeTicket(card: any, palette: any, fill: string) {
-    const style = flat(card.props.style);
-    expect(style.backgroundColor).toBe(fill);
-    expect(style.borderColor).toBe(palette.cardLine);
-    expect(style.elevation).toBe(palette === P ? 1 : 2);
+  function ticketOutlineOf(card: any) {
+    let host = card.parent;
+    while (host) {
+      const found = host.findAll((n: any) => n.props?.testID === 'ticket-outline')[0];
+      if (found) return found;
+      host = host.parent;
+    }
+    return undefined;
+  }
+  function expectWholeTicket(card: any, palette: any, fill: string, variant: 'list' | 'mini' | 'record' = 'list') {
+    const already = Boolean(ticketOutlineOf(card));
+    if (!already) {
+      const style = flat(card.props.style);
+      expect(style.backgroundColor).toBe(fill);
+      expect(style.borderWidth).toBe(1);
+      expect(style.borderColor).toBe(palette.cardLine);
+      expect(style.elevation).toBeUndefined();
+      expect(style.boxShadow).toBeUndefined();
+      expect(flat(card.findByProps({ testID: 'ticket-body' }).props.style).padding).toBe(0);
+    }
     const columns = card.findAll((n: any) => {
       if (n.type !== 'View') return false;
       const column = flat(n.props.style);
@@ -319,11 +347,74 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     });
     expect(columns).toHaveLength(2);
     for (const column of columns) expect(flat(column.props.style).backgroundColor).toBeUndefined();
-    const notches = card.findAll((n: any) => n.type === 'View' && flat(n.props.style).position === 'absolute' && flat(n.props.style).backgroundColor === palette.bg);
-    expect(notches).toHaveLength(2);
-    act(() => {
-      card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
-    });
+    if (!already) {
+      act(() => {
+        card.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
+      });
+    }
+    const { LIST_STUB_WIDTH, LIST_TEAR_RADIUS, MINI_TEAR_RADIUS, TEAR_RADIUS, recordStubWidth } = require('@guanyue/shared');
+    const { straightSegmentCrosses } = require('@/components/notch');
+    const { bottomShadowNotch, ticketOutline } = require('@/components/ticketOutline');
+    const spec = variant === 'mini'
+      ? { stub: recordStubWidth(1), radius: MINI_TEAR_RADIUS, corner: 10 }
+      : variant === 'record'
+        ? { stub: recordStubWidth(1), radius: TEAR_RADIUS, corner: 12 }
+        : { stub: LIST_STUB_WIDTH, radius: LIST_TEAR_RADIUS, corner: 10 };
+    expect(flat(card.props.style).backgroundColor).toBeUndefined();
+    expect(flat(card.props.style).borderWidth).toBeUndefined();
+    expect(flat(card.props.style).elevation).toBeUndefined();
+    expect(flat(card.props.style).boxShadow).toBeUndefined();
+    expect(flat(card.findByProps({ testID: 'ticket-body' }).props.style).padding).toBe(1);
+    let decorHost = card.parent;
+    let decor: any;
+    while (decorHost && !decor) {
+      decor = decorHost.findAll((n: any) => n.props?.testID === 'ticket-decor')[0];
+      decorHost = decor ? decorHost : decorHost.parent;
+    }
+    expect(decor).toBeDefined();
+    expect(decor.props.pointerEvents).toBe('none');
+    expect(flat(decor.props.style).position).toBe('absolute');
+    expect(flat(card.props.style).position).toBe('relative');
+    const zHits: { type: unknown; testID: unknown; zIndex: unknown }[] = [];
+    const cardId = card.props?.testID;
+    const walkZ = (node: any) => {
+      for (const child of node?.children ?? []) {
+        if (!child || typeof child === 'string') continue;
+        const style = flat(child.props?.style);
+        if (child.props?.testID !== cardId && style.zIndex != null) zHits.push({ type: typeof child.type === 'string' ? child.type : child.type?.name, testID: child.props?.testID, zIndex: style.zIndex });
+        walkZ(child);
+      }
+    };
+    walkZ(card);
+    expect(zHits).toEqual([]);
+    expect(card.findAll((n: any) => n.props?.testID === 'ticket-outline')).toHaveLength(0);
+    const outline = decor.findByProps({ testID: 'ticket-outline' });
+    expect(outline.props.fill).toBe(fill);
+    expect(outline.props.stroke).toBe(palette.cardLine);
+    expect(outline.props.strokeWidth).toBe(1);
+    expect(outline.props.d).toBe(ticketOutline(320, 88, spec.stub, spec.radius, spec.corner));
+    let shadowHost = card.parent;
+    let shadow: any;
+    while (shadowHost && !shadow) {
+      shadow = shadowHost.findAll((n: any) => n.props?.testID === 'ticket-shadow')[0];
+      shadowHost = shadow ? shadowHost : shadowHost.parent;
+    }
+    expect(shadow).toBeDefined();
+    expect(shadow.props.fill).toBe(palette.ticketShadow);
+    expect(shadow.props.d).toBe(outline.props.d);
+    const dy = palette === P ? 1 : 2;
+    expect(shadow.props.transform).toBe(`translate(0 ${dy})`);
+    let coverHost = card.parent;
+    let cover: any;
+    while (coverHost && !cover) {
+      cover = coverHost.findAll((n: any) => n.props?.testID === 'ticket-shadow-notch')[0];
+      coverHost = cover ? coverHost : coverHost.parent;
+    }
+    expect(cover).toBeDefined();
+    expect(cover.props.d).toBe(bottomShadowNotch(spec.stub, 88, spec.radius + dy));
+    expect(cover.props.fill).toBe(palette.bg);
+    expect(straightSegmentCrosses(outline.props.d, 0, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
+    expect(straightSegmentCrosses(outline.props.d, 88, spec.stub - spec.radius, spec.stub + spec.radius)).toBe(false);
     const dots = card.findAll((n: any) => n.type === 'Circle');
     expect(dots.length).toBeGreaterThan(0);
     for (const dot of dots) expect(dot.props.fill).toBe(palette.perf);
@@ -331,7 +422,7 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
   function homeRow(scheme: 'light' | 'dark') {
     const { ListWorkRow } = require('@/components/rows');
     const palette = scheme === 'dark' ? DARK : P;
-    const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null };
+    const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null, imageCacheRevision: 0 };
     const t = render(createElement(ListWorkRow, { work, sortAdded: false, now: 1759600000000, timeZone: 'Asia/Shanghai', onPress() {} }), scheme);
     const row = hosts(t, 'Pressable')[0];
     let pressed: any;
@@ -368,17 +459,20 @@ describe('qa10 按下态（SPEC §1.2.1 / §2.2）', () => {
     expect(isNoBg(flat(miniRow.props.style).backgroundColor)).toBe(true);
     expect(isNoBg(flat(miniRow.props.stylePressed).backgroundColor)).toBe(true);
     expect(flat(miniRow.props.style).borderRadius).toBeUndefined();
-    expectWholeTicket(ticketCard(mini), P, P.card);
-    expectWholeTicket(ticketCard(miniPressed), P, P.surfacePressed);
+    expectWholeTicket(ticketCard(mini), P, P.card, 'mini');
+    expectWholeTicket(ticketCard(miniPressed), P, P.surfacePressed, 'mini');
     const record = render(createElement(TimelineTicket, {
       title: '葬送的芙莉莲', type: 'MANGA', recordedAt: 1759600000000, note: '看完了', timeZone: 'Asia/Shanghai', expanded: false, onToggle() {}, onOpen() {},
     }));
-    expect(flat(ticketCard(record).props.style).backgroundColor).toBe(P.card);
+    act(() => {
+      ticketCard(record).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 88 } } });
+    });
+    expect(ticketOutlineOf(ticketCard(record)).props.fill).toBe(P.card);
     const name = hosts(record, 'Pressable').find((n: any) => n.props.accessibilityLabel === '打开作品 葬送的芙莉莲');
     act(() => { name.props.onPressIn(); });
-    expectWholeTicket(ticketCard(record), P, P.surfacePressed);
+    expectWholeTicket(ticketCard(record), P, P.surfacePressed, 'record');
     act(() => { name.props.onPressOut(); });
-    expect(flat(ticketCard(record).props.style).backgroundColor).toBe(P.card);
+    expect(ticketOutlineOf(ticketCard(record)).props.fill).toBe(P.card);
   });
 });
 
@@ -549,7 +643,7 @@ describe('qa10 面板行 / 备份行 排版（UI设计 新 diff 行）', () => {
 });
 
 describe('qa10 Bug4 首页列表', () => {
-  const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null };
+  const work = { id: 'w1', title: '无职转生', type: 'MOVIE', createdAt: 1759500000000, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null, imageCacheRevision: 0 };
   it('ListWorkRow 渲染 1 张卡（含作品名），外层行保留 marginHorizontal 16 / 圆角 10', () => {
     const { ListWorkRow } = require('@/components/rows');
     const t = render(createElement(ListWorkRow, { work, sortAdded: false, now: 1759600000000, timeZone: 'Asia/Shanghai', onPress() {} }));
@@ -576,7 +670,7 @@ describe('qa10 原生样式里没有 web 专用键', () => {
       createElement(ui.QuietButton, { label: 'b', onPress() {} }),
       createElement(ui.Chip, { label: 'c', selected: true, onPress() {} }),
       createElement(ui.AnchoredMenu, { visible: true, anchor: null, onClose() {}, items: [{ label: 'd', icon: 'db', onPress() {} }] }),
-      createElement(ListWorkRow, { work: { id: 'w', title: 't', type: 'MANGA', createdAt: 0, entryCount: 0, latestRecordedAt: null, latestNote: null }, sortAdded: true, now: 0, timeZone: 'UTC', onPress() {} })));
+      createElement(ListWorkRow, { work: { id: 'w', title: 't', type: 'MANGA', createdAt: 0, entryCount: 0, latestRecordedAt: null, latestNote: null, latestCoverPath: null, latestCoverRevision: null, imageCacheRevision: 0 }, sortAdded: true, now: 0, timeZone: 'UTC', onPress() {} })));
     expect(webOnlyHits(t)).toEqual([]);
   });
 });
