@@ -531,6 +531,7 @@ describe('分类', () => {
     await initDatabase(db);
     await setCategoryHidden(db, 'MOVIE', true, 1);
     await setCategoryHidden(db, 'SERIES', true, 1);
+    expect(await setCategoryHidden(db, 'SERIES', true, 1)).toBe(true);
     await setCategoryHidden(db, 'GAME', true, 1);
     expect(await setCategoryHidden(db, 'MANGA', true, 1)).toBe(false);
     await insertCategory(db, board);

@@ -38,24 +38,45 @@ export function CategoryManager() {
     };
   }, [db, categories]);
 
+  useEffect(() => {
+    setPendingHidden((pending) => {
+      if (pending.size === 0) return pending;
+      const next = new Map(pending);
+      for (const [id, hidden] of pending) {
+        const category = categories.find((item) => item.id === id);
+        if (category && category.hidden === hidden) next.delete(id);
+      }
+      return next.size === pending.size ? pending : next;
+    });
+  }, [categories]);
+
   const ordered = sortCategories(categories);
   const builtins = ordered.filter((category) => category.builtin);
   const custom = ordered.filter((category) => !category.builtin);
   const full = !canCreateCategory(categories);
 
+  function clearPending(id: string) {
+    setPendingHidden((pending) => {
+      if (!pending.has(id)) return pending;
+      const next = new Map(pending);
+      next.delete(id);
+      return next;
+    });
+  }
+
   async function toggle(id: string, hidden: boolean) {
-    setPendingHidden((current) => new Map(current).set(id, hidden));
+    setPendingHidden((pending) => new Map(pending).set(id, hidden));
     try {
       const changed = await setCategoryHidden(db, id, hidden, nowMs());
-      if (changed && hidden && readWorksSession().type === id) updateWorksSession({ type: 'ALL' });
+      if (!changed) {
+        if (hidden) toast({ tone: 'err', message: '至少留一个分类' });
+        clearPending(id);
+        return;
+      }
+      if (hidden && readWorksSession().type === id) updateWorksSession({ type: 'ALL' });
     } catch {
       toast({ tone: 'err', message: '没改成，请再试一次', durationMs: 2500 });
-    } finally {
-      setPendingHidden((current) => {
-        const next = new Map(current);
-        next.delete(id);
-        return next;
-      });
+      clearPending(id);
     }
   }
 

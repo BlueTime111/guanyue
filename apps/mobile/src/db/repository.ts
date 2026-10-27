@@ -518,20 +518,25 @@ export async function updateCategory(db: SQLiteDatabase, id: string, name: strin
   notifyChanged();
 }
 
-/** 只隐藏内置分类。会让可选分类变成零个时不写。当前筛选如果是它，回到全部。 */
+/** 只隐藏内置分类。会让可选分类变成零个时不写，返回 false。已经是目标状态时返回 true。当前筛选如果是它，回到全部。 */
 export async function setCategoryHidden(db: SQLiteDatabase, id: string, hidden: boolean, updatedAt: number): Promise<boolean> {
   let changed = false;
+  let refresh = false;
   await db.withTransactionAsync(async () => {
     const existing = await listCategories(db);
     const current = existing.find((category) => category.id === id);
     if (!current?.builtin) return;
+    refresh = true;
+    if (current.hidden === hidden) {
+      changed = true;
+      return;
+    }
     if (hidden && !canHideCategory(existing, id)) return;
-    if (current.hidden === hidden) return;
     await db.runAsync('UPDATE categories SET hidden = ? WHERE id = ? AND builtin = 1', [hidden ? 1 : 0, id]);
     if (hidden) await forgetTimelineFilter(db, id, updatedAt);
     changed = true;
   });
-  if (changed) notifyChanged();
+  if (refresh) notifyChanged();
   return changed;
 }
 
