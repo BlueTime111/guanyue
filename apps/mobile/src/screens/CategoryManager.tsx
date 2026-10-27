@@ -26,6 +26,7 @@ export function CategoryManager() {
   const px = usePx();
   const toast = useToast();
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
+  const [pendingHidden, setPendingHidden] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
   useEffect(() => {
     let cancel = false;
@@ -43,11 +44,18 @@ export function CategoryManager() {
   const full = !canCreateCategory(categories);
 
   async function toggle(id: string, hidden: boolean) {
+    setPendingHidden((current) => new Map(current).set(id, hidden));
     try {
       const changed = await setCategoryHidden(db, id, hidden, nowMs());
       if (changed && hidden && readWorksSession().type === id) updateWorksSession({ type: 'ALL' });
     } catch {
-      toast({ tone: 'err', message: '没有改成，请再试一次' });
+      toast({ tone: 'err', message: '没改成，请再试一次', durationMs: 2500 });
+    } finally {
+      setPendingHidden((current) => {
+        const next = new Map(current);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -66,8 +74,9 @@ export function CategoryManager() {
           {builtins.map((category) => {
             const count = counts.get(category.id) ?? 0;
             const paint = categoryPaint(palette, scheme, category.color);
+            const hiddenNow = pendingHidden.get(category.id) ?? category.hidden;
             const last = !category.hidden && !canHideCategory(categories, category.id);
-            const subtitle = category.hidden
+            const subtitle = hiddenNow
               ? `已隐藏 · ${count} 部作品`
               : last
                 ? `${count === 0 ? '还没有作品' : `${count} 部作品`} · 至少留一个分类`
@@ -78,19 +87,19 @@ export function CategoryManager() {
               <Pressable
                 key={category.id}
                 accessibilityRole="switch"
-                accessibilityState={{ checked: !category.hidden, disabled: last }}
+                accessibilityState={{ checked: !hiddenNow, disabled: last }}
                 accessibilityLabel={`在筛选和类型里显示 ${category.name}`}
                 disabled={last}
                 onPress={() => void toggle(category.id, !category.hidden)}
                 style={{ minHeight: 60, paddingLeft: 14, paddingRight: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: paint.bg, alignItems: 'center', justifyContent: 'center', opacity: category.hidden ? 0.45 : 1 }}>
+                <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: paint.bg, alignItems: 'center', justifyContent: 'center', opacity: hiddenNow ? 0.45 : 1 }}>
                   <Icon name={categoryIconName(category.icon)} size={20} color={paint.fg} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: category.hidden ? palette.text2 : palette.text, fontSize: px(16), lineHeight: px(22), fontWeight: '500' }}>{category.name}</Text>
+                  <Text style={{ color: hiddenNow ? palette.text2 : palette.text, fontSize: px(16), lineHeight: px(22), fontWeight: '500' }}>{category.name}</Text>
                   <Text style={{ color: scheme === 'dark' ? palette.text2 : palette.text3, fontSize: px(12), lineHeight: px(16) }}>{subtitle}</Text>
                 </View>
-                <Switch on={!category.hidden} disabled={last} />
+                <Switch on={!hiddenNow} disabled={last} />
               </Pressable>
             );
           })}

@@ -9,7 +9,7 @@ import { useFirstLineIconOffset, usePx, useType } from '@/theme/scale';
 import { useTheme } from '@/theme/Theme';
 import type { Palette } from '@/theme/palette';
 
-type ToastInput = { message: string; detail?: string; tone: 'ok' | 'err' };
+type ToastInput = { message: string; detail?: string; tone: 'ok' | 'err'; durationMs?: number };
 
 const ToastContext = createContext<(toast: ToastInput) => void>(() => {});
 
@@ -35,7 +35,7 @@ export function ToastProvider({ children, bottom }: { children: ReactNode; botto
     const timer = setTimeout(() => {
       visible.current = null;
       setToast(null);
-    }, 4000);
+    }, toast.durationMs ?? 4000);
     return () => clearTimeout(timer);
   }, [toast]);
 

@@ -152,7 +152,7 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
       setWorkCount(count);
       setPhase(count > 0 ? 'blocked' : 'confirm');
     } catch {
-      toast({ tone: 'err', message: '没有删除，请再试一次' });
+      toast({ tone: 'err', message: '没删成，什么都没改，请再试一次', durationMs: 2500 });
     }
   }
 
@@ -174,10 +174,10 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
         setPhase('blocked');
         return;
       }
-      toast({ tone: 'err', message: result === 'last' ? '至少留一个分类' : '没有删除，请再试一次' });
+      toast({ tone: 'err', message: result === 'last' ? '至少留一个分类' : '没删成，什么都没改，请再试一次', durationMs: result === 'last' ? undefined : 2500 });
       setPhase(null);
     } catch {
-      toast({ tone: 'err', message: '没有删除，请再试一次' });
+      toast({ tone: 'err', message: '没删成，什么都没改，请再试一次', durationMs: 2500 });
       setPhase(null);
     } finally {
       setBusy(false);
@@ -197,11 +197,11 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
         router.back();
         return;
       }
-      toast({ tone: 'err', message: '没挪成，什么都没改' });
-      setPhase('move');
+      toast({ tone: 'err', message: '没挪成，什么都没改，请再试一次', durationMs: 2500 });
+      setPhase(null);
     } catch {
-      toast({ tone: 'err', message: '没挪成，什么都没改' });
-      setPhase('move');
+      toast({ tone: 'err', message: '没挪成，什么都没改，请再试一次', durationMs: 2500 });
+      setPhase(null);
     } finally {
       setBusy(false);
     }
