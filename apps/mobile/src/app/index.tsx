@@ -1,7 +1,7 @@
 import { categoryFilterItems } from '@guanyue/shared';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -41,6 +41,13 @@ export default function WorksScreen() {
   const [query, setQuery] = useState(() => readWorksSession().query);
   const debounced = useDebouncedValue(query, 200);
   const [type, setType] = useState<TypeFilter>(() => readWorksSession().type);
+  useFocusEffect(
+    useCallback(() => {
+      const session = readWorksSession();
+      setQuery(session.query);
+      setType(session.type);
+    }, []),
+  );
   const filters = useMemo(() => categoryFilterItems(categories), [categories]);
   const [sort, setSort] = useState<WorksSort>('recent');
   const [sortOpen, setSortOpen] = useState(false);
