@@ -58,7 +58,8 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
   const colorPicked = useRef(false);
   const reportedMissing = useRef(false);
   useEffect(() => {
-    if (mode !== 'edit' || !catalogReady || current || reportedMissing.current) return;
+    if (mode !== 'edit' || !catalogReady || reportedMissing.current) return;
+    if (current && !current?.builtin) return;
     reportedMissing.current = true;
     toast({ tone: 'err', message: '没有这个分类' });
     router.back();

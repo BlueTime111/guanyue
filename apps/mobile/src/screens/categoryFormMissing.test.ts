@@ -106,9 +106,10 @@ function press(tree: Tree, label: string) {
   });
 }
 
-function Host({ initial, categoryId }: { initial: readonly Category[]; categoryId: string }) {
-  const [state, setState] = useState({ categories: initial, ready: true });
-  (Host as unknown as { drop?: () => void }).drop = () => setState({ categories: builtinCategories(), ready: true });
+function Host({ initial, categoryId, ready = true }: { initial: readonly Category[]; categoryId: string; ready?: boolean }) {
+  const [state, setState] = useState({ categories: initial, ready });
+  (Host as unknown as { drop?: () => void; set?: typeof setState }).drop = () => setState({ categories: builtinCategories(), ready: true });
+  (Host as unknown as { set?: typeof setState }).set = setState;
   return createElement(
     ThemeProvider,
     { forced: 'light' },
@@ -181,6 +182,46 @@ describe('分类编辑页离开之后', () => {
     });
     expect(texts(tree!)).toContain('已挪到「漫画」');
     expect(texts(tree!)).not.toContain('没有这个分类');
+    expect(mockNav.backs).toBe(1);
+  });
+
+  it('深链打开内置分类时按没有这个分类处理，并且只返回一次', async () => {
+    await act(async () => {
+      tree = TR.create(createElement(Host, { initial: builtinCategories(), categoryId: 'MANGA' }));
+    });
+    await settle();
+    expect(texts(tree!)).toContain('没有这个分类');
+    expect(mockNav.backs).toBe(1);
+    await act(async () => {
+      (Host as unknown as { set: (next: { categories: readonly Category[]; ready: boolean }) => void }).set({ categories: builtinCategories(), ready: true });
+    });
+    expect(mockNav.backs).toBe(1);
+  });
+
+  it('分类还没读出来时，不把内置分类当成没有', async () => {
+    await act(async () => {
+      tree = TR.create(createElement(Host, { initial: builtinCategories(), categoryId: 'MANGA', ready: false }));
+    });
+    await settle();
+    expect(texts(tree!)).not.toContain('没有这个分类');
+    expect(mockNav.backs).toBe(0);
+    await act(async () => {
+      (Host as unknown as { set: (next: { categories: readonly Category[]; ready: boolean }) => void }).set({ categories: builtinCategories(), ready: true });
+    });
+    expect(texts(tree!)).toContain('没有这个分类');
+    expect(mockNav.backs).toBe(1);
+  });
+
+  it('不存在的分类在目录就绪后提示并返回一次', async () => {
+    await act(async () => {
+      tree = TR.create(createElement(Host, { initial: builtinCategories(), categoryId: 'gone', ready: false }));
+    });
+    await settle();
+    expect(mockNav.backs).toBe(0);
+    await act(async () => {
+      (Host as unknown as { set: (next: { categories: readonly Category[]; ready: boolean }) => void }).set({ categories: builtinCategories(), ready: true });
+    });
+    expect(texts(tree!)).toContain('没有这个分类');
     expect(mockNav.backs).toBe(1);
   });
 });
