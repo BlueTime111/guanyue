@@ -60,6 +60,9 @@ export type CustomCategoryIconId = (typeof CUSTOM_CATEGORY_ICONS)[number]['id'];
 export const DEFAULT_CATEGORY_ICON: CustomCategoryIconId = 'bookmark';
 export const DEFAULT_CATEGORY_COLOR: CategoryColorId = 'brick';
 
+/** 库里已经没有这个分类时，界面上不露出原始 id。 */
+export const UNKNOWN_CATEGORY_LABEL = '未知分类';
+
 const BUILTIN_ICON: Record<WorkType, string> = {
   MANGA: 'manga',
   MOVIE: 'film',
@@ -201,7 +204,21 @@ export function categoryFilterItems(categories: readonly Category[]): { id: stri
   return [{ id: 'ALL', label: '全部' }, ...selectableCategories(categories).map((category) => ({ id: category.id, label: category.name }))];
 }
 
-/** 编辑已隐藏分类里的作品时，下拉仍带上当前分类。 */
+/**
+ * 草稿或当前选择。仍停在作品原来的隐藏分类时可以保留。
+ * 改去别的分类之后，以及新建草稿里已经隐藏或删掉的分类，都不能再留着。
+ */
+export function restoreWorkType(categories: readonly Category[], candidate: string | null, savedId: string | null): string | null {
+  const usable = (id: string | null, allowHidden: boolean) => {
+    if (id == null) return null;
+    const category = categories.find((item) => item.id === id);
+    if (!category || (category.hidden && !allowHidden)) return null;
+    return id;
+  };
+  return usable(candidate, candidate != null && candidate === savedId) ?? usable(savedId, true);
+}
+
+/** 编辑已隐藏分类里的作品时，下拉仍带上当前分类。改走之后不要再传这个 id。 */
 export function workTypeChoices(categories: readonly Category[], currentId?: string | null): Category[] {
   const visible = selectableCategories(categories);
   if (!currentId || visible.some((category) => category.id === currentId)) return visible;

@@ -1,11 +1,11 @@
-import { countGraphemes, formatDateTime, isSameTitle, isWorkUnchanged, trimTitleEdges, validateTitle, workTypeChoices } from '@guanyue/shared';
+import { countGraphemes, formatDateTime, isSameTitle, isWorkUnchanged, isWorkType, restoreWorkType, trimTitleEdges, UNKNOWN_CATEGORY_LABEL, validateTitle, WORK_TYPE_LABEL, workTypeChoices } from '@guanyue/shared';
 import { router, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { categoryIconName, categoryPaint, useCategoryCatalog } from '@/category/catalog';
+import { categoryIconName, categoryPaint, useCategoryCatalog, useCategoryReady } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { dockedButtonGap, formScrollPadding, menuCeilingY, scrollToClear, useKeyboardFrame } from '@/keyboard/dock';
 import { AnchoredMenu, Dialog, FieldError, PrimaryButton, useAnchor, useToast } from '@/components/ui';
@@ -24,6 +24,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   const db = useSQLiteContext();
   const { palette, scheme } = useTheme();
   const categories = useCategoryCatalog();
+  const catalogReady = useCategoryReady();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardFrame();
   const keyboardHeight = keyboard.height;
@@ -102,6 +103,11 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   }, [db, draftKey, mode, workId]);
 
   useEffect(() => {
+    if (!ready || !catalogReady) return;
+    setType((current) => restoreWorkType(categories, current, initial.type));
+  }, [ready, catalogReady, categories, initial.type]);
+
+  useEffect(() => {
     if (!ready) return;
     const dirty = title !== initial.title || type !== initial.type;
     rememberDraft(draftKey, JSON.stringify({ id: formIdentity, title, type }), dirty);
@@ -146,7 +152,8 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       const picked = pickSameTitle(matches);
       if (!picked) return null;
       const recent = picked.latestRecordedAt ? `最近 ${formatDateTime(picked.latestRecordedAt, now, timeZone)}` : '暂无记录';
-      const typeName = categories.find((category) => category.id === picked.type)?.name ?? picked.type;
+      const known = categories.find((category) => category.id === picked.type);
+      const typeName = known?.name ?? (isWorkType(picked.type) ? WORK_TYPE_LABEL[picked.type] : UNKNOWN_CATEGORY_LABEL);
       const summary = picked.entryCount === 0 ? `${typeName} · 暂无记录` : `${typeName} · ${picked.entryCount} 条记录 · ${recent}`;
       return { id: picked.id, title: picked.title, type: picked.type, summary };
     };
@@ -155,14 +162,16 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
   async function persist(force: boolean) {
     if (!tryEnter(saving)) return;
     const checked = validateTitle(title);
-    const missingType = type == null;
+    const savedType = mode === 'edit' ? initial.type : null;
+    const acceptedType = catalogReady ? restoreWorkType(categories, type, savedType) : type;
     setTitleError(checked.ok ? '' : checked.message);
-    setTypeError(missingType ? '请选择类型' : '');
-    if (!checked.ok || !type) {
+    setTypeError(acceptedType ? '' : '请选择类型');
+    if (!checked.ok || !acceptedType) {
+      if (type !== acceptedType) setType(acceptedType);
       leave(saving);
       return;
     }
-    if (mode === 'edit' && workId && initial.type && checked.title === trimTitleEdges(initial.title) && isWorkUnchanged(initial.title, initial.type, title, type)) {
+    if (mode === 'edit' && workId && initial.type && checked.title === trimTitleEdges(initial.title) && isWorkUnchanged(initial.title, initial.type, title, acceptedType)) {
       clearMemoryDraft(draftKey);
       allowLeave.current = true;
       router.back();
@@ -171,7 +180,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
     setBusy(true);
     try {
       if (!force) {
-        const hit = await summaryFor(type, checked.title, mode === 'edit' ? workId : undefined);
+        const hit = await summaryFor(acceptedType, checked.title, mode === 'edit' ? workId : undefined);
         if (hit) {
           setSame(hit);
           setBusy(false);
@@ -181,9 +190,9 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
       }
       const stamp = nowMs();
       if (mode === 'new') {
-        await insertWorkOnce(db, { id: formIdentity, title: checked.title, type, createdAt: stamp, updatedAt: stamp });
+        await insertWorkOnce(db, { id: formIdentity, title: checked.title, type: acceptedType, createdAt: stamp, updatedAt: stamp });
       } else if (workId) {
-        await updateWork(db, workId, checked.title, type, stamp);
+        await updateWork(db, workId, checked.title, acceptedType, stamp);
       }
       clearMemoryDraft(draftKey);
       allowLeave.current = true;
@@ -196,7 +205,7 @@ export function WorkForm({ mode, workId }: { mode: 'new' | 'edit'; workId?: stri
     }
   }
 
-  const choices = workTypeChoices(categories, mode === 'edit' ? initial.type : null);
+  const choices = workTypeChoices(categories, type != null && type === initial.type ? initial.type : null);
   const selectedCategory = categories.find((category) => category.id === type);
   const typeLabel = selectedCategory ? (selectedCategory.hidden ? `${selectedCategory.name}（已隐藏）` : selectedCategory.name) : '';
   const sameCategory = same ? categories.find((category) => category.id === same.type) : undefined;

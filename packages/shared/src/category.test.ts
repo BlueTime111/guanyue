@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import { parseBackup } from './backup.ts';
 import {
+  CATEGORY_COLOR_HEX,
+  CATEGORY_COLOR_IDS,
   builtinCategories,
   canCreateCategory,
   canDeleteCategory,
@@ -14,6 +16,7 @@ import {
   duplicateCategoryName,
   moveTargetCategories,
   nextCategoryNameDraft,
+  restoreWorkType,
   saveCategoryName,
   selectableCategories,
   sortCategories,
@@ -85,6 +88,12 @@ test('编辑隐藏分类里的作品时，下拉仍保留当前分类', () => {
   const categories = builtinCategories().map((category) => (category.id === 'SERIES' ? { ...category, hidden: true } : category));
   assert.deepEqual(workTypeChoices(categories).map((category) => category.id), ['MANGA', 'MOVIE', 'GAME']);
   assert.deepEqual(workTypeChoices(categories, 'SERIES').map((category) => category.id), ['MANGA', 'MOVIE', 'GAME', 'SERIES']);
+  assert.equal(restoreWorkType(categories, 'SERIES', 'SERIES'), 'SERIES');
+  assert.equal(restoreWorkType(categories, 'MANGA', 'SERIES'), 'MANGA');
+  assert.equal(restoreWorkType(categories, 'SERIES', 'MANGA'), 'MANGA');
+  assert.equal(restoreWorkType(categories, 'gone', null), null);
+  assert.equal(restoreWorkType(categories, 'SERIES', null), null);
+  assert.equal(restoreWorkType(categories, 'gone', 'SERIES'), 'SERIES');
 });
 
 test('时间线存根超过 3 个字宽就按字素对半折行', () => {
@@ -152,4 +161,34 @@ test('schema 3 带自定义分类，旧备份补内置，不认识的类型整�
     ],
   }));
   assert.equal(hiddenBuiltins.ok, true);
+});
+
+test('八种分类颜色在浅色底和深色底上对比度至少 4.5', () => {
+  const channel = (value: number) => {
+    const unit = value / 255;
+    return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (hex: string) => {
+    const raw = hex.replace('#', '');
+    const rgb = [0, 2, 4].map((index) => channel(parseInt(raw.slice(index, index + 2), 16)));
+    return 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!;
+  };
+  const ratio = (fg: string, bg: string) => {
+    const [hi, lo] = [luminance(fg), luminance(bg)].sort((left, right) => right - left);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+  const composite = (paint: string, base: string) => {
+    const match = paint.match(/^rgba\((\d+),(\d+),(\d+),([0-9.]+)\)$/);
+    assert.ok(match);
+    const alpha = Number(match[4]);
+    const mix = (index: number) => Math.round(Number(match[index]) * alpha + parseInt(base.slice(index === 1 ? 1 : index === 2 ? 3 : 5, index === 1 ? 3 : index === 2 ? 5 : 7), 16) * (1 - alpha));
+    return `#${[1, 2, 3].map((index) => mix(index).toString(16).padStart(2, '0')).join('')}`;
+  };
+  assert.deepEqual(CATEGORY_COLOR_IDS.slice(), Object.keys(CATEGORY_COLOR_HEX));
+  for (const id of CATEGORY_COLOR_IDS) {
+    const hex = CATEGORY_COLOR_HEX[id];
+    assert.ok(ratio(hex.lightFg, hex.lightBg) >= 4.5, id);
+    assert.ok(ratio(hex.darkFg, composite(hex.darkBg, '#121519')) >= 4.5, `${id} page`);
+    assert.ok(ratio(hex.darkFg, composite(hex.darkBg, '#272E36')) >= 4.5, `${id} card`);
+  }
 });
