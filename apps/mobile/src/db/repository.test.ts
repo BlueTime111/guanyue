@@ -7,7 +7,7 @@ import { minimalJpeg } from '@/images/pixels';
 
 import { initDatabase } from './migrate';
 import { openMemoryDatabase } from './memory-sqlite';
-import { bumpImageCacheRevision, countEntries, countWorksByCategory, deleteEmptyCategory, deleteEntry, deleteWork, getEntry, getMeta, getWork, insertCategory, insertEntry, insertWork, insertWorkOnce, listCategories, listWorkSummaries, moveWorksAndDeleteCategory, queryTimeline, readImageCacheRevision, readLibrary, replaceLibrary, saveEntryEdit, setCategoryHidden, setMeta, updateEntryNote, updateWork } from './repository';
+import { bumpImageCacheRevision, countEntries, countWorksByCategory, deleteEmptyCategory, deleteEntry, deleteWork, getEntry, getMeta, getWork, insertCategory, insertEntry, insertWork, insertWorkOnce, listCategories, listWorkSummaries, moveWorksAndDeleteCategory, queryTimeline, readImageCacheRevision, readLibrary, replaceLibrary, saveEntryEdit, setCategoryHidden, setMeta, updateCategory, updateEntryNote, updateWork } from './repository';
 
 const work = {
   id: 'w1',
@@ -508,6 +508,21 @@ describe('分类', () => {
     expect(await getWork(db, 'w2')).toMatchObject({ type: 'pod', updatedAt: 10 });
     expect((await listCategories(db)).some((category) => category.id === 'board')).toBe(false);
     expect((await getEntry(db, 'missing'))).toBeNull();
+    sqlite.close();
+  });
+
+  it('名称超宽、颜色或图标不在名单里时不能写入', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await expect(insertCategory(db, { ...board, name: '一二三四五六七' })).rejects.toThrow('category-rejected');
+    await expect(insertCategory(db, { ...board, name: ' 桌游 ' })).rejects.toThrow('category-rejected');
+    await expect(insertCategory(db, { ...board, color: 'manga' })).rejects.toThrow('category-rejected');
+    await expect(insertCategory(db, { ...board, icon: 'film' })).rejects.toThrow('category-rejected');
+    await insertCategory(db, { ...board, name: '一二三四五六' });
+    await expect(updateCategory(db, 'board', '一二三四五六七', 'ginger', 'dice')).rejects.toThrow('category-rejected');
+    await expect(updateCategory(db, 'board', '桌游', 'nope', 'dice')).rejects.toThrow('category-rejected');
+    await expect(updateCategory(db, 'board', '桌游', 'ginger', 'film')).rejects.toThrow('category-rejected');
+    expect((await listCategories(db)).find((category) => category.id === 'board')?.name).toBe('一二三四五六');
     sqlite.close();
   });
 

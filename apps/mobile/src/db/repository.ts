@@ -1,4 +1,4 @@
-import { FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH, canCreateCategory, canDeleteCategory, canHideCategory, duplicateCategoryName, isBuiltinCategoryId, normalizeNote, normalizeTitle, trimTitleEdges, type Category, type Entry, type ImageSize, type Work } from '@guanyue/shared';
+import { CATEGORY_NAME_MAX_WIDTH, FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH, canCreateCategory, canDeleteCategory, canHideCategory, duplicateCategoryName, isBuiltinCategoryId, isCategoryColorId, isCustomCategoryIcon, normalizeNote, normalizeTitle, saveCategoryName, sloganWidth, trimTitleEdges, type Category, type Entry, type ImageSize, type Work } from '@guanyue/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { notifyChanged } from '@/db/signal';
@@ -484,10 +484,20 @@ async function forgetTimelineFilter(db: SQLiteDatabase, categoryId: string, upda
   if (current === categoryId) await setMeta(db, 'timelineType', 'ALL', updatedAt, false);
 }
 
+function customCategoryFields(name: string, color: string, icon: string): boolean {
+  return name.length > 0 && name === saveCategoryName(name) && sloganWidth(name) <= CATEGORY_NAME_MAX_WIDTH && isCategoryColorId(color) && isCustomCategoryIcon(icon);
+}
+
 export async function insertCategory(db: SQLiteDatabase, category: Category): Promise<void> {
   await db.withTransactionAsync(async () => {
     const existing = await listCategories(db);
-    if (category.builtin || isBuiltinCategoryId(category.id) || !canCreateCategory(existing) || duplicateCategoryName(existing, category.name)) {
+    if (
+      category.builtin ||
+      isBuiltinCategoryId(category.id) ||
+      !customCategoryFields(category.name, category.color, category.icon) ||
+      !canCreateCategory(existing) ||
+      duplicateCategoryName(existing, category.name)
+    ) {
       throw new Error('category-rejected');
     }
     await db.runAsync(
@@ -502,7 +512,7 @@ export async function updateCategory(db: SQLiteDatabase, id: string, name: strin
   await db.withTransactionAsync(async () => {
     const existing = await listCategories(db);
     const current = existing.find((category) => category.id === id);
-    if (!current || current.builtin || duplicateCategoryName(existing, name, id)) throw new Error('category-rejected');
+    if (!current || current.builtin || !customCategoryFields(name, color, icon) || duplicateCategoryName(existing, name, id)) throw new Error('category-rejected');
     await db.runAsync('UPDATE categories SET name = ?, color = ?, icon = ? WHERE id = ? AND builtin = 0', [name, color, icon, id]);
   });
   notifyChanged();
