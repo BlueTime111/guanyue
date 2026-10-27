@@ -125,6 +125,9 @@ async function rebuildWorksForCategories(db: SQLiteDatabase): Promise<void> {
       await db.execAsync(WORKS_CATEGORY_SQL);
       await db.runAsync('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', [5, appliedAt]);
     });
+    await db.execAsync('PRAGMA foreign_keys = ON;');
+    const broken = await db.getAllAsync('PRAGMA foreign_key_check');
+    if (broken.length > 0) throw new Error(MIGRATION_FAILED);
   } catch (error) {
     const wrapped = new Error(MIGRATION_FAILED);
     (wrapped as Error & { cause?: unknown }).cause = error;

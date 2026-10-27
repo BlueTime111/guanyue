@@ -208,4 +208,70 @@ describe('数据库迁移', () => {
     expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
     sqlite.close();
   });
+
+  it('v4 库升到 v5 后作品、图片、落款和记录都还在，外键检查为空，删作品仍级联', async () => {
+    const source = readFileSync(join(process.cwd(), 'src/db/migrate.ts'), 'utf8');
+    const rebuild = source.slice(source.indexOf('async function rebuildWorksForCategories'), source.indexOf('async function rebuildWorksForGame'));
+    expect(rebuild).toContain('PRAGMA foreign_key_check');
+    const { sqlite, db } = openMemoryDatabase();
+    sqlite.exec(`
+      CREATE TABLE works (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('MANGA', 'MOVIE', 'SERIES', 'GAME')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+        note TEXT NOT NULL,
+        recorded_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_entries_work ON entries(work_id, recorded_at, id);
+      CREATE INDEX idx_entries_timeline ON entries(recorded_at, id);
+      CREATE TABLE app_meta (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE entry_images (
+        entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL CHECK (position >= 0 AND position < 3),
+        path TEXT NOT NULL,
+        width INTEGER,
+        height INTEGER,
+        PRIMARY KEY (entry_id, position)
+      );
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+      INSERT INTO schema_migrations (version, applied_at) VALUES (1, 1), (2, 2), (3, 3), (4, 4);
+      INSERT INTO works (id, title, type, created_at, updated_at) VALUES
+        ('g1', '原神', 'GAME', 11, 11),
+        ('w1', '葬送的芙莉莲', 'MANGA', 10, 10);
+      INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES
+        ('eg', 'g1', '通关', 21, 21),
+        ('e1', 'w1', '旧记录', 20, 20);
+      INSERT INTO entry_images (entry_id, position, path, width, height) VALUES
+        ('eg', 0, 'images/eg/0.jpg', 40, 20),
+        ('eg', 1, 'images/eg/1.jpg', 30, 30);
+      INSERT INTO app_meta (key, value, updated_at) VALUES ('shareSlogan', '拾忆', 30);
+    `);
+    const count = (table: string) => (sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count;
+    const before = { works: count('works'), entries: count('entries'), images: count('entry_images') };
+    await initDatabase(db);
+    expect({ works: count('works'), entries: count('entries'), images: count('entry_images') }).toEqual(before);
+    expect(before).toEqual({ works: 2, entries: 2, images: 2 });
+    const game = sqlite.prepare('SELECT title, type FROM works WHERE id = ?').get('g1') as { title: string; type: string };
+    expect(game).toEqual({ title: '原神', type: 'GAME' });
+    const slogan = sqlite.prepare("SELECT value FROM app_meta WHERE key = 'shareSlogan'").get() as { value: string };
+    expect(slogan.value).toBe('拾忆');
+    sqlite.exec('PRAGMA foreign_keys = ON');
+    expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    sqlite.prepare("DELETE FROM works WHERE id = 'g1'").run();
+    expect(sqlite.prepare("SELECT id FROM entries WHERE work_id = 'g1'").all()).toEqual([]);
+    expect(sqlite.prepare("SELECT path FROM entry_images").all()).toEqual([]);
+    expect(sqlite.prepare("SELECT note FROM entries WHERE id = 'e1'").get()).toEqual({ note: '旧记录' });
+    sqlite.close();
+  });
 });
