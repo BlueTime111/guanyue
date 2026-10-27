@@ -162,6 +162,7 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
     try {
       const result = await deleteEmptyCategory(db, current.id, nowMs());
       if (result === 'deleted') {
+        reportedMissing.current = true;
         if (readWorksSession().type === current.id) updateWorksSession({ type: 'ALL' });
         toast({ tone: 'ok', message: `已删除「${current.name}」` });
         router.back();
@@ -192,6 +193,7 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
     try {
       const result = await moveWorksAndDeleteCategory(db, current.id, target.id, nowMs());
       if (result === 'moved') {
+        reportedMissing.current = true;
         if (readWorksSession().type === current.id) updateWorksSession({ type: 'ALL' });
         toast({ tone: 'ok', message: `已挪到「${target.name}」` });
         router.back();
