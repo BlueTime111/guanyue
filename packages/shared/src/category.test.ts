@@ -128,4 +128,28 @@ test('schema 3 带自定义分类，旧备份补内置，不认识的类型整�
   }));
   assert.equal(renamed.ok, false);
   if (!renamed.ok) assert.equal(renamed.code, 'bad-schema');
+
+  const sentinel = parseBackup(JSON.stringify({
+    ...file,
+    categories: [...categories, custom({ id: 'ALL', name: '全部作品', createdAt: 11 })],
+  }));
+  assert.equal(sentinel.ok, false);
+  if (!sentinel.ok) assert.equal(sentinel.code, 'bad-schema');
+
+  const noneSelectable = parseBackup(JSON.stringify({
+    ...file,
+    works: [],
+    categories: builtinCategories().map((category) => ({ ...category, hidden: true })),
+  }));
+  assert.equal(noneSelectable.ok, false);
+  if (!noneSelectable.ok) assert.equal(noneSelectable.code, 'bad-schema');
+
+  const hiddenBuiltins = parseBackup(JSON.stringify({
+    ...file,
+    categories: [
+      ...builtinCategories().map((category) => ({ ...category, hidden: true })),
+      custom({ id: 'board', name: '桌游', createdAt: 9 }),
+    ],
+  }));
+  assert.equal(hiddenBuiltins.ok, true);
 });

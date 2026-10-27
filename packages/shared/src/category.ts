@@ -228,7 +228,9 @@ export function parseBackupCategoryList(value: unknown): { ok: true; categories:
     if (typeof row.builtin !== 'boolean' || typeof row.hidden !== 'boolean' || !isNonNegativeInt(row.createdAt)) {
       return { ok: false, code: 'incomplete' };
     }
-    if (!CATEGORY_ID_PATTERN.test(row.id) || ids.has(row.id)) return { ok: false, code: ids.has(row.id) ? 'duplicate' : 'bad-schema' };
+    if (row.id === 'ALL' || !CATEGORY_ID_PATTERN.test(row.id) || ids.has(row.id)) {
+      return { ok: false, code: ids.has(row.id) ? 'duplicate' : 'bad-schema' };
+    }
     if (/[\r\n]/.test(row.name)) return { ok: false, code: 'bad-title' };
     const name = saveCategoryName(row.name);
     if (!name) return { ok: false, code: 'bad-title' };
@@ -261,6 +263,7 @@ export function parseBackupCategoryList(value: unknown): { ok: true; categories:
   for (const id of WORK_TYPES) {
     if (!ids.has(id)) return { ok: false, code: 'incomplete' };
   }
+  if (!categories.some((category) => !category.hidden)) return { ok: false, code: 'bad-schema' };
   return { ok: true, categories };
 }
 
