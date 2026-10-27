@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-import { deleteWorkBody, entryDeletePreview, entryMenuCaption, workTypeIcon } from './dialogs';
+import { deleteWorkBody, entryDeletePreview, entryMenuCaption } from './dialogs';
 
 describe('对话框和面板文案', () => {
   it('删除作品在逗号后换行，没有记录时不提记录数', () => {
@@ -29,13 +29,10 @@ describe('对话框和面板文案', () => {
     expect(screen).toContain('title={`删除《${work.title}》？`}');
   });
 
-  it('四种类型都有图标，游戏是手柄', () => {
-    expect(workTypeIcon('MANGA')).toBe('manga');
-    expect(workTypeIcon('MOVIE')).toBe('film');
-    expect(workTypeIcon('SERIES')).toBe('tv');
-    expect(workTypeIcon('GAME')).toBe('gamepad');
+  it('四种内置类型的图标还在，作品表单按分类自己的图标上色', () => {
     const icon = readFileSync(join(__dirname, '../components/Icon.tsx'), 'utf8');
     const names = icon.slice(icon.indexOf('const NAMES'), icon.indexOf('const COMMUNITY'));
+    expect(names).toContain("manga: 'book-outline'");
     expect(names).toContain("film: 'film-outline'");
     expect(names).toContain("tv: 'tv-outline'");
     expect(names).toContain("gamepad: 'game-controller-outline'");

@@ -1,4 +1,4 @@
-import { DEFAULT_SHARE_SLOGAN, WORK_TYPE_LABEL, isWorkType, saveSlogan } from '@guanyue/shared';
+import { DEFAULT_SHARE_SLOGAN, UNKNOWN_CATEGORY_LABEL, WORK_TYPE_LABEL, isWorkType, saveSlogan } from '@guanyue/shared';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -173,7 +173,7 @@ export function ShareTicket({
     imageHeights,
     stubHeight,
   });
-  const shownType = typeLabel ?? (isWorkType(type) ? WORK_TYPE_LABEL[type] : type);
+  const shownType = typeLabel ?? (isWorkType(type) ? WORK_TYPE_LABEL[type] : UNKNOWN_CATEGORY_LABEL);
   const brandSlogan = saveSlogan(slogan);
   const dateLine = `${date}  ${clock}`;
   const footer = shareFooterLayout(dateLine, brandSlogan);

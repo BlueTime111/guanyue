@@ -1,4 +1,4 @@
-import { builtinCategories, CATEGORY_COLOR_HEX, isCategoryColorId, isWorkType, WORK_TYPE_LABEL, type Category } from '@guanyue/shared';
+import { builtinCategories, CATEGORY_COLOR_HEX, isCategoryColorId, isWorkType, UNKNOWN_CATEGORY_LABEL, WORK_TYPE_LABEL, type Category } from '@guanyue/shared';
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { IconName } from '@/components/Icon';
@@ -60,9 +60,9 @@ export function categoryPaint(palette: Palette, scheme: 'light' | 'dark', color:
 export function categoryPresentation(categories: readonly Category[], palette: Palette, scheme: 'light' | 'dark', id: string): { label: string; paint: { fg: string; bg: string }; hidden: boolean } {
   const category = categories.find((item) => item.id === id);
   if (!category) {
-    const label = isWorkType(id) ? WORK_TYPE_LABEL[id] : id;
+    if (!isWorkType(id)) return { label: UNKNOWN_CATEGORY_LABEL, paint: { fg: palette.text2, bg: palette.surface2 }, hidden: false };
     const color = id === 'MOVIE' ? 'movie' : id === 'SERIES' ? 'series' : id === 'GAME' ? 'game' : 'manga';
-    return { label, paint: categoryPaint(palette, scheme, color), hidden: false };
+    return { label: WORK_TYPE_LABEL[id], paint: categoryPaint(palette, scheme, color), hidden: false };
   }
   return { label: category.name, paint: categoryPaint(palette, scheme, category.color), hidden: category.hidden };
 }

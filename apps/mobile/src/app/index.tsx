@@ -1,4 +1,4 @@
-import { categoryFilterItems } from '@guanyue/shared';
+import { builtinCategories, categoryFilterItems } from '@guanyue/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -131,7 +131,7 @@ export default function WorksScreen() {
       </View>
 
       {emptyLibrary ? (
-        <EmptyMark ticket title="添加你的第一部作品" body="漫画、电影、剧集、游戏都可以。之后每看一次，就记一笔。" action={<PrimaryButton label="添加作品" icon="plus" onPress={() => router.push('/work/new')} />} />
+        <EmptyMark ticket title="添加你的第一部作品" body={`${builtinCategories().map((category) => category.name).join('、')}都可以。之后每看一次，就记一笔。`} action={<PrimaryButton label="添加作品" icon="plus" onPress={() => router.push('/work/new')} />} />
       ) : (
         <>
           <View style={{ marginHorizontal: 16, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 }}>

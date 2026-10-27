@@ -516,8 +516,8 @@ export function TimelineTicket({
           <StubInset label={`${clock}，${typeLabel}`}>
             <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
             <View style={{ marginTop: 3, alignItems: 'center' }}>
-              {stubLines.map((line) => (
-                <Text key={line} style={{ color: colors.fg, fontSize: kind.fontSize, lineHeight: kind.lineHeight, fontWeight: '700', letterSpacing: 1, textAlign: 'center' }}>{line}</Text>
+              {stubLines.map((line, index) => (
+                <Text key={`${index}:${line}`} style={{ color: colors.fg, fontSize: kind.fontSize, lineHeight: kind.lineHeight, fontWeight: '700', letterSpacing: 1, textAlign: 'center' }}>{line}</Text>
               ))}
             </View>
           </StubInset>
