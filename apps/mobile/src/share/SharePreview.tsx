@@ -1,4 +1,4 @@
-import { WORK_TYPE_LABEL, formatClock, formatDate, formatDateTime, type WorkType } from '@guanyue/shared';
+import { formatClock, formatDate, formatDateTime } from '@guanyue/shared';
 import * as Clipboard from 'expo-clipboard';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -7,6 +7,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, View, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 
+import { useCategoryPresentation } from '@/category/catalog';
 import { Icon, type IconName } from '@/components/Icon';
 import { SERIF } from '@/components/Ticket';
 import { PrimaryButton, ToastProvider, useToast } from '@/components/ui';
@@ -110,7 +111,7 @@ export function SharePreview(props: {
   visible: boolean;
   onClose: () => void;
   title: string;
-  type: WorkType;
+  type: string;
   note: string;
   recordedAt: number;
   images: readonly string[];
@@ -143,7 +144,7 @@ function SharePreviewBody({
   visible: boolean;
   onClose: () => void;
   title: string;
-  type: WorkType;
+  type: string;
   note: string;
   recordedAt: number;
   images: readonly string[];
@@ -152,6 +153,7 @@ function SharePreviewBody({
   onBarHeight: (height: number) => void;
 }) {
   const { palette, scheme } = useTheme();
+  const typeName = useCategoryPresentation(type).label;
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { now, timeZone } = usePhoneTime();
@@ -384,7 +386,7 @@ function SharePreviewBody({
 
   async function copyText() {
     try {
-      await Clipboard.setStringAsync(shareClipboardText({ title, typeLabel: WORK_TYPE_LABEL[type], displayTime: when, note }));
+      await Clipboard.setStringAsync(shareClipboardText({ title, typeLabel: typeName, displayTime: when, note }));
       toast({ tone: 'ok', message: '已复制' });
     } catch {
       toast({ tone: 'err', message: '没有复制，请再试一次' });
@@ -491,6 +493,7 @@ function SharePreviewBody({
       palette={palette}
       title={title}
       type={type}
+      typeLabel={typeName}
       clock={clock}
       date={date}
       note={note}
@@ -529,7 +532,7 @@ function SharePreviewBody({
 
   const previewLabel = sharePreviewAccessibilityLabel({
     title,
-    typeLabel: WORK_TYPE_LABEL[type],
+    typeLabel: typeName,
     displayTime: when,
     lines: layout?.lines ?? [],
     fullInApp: layout?.fullInApp ?? false,

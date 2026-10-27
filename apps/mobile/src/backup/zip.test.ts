@@ -51,7 +51,7 @@ describe('备份 zip', () => {
     const parsed = readBackupZip(packed);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(parsed.backup.schemaVersion).toBe(2);
+      expect(parsed.backup.schemaVersion).toBe(3);
       expect(parsed.backup.entries[0]?.images).toEqual(['images/e1/0.jpg']);
       expect(parsed.backup.entries[0]?.note).toBe('有图');
     }

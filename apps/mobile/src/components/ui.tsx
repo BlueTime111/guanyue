@@ -287,16 +287,20 @@ export function Sheet({
   visible,
   title,
   onClose,
+  scroll = false,
   children,
 }: {
   visible: boolean;
   title?: string;
   onClose: () => void;
+  /** 选项多的时候面板最高占屏幕 70%，里面滚动。 */
+  scroll?: boolean;
   children: ReactNode;
 }) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const titleType = useType(17, 24);
+  const screen = useWindowDimensions();
   useEffect(() => {
     if (!visible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -308,10 +312,10 @@ export function Sheet({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: palette.scrim, justifyContent: 'flex-end' }}>
-        <Pressable onPress={() => {}} style={{ backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 24) }}>
+        <Pressable onPress={() => {}} style={{ backgroundColor: palette.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 24), maxHeight: scroll ? Math.round(screen.height * 0.7) : undefined }}>
           <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.track, marginBottom: 14 }} />
           {title ? <Text style={{ color: palette.text, fontSize: titleType.fontSize, lineHeight: titleType.lineHeight, fontWeight: '700', marginBottom: 8 }}>{title}</Text> : null}
-          {children}
+          {scroll ? <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
         </Pressable>
       </Pressable>
     </Modal>

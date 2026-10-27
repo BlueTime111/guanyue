@@ -7,7 +7,7 @@ import { minimalJpeg } from '@/images/pixels';
 
 import { initDatabase } from './migrate';
 import { openMemoryDatabase } from './memory-sqlite';
-import { bumpImageCacheRevision, countEntries, deleteEntry, deleteWork, getEntry, getMeta, getWork, insertEntry, insertWork, insertWorkOnce, listWorkSummaries, queryTimeline, readImageCacheRevision, readLibrary, replaceLibrary, saveEntryEdit, setMeta, updateEntryNote, updateWork } from './repository';
+import { bumpImageCacheRevision, countEntries, countWorksByCategory, deleteEmptyCategory, deleteEntry, deleteWork, getEntry, getMeta, getWork, insertCategory, insertEntry, insertWork, insertWorkOnce, listCategories, listWorkSummaries, moveWorksAndDeleteCategory, queryTimeline, readImageCacheRevision, readLibrary, replaceLibrary, saveEntryEdit, setCategoryHidden, setMeta, updateEntryNote, updateWork } from './repository';
 
 const work = {
   id: 'w1',
@@ -472,6 +472,75 @@ describe('作品和记录', () => {
     expect(await readImageCacheRevision(db)).toBe(2);
     expect((await listWorkSummaries(db))[0]?.imageCacheRevision).toBe(2);
     expect((await listWorkSummaries(db))[0]?.latestCoverPath).toBe('images/e1/a.jpg');
+    sqlite.close();
+  });
+});
+
+describe('分类', () => {
+  const board = { id: 'board', name: '桌游', color: 'ginger', icon: 'dice', builtin: false, hidden: false, createdAt: 5 };
+
+  it('升级后有四个内置分类，作品可以引用自定义分类', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    const categories = await listCategories(db);
+    expect(categories.map((category) => category.id).sort()).toEqual(['GAME', 'MANGA', 'MOVIE', 'SERIES']);
+    await insertCategory(db, board);
+    await insertWork(db, { id: 'w2', title: '卡坦岛', type: 'board', createdAt: 6, updatedAt: 6 });
+    expect((await countWorksByCategory(db)).get('board')).toBe(1);
+    sqlite.close();
+  });
+
+  it('有作品时不能直接删，挪走并删除在同一个事务里，失败则什么都不改', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await insertCategory(db, board);
+    await insertCategory(db, { ...board, id: 'pod', name: '播客', icon: 'mic', color: 'teal', createdAt: 6 });
+    await insertWork(db, { id: 'w2', title: '卡坦岛', type: 'board', createdAt: 7, updatedAt: 7 });
+    expect(await deleteEmptyCategory(db, 'board', 8)).toBe('blocked');
+    expect(await getWork(db, 'w2')).toMatchObject({ type: 'board', updatedAt: 7 });
+
+    await setCategoryHidden(db, 'SERIES', true, 9);
+    expect(await moveWorksAndDeleteCategory(db, 'board', 'SERIES', 9)).toBe('rejected');
+    expect((await listCategories(db)).some((category) => category.id === 'board')).toBe(true);
+    expect(await getWork(db, 'w2')).toMatchObject({ type: 'board' });
+
+    expect(await moveWorksAndDeleteCategory(db, 'board', 'pod', 10)).toBe('moved');
+    expect(await getWork(db, 'w2')).toMatchObject({ type: 'pod', updatedAt: 10 });
+    expect((await listCategories(db)).some((category) => category.id === 'board')).toBe(false);
+    expect((await getEntry(db, 'missing'))).toBeNull();
+    sqlite.close();
+  });
+
+  it('只剩一个可选分类时不能隐藏，也不能删掉最后一个自定义分类', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    await setCategoryHidden(db, 'MOVIE', true, 1);
+    await setCategoryHidden(db, 'SERIES', true, 1);
+    await setCategoryHidden(db, 'GAME', true, 1);
+    expect(await setCategoryHidden(db, 'MANGA', true, 1)).toBe(false);
+    await insertCategory(db, board);
+    expect(await setCategoryHidden(db, 'MANGA', true, 2)).toBe(true);
+    expect(await deleteEmptyCategory(db, 'board', 3)).toBe('last');
+    expect((await listCategories(db)).some((category) => category.id === 'board')).toBe(true);
+    sqlite.close();
+  });
+
+  it('恢复备份可以留下超过 12 个自定义分类，并一起回滚', async () => {
+    const { sqlite, db } = openMemoryDatabase();
+    await initDatabase(db);
+    const extra = Array.from({ length: 13 }, (_, index) => ({
+      id: `c${index}`,
+      name: `类${index}`,
+      color: 'brick',
+      icon: 'bookmark',
+      builtin: false,
+      hidden: false,
+      createdAt: index + 1,
+    }));
+    const builtins = (await listCategories(db)).map((category) => ({ ...category, hidden: category.id === 'SERIES' }));
+    await replaceLibrary(db, [], [], [], [...builtins, ...extra]);
+    expect((await listCategories(db)).filter((category) => !category.builtin)).toHaveLength(13);
+    expect((await listCategories(db)).find((category) => category.id === 'SERIES')?.hidden).toBe(true);
     sqlite.close();
   });
 });

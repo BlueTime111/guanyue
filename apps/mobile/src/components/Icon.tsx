@@ -32,6 +32,19 @@ const NAMES = {
   share: 'share-outline',
   copy: 'copy-outline',
   image: 'image-outline',
+  categories: 'grid-outline',
+  bookmark: 'bookmark-outline',
+  library: 'library-outline',
+  notes: 'musical-notes-outline',
+  mic: 'mic-outline',
+  ticket: 'ticket-outline',
+  palette: 'color-palette-outline',
+  camera: 'camera-outline',
+  dice: 'dice-outline',
+  football: 'football-outline',
+  restaurant: 'restaurant-outline',
+  airplane: 'airplane-outline',
+  leaf: 'leaf-outline',
 } as const;
 
 /** Ionicons 没有带叉的文件。filex 用已安装的 MaterialCommunityIcons。 */

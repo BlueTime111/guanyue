@@ -57,6 +57,10 @@ ALTER TABLE entry_images ADD COLUMN height INTEGER;
     version: 4,
     sql: '',
   },
+  {
+    version: 5,
+    sql: '',
+  },
 ];
 
 const WORKS_GAME_SQL = `
@@ -72,6 +76,63 @@ INSERT INTO works__game (id, title, type, created_at, updated_at)
 DROP TABLE works;
 ALTER TABLE works__game RENAME TO works;
 `;
+
+const CATEGORY_SQL = `
+CREATE TABLE IF NOT EXISTS categories (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,
+  icon TEXT NOT NULL,
+  builtin INTEGER NOT NULL CHECK (builtin IN (0, 1)),
+  hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)),
+  created_at INTEGER NOT NULL
+);
+INSERT INTO categories (id, name, color, icon, builtin, hidden, created_at)
+  SELECT 'MANGA', '漫画', 'manga', 'manga', 1, 0, 0
+  WHERE NOT EXISTS (SELECT 1 FROM categories WHERE id = 'MANGA');
+INSERT INTO categories (id, name, color, icon, builtin, hidden, created_at)
+  SELECT 'MOVIE', '电影', 'movie', 'film', 1, 0, 1
+  WHERE NOT EXISTS (SELECT 1 FROM categories WHERE id = 'MOVIE');
+INSERT INTO categories (id, name, color, icon, builtin, hidden, created_at)
+  SELECT 'SERIES', '剧集', 'series', 'tv', 1, 0, 2
+  WHERE NOT EXISTS (SELECT 1 FROM categories WHERE id = 'SERIES');
+INSERT INTO categories (id, name, color, icon, builtin, hidden, created_at)
+  SELECT 'GAME', '游戏', 'game', 'gamepad', 1, 0, 3
+  WHERE NOT EXISTS (SELECT 1 FROM categories WHERE id = 'GAME');
+`;
+
+const WORKS_CATEGORY_SQL = `
+CREATE TABLE works__category (
+  id TEXT PRIMARY KEY NOT NULL,
+  title TEXT NOT NULL,
+  type TEXT NOT NULL REFERENCES categories(id),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+INSERT INTO works__category (id, title, type, created_at, updated_at)
+  SELECT id, title, type, created_at, updated_at FROM works;
+DROP TABLE works;
+ALTER TABLE works__category RENAME TO works;
+`;
+
+/** 去掉作品类型的枚举 CHECK，改成引用 categories。外键不能在事务里开关。 */
+async function rebuildWorksForCategories(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync('PRAGMA foreign_keys = OFF;');
+  const appliedAt = nowMs();
+  try {
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(CATEGORY_SQL);
+      await db.execAsync(WORKS_CATEGORY_SQL);
+      await db.runAsync('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', [5, appliedAt]);
+    });
+  } catch (error) {
+    const wrapped = new Error(MIGRATION_FAILED);
+    (wrapped as Error & { cause?: unknown }).cause = error;
+    throw wrapped;
+  } finally {
+    await db.execAsync('PRAGMA foreign_keys = ON;');
+  }
+}
 
 /** SQLite 改不了已有 CHECK，而且 foreign_keys 不能在事务里开关。 */
 async function rebuildWorksForGame(db: SQLiteDatabase): Promise<void> {
@@ -107,6 +168,10 @@ export async function initDatabase(db: SQLiteDatabase): Promise<void> {
     if (appliedVersions.has(migration.version)) continue;
     if (migration.version === 4) {
       await rebuildWorksForGame(db);
+      continue;
+    }
+    if (migration.version === 5) {
+      await rebuildWorksForCategories(db);
       continue;
     }
     const appliedAt = nowMs();

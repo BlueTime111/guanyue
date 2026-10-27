@@ -1,10 +1,11 @@
-import { WORK_TYPE_LABEL, countGraphemes, formatClock, formatDate, formatDateTime } from '@guanyue/shared';
+import { countGraphemes, formatClock, formatDate, formatDateTime } from '@guanyue/shared';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCategoryPresentation } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { DetailTicket, EmptyMark } from '@/components/rows';
 import { ActionSheet, Dialog, PrimaryButton, useToast } from '@/components/ui';
@@ -37,6 +38,7 @@ export default function WorkDetailScreen() {
   const px = usePx();
   const reduceMotion = useReduceMotion();
   const [work, setWork] = useState<Work | null>(null);
+  const shownCategory = useCategoryPresentation(work?.type ?? '');
   const [entries, setEntries] = useState<Entry[]>([]);
   const [imageGeneration, setImageGeneration] = useState(0);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -145,7 +147,7 @@ export default function WorkDetailScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 100, paddingHorizontal: 24 }}
         ListHeaderComponent={
           <View>
-            <Text style={{ color: typeColor(palette, work.type), fontSize: px(12), fontWeight: '700', letterSpacing: 1 }}>{WORK_TYPE_LABEL[work.type]}</Text>
+            <Text style={{ color: shownCategory.paint.fg, fontSize: px(12), fontWeight: '700', letterSpacing: 1 }}>{shownCategory.label}</Text>
             <Text style={{ marginTop: 6, color: palette.text, fontFamily: serif, fontSize: name.fontSize, lineHeight: name.lineHeight, includeFontPadding: false }}>{work.title}</Text>
             <Text style={{ marginTop: 6, color: palette.text2, fontSize: metaType.fontSize, lineHeight: metaType.lineHeight }}>{summary}</Text>
             <View style={{ marginTop: 18, height: 8, flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -261,11 +263,4 @@ export default function WorkDetailScreen() {
       />
     </View>
   );
-}
-
-function typeColor(palette: { manga: string; movie: string; series: string; game: string }, type: Work['type']): string {
-  if (type === 'MOVIE') return palette.movie;
-  if (type === 'SERIES') return palette.series;
-  if (type === 'GAME') return palette.game;
-  return palette.manga;
 }

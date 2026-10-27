@@ -1,10 +1,11 @@
-import { TIMELINE_FETCH_SIZE, WORK_TYPE_LABEL, WORK_TYPES, formatClock, formatDate, isWorkType, pageFromFetch, zonedParts, type WorkType } from '@guanyue/shared';
+import { TIMELINE_FETCH_SIZE, categoryFilterItems, formatClock, formatDate, pageFromFetch, zonedParts } from '@guanyue/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCategoryCatalog, useCategoryReady } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { DateHeader, EmptyMark, TimelineTicket } from '@/components/rows';
 import { ActionSheet, AnchoredMenu, Dialog, RadioRow, Sheet, useAnchor, useToast } from '@/components/ui';
@@ -22,18 +23,14 @@ import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import { APP_BAR_BASE, structuralSize } from '@guanyue/shared';
 
-type Filter = 'ALL' | WorkType;
-
 type Row =
   | { kind: 'date'; key: string; label: string; year?: string; date: string }
   | { kind: 'entry'; key: string; item: TimelineItem };
 
-function isFilter(value: string | null): value is Filter {
-  return value === 'ALL' || isWorkType(value);
-}
-
 export default function TimelineScreen() {
   const db = useSQLiteContext();
+  const categories = useCategoryCatalog();
+  const catalogReady = useCategoryReady();
   const version = useDataSignal();
   const { palette } = useTheme();
   const { now, timeZone } = usePhoneTime();
@@ -44,7 +41,8 @@ export default function TimelineScreen() {
   const px = usePx();
   const toast = useToast();
   const reduceMotion = useReduceMotion();
-  const [filter, setFilter] = useState<Filter>('ALL');
+  const [filter, setFilter] = useState('ALL');
+  const filterItems = categoryFilterItems(categories);
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [imageGeneration, setImageGeneration] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -70,14 +68,21 @@ export default function TimelineScreen() {
   const appliedFilter = useRef(filter);
 
   useEffect(() => {
+    if (!catalogReady) return;
     let cancel = false;
     getMeta(db, 'timelineType').then((value) => {
-      if (!cancel && isFilter(value)) setFilter(value);
+      if (cancel || !value) return;
+      const allowed = categoryFilterItems(categories).some((item) => item.id === value);
+      if (allowed) setFilter(value);
+      else if (value !== 'ALL') {
+        setFilter('ALL');
+        void setMeta(db, 'timelineType', 'ALL', Date.now(), false);
+      }
     });
     return () => {
       cancel = true;
     };
-  }, [db, version]);
+  }, [db, version, catalogReady, categories]);
 
   const loadFirst = useCallback(async () => {
     const token = request.current + 1;
@@ -136,7 +141,7 @@ export default function TimelineScreen() {
     }
   }
 
-  async function choose(next: Filter) {
+  async function choose(next: string) {
     setFilter(next);
     setSheet(false);
     await setMeta(db, 'timelineType', next, Date.now(), false);
@@ -190,7 +195,7 @@ export default function TimelineScreen() {
     }
   }
 
-  const filterLabel = filter === 'ALL' ? '全部' : WORK_TYPE_LABEL[filter];
+  const filterLabel = filterItems.find((item) => item.id === filter)?.label ?? '全部';
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
@@ -298,14 +303,10 @@ export default function TimelineScreen() {
         />
         </View>
       )}
-      <Sheet visible={sheet} title="只看这类记录" onClose={() => setSheet(false)}>
-        {(['ALL', ...WORK_TYPES] as const).map((item) => {
-          const label = item === 'ALL' ? '全部' : WORK_TYPE_LABEL[item];
-          const selected = filter === item;
-          return (
-            <RadioRow key={item} label={label} selected={selected} onPress={() => void choose(item)} />
-          );
-        })}
+      <Sheet visible={sheet} title="只看这类记录" scroll onClose={() => setSheet(false)}>
+        {filterItems.map((item) => (
+          <RadioRow key={item.id} label={item.label} selected={filter === item.id} onPress={() => void choose(item.id)} />
+        ))}
       </Sheet>
       <AnchoredMenu pin="end" visible={more.open} anchor={more.anchor} onClose={() => more.setOpen(false)} items={[{ label: '数据与备份', icon: 'db', onPress: () => router.push('/settings') }]} />
       <ActionSheet

@@ -1,13 +1,12 @@
 import {
   SECTION_HEADER_BASE,
-  WORK_TYPE_LABEL,
   countGraphemes,
   formatClock,
   formatDate,
   isEntryEdited,
+  categoryStubLines,
   structuralSize,
   zonedParts,
-  type WorkType,
 } from '@guanyue/shared';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
@@ -15,6 +14,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { EntryImages } from '@/components/EntryImages';
 import { TimelineImages } from '@/components/TimelineImages';
 import { WorkCover } from '@/components/WorkCover';
+import { useCategoryPresentation } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { EmptyTicketSketch, Postmark, TicketCard, WaveRule } from '@/components/Ticket';
 import { leadingHead, MORE_LINE_RESERVE, moreFloatingHitSlop } from '@/list/foldYield';
@@ -70,13 +70,6 @@ function StubInset({ label, children }: { label?: string; children: ReactNode })
   );
 }
 
-function typeColor(palette: Palette, type: WorkType): { fg: string; bg: string } {
-  if (type === 'MOVIE') return { fg: palette.movie, bg: palette.movieBg };
-  if (type === 'SERIES') return { fg: palette.series, bg: palette.seriesBg };
-  if (type === 'GAME') return { fg: palette.game, bg: palette.gameBg };
-  return { fg: palette.manga, bg: palette.mangaBg };
-}
-
 export function DateHeader({ label, year, date }: { label: string; year?: string; date: string }) {
   const { palette } = useTheme();
   const [width, setWidth] = useState(120);
@@ -127,7 +120,9 @@ export function ListWorkRow({
   const nameType = useType(longName ? 14.5 : 16, longName ? 21 : 23);
   const metaType = useType(13, 20);
   const timeType = useType(11.5, 16);
-  const colors = typeColor(palette, work.type);
+  const shown = useCategoryPresentation(work.type);
+  const colors = shown.paint;
+  const typeLabel = shown.label;
   const when = sortAdded
     ? `添加于 ${formatDate(work.createdAt, now, timeZone)}`
     : work.latestRecordedAt
@@ -135,8 +130,8 @@ export function ListWorkRow({
       : '';
   const note = work.entryCount === 0 ? '暂无记录' : work.latestNote ? work.latestNote.replace(/\s+/g, ' ') : '记录了一次';
   const label = work.entryCount === 0
-    ? `${work.title}，${WORK_TYPE_LABEL[work.type]}，暂无记录`
-    : `${work.title}，${WORK_TYPE_LABEL[work.type]}，${work.entryCount} 次记录，最近 ${when}，最近一条：${note}`;
+    ? `${work.title}，${typeLabel}，暂无记录`
+    : `${work.title}，${typeLabel}，${work.entryCount} 次记录，最近 ${when}，最近一条：${note}`;
   return (
     <Pressable
       accessibilityRole="button"
@@ -171,7 +166,7 @@ export function ListWorkRow({
               ) : null}
             </View>
             <Text numberOfLines={1} style={{ marginTop: 2, color: palette.text2, fontSize: metaType.fontSize, lineHeight: metaType.lineHeight }}>
-              <Text style={{ color: colors.fg, fontWeight: '700' }}>{WORK_TYPE_LABEL[work.type]}</Text>
+              <Text style={{ color: colors.fg, fontWeight: '700' }}>{typeLabel}</Text>
               {work.entryCount === 0 ? <Text style={{ color: palette.text3 }}> · 暂无记录</Text> : <Text>{` · ${work.entryCount} 次 · `}</Text>}
               {work.entryCount > 0 ? <Text style={{ color: work.latestNote ? palette.text2 : palette.text3 }}>{note}</Text> : null}
             </Text>
@@ -445,7 +440,7 @@ export function TimelineTicket({
   imageRevision,
 }: {
   title: string;
-  type: WorkType;
+  type: string;
   recordedAt: number;
   note: string;
   images?: readonly string[];
@@ -473,12 +468,15 @@ export function TimelineTicket({
   const titleReserve = onMore ? MORE_LINE_RESERVE : 0;
   const { line: titleLine, rest: titleRest, onLine: onTitleLine } = useLeadingHead(title, titleReserve);
   const titleStyle = { color: palette.text, fontFamily: serif, fontSize: nameType.fontSize, lineHeight: nameType.lineHeight, includeFontPadding: false as const };
-  const kind = useType(11, 15);
-  const colors = typeColor(palette, type);
+  const kind = useType(11, 14);
+  const shown = useCategoryPresentation(type);
+  const colors = shown.paint;
+  const typeLabel = shown.label;
+  const stubLines = categoryStubLines(typeLabel);
   const clock = formatClock(recordedAt, timeZone);
   if (!note && images.length === 0) {
     return (
-      <Pressable accessibilityRole="link" accessibilityLabel={`${clock}，打开作品 ${title}，${WORK_TYPE_LABEL[type]}，记录了一次`} onPress={onOpen} style={{ marginHorizontal: 16, marginBottom: 6 }}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`${clock}，打开作品 ${title}，${typeLabel}，记录了一次`} onPress={onOpen} style={{ marginHorizontal: 16, marginBottom: 6 }}>
         {({ pressed }) => (
         <TicketCard
           variant="mini"
@@ -495,12 +493,12 @@ export function TimelineTicket({
             onMore ? (
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <View style={{ flex: 1 }}>
-                  <MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]}${INLINE_DOT}记录了一次`} />
+                  <MiniBody lead={title} leadSerif tail={`${typeLabel}${INLINE_DOT}记录了一次`} />
                 </View>
                 <MoreButton label={`记录操作，${clock}`} onPress={onMore} compact />
               </View>
             ) : (
-              <MiniBody lead={title} leadSerif tail={`${WORK_TYPE_LABEL[type]}${INLINE_DOT}记录了一次`} />
+              <MiniBody lead={title} leadSerif tail={`${typeLabel}${INLINE_DOT}记录了一次`} />
             )
           }
         />
@@ -515,9 +513,13 @@ export function TimelineTicket({
         palette={palette}
         backgroundColor={namePressed ? palette.surfacePressed : palette.card}
         stub={
-          <StubInset label={`${clock}，${WORK_TYPE_LABEL[type]}`}>
+          <StubInset label={`${clock}，${typeLabel}`}>
             <Text {...STUB_CLOCK_TEXT} style={{ alignSelf: 'stretch', textAlign: 'center', color: palette.text, fontSize: timeType.fontSize, lineHeight: timeType.lineHeight, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{clock}</Text>
-            <Text style={{ marginTop: 3, color: colors.fg, fontSize: kind.fontSize, fontWeight: '700', letterSpacing: 1 }}>{WORK_TYPE_LABEL[type]}</Text>
+            <View style={{ marginTop: 3, alignItems: 'center' }}>
+              {stubLines.map((line) => (
+                <Text key={line} style={{ color: colors.fg, fontSize: kind.fontSize, lineHeight: kind.lineHeight, fontWeight: '700', letterSpacing: 1, textAlign: 'center' }}>{line}</Text>
+              ))}
+            </View>
           </StubInset>
         }
         body={

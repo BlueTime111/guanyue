@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-import { BACKUP_SCHEMA_VERSION, parseBackup } from '@guanyue/shared';
+import { BACKUP_SCHEMA_VERSION, builtinCategories, parseBackup } from '@guanyue/shared';
 
 const mockBytes = new Map<string, Uint8Array>();
 const mockNodes = new Map<string, 'dir' | 'file'>();
@@ -170,6 +170,7 @@ describe('换图后仍能看到新图', () => {
       JSON.stringify({
         app: 'guanyue',
         schemaVersion: BACKUP_SCHEMA_VERSION,
+        categories: builtinCategories(),
         exportedAt: 100,
         works: [work],
         entries: [{ id: 'e1', workId: 'w1', note: '快来', recordedAt: 20, updatedAt: 99, images: detail?.images }],

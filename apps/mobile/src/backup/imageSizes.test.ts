@@ -11,7 +11,7 @@ const work = { id: 'w1', title: '哆啦', type: 'MANGA' as const, createdAt: 1, 
 const entry = { id: 'e1', workId: 'w1', note: '一句', recordedAt: 2, updatedAt: 2, images: ['images/e1/a.jpg'] };
 
 describe('备份里的图片尺寸', () => {
-  it('IMG-A09 schemaVersion 仍是 2；有 imageSizes 就用，旧备份从文件头补，读不到返回 null', () => {
+  it('IMG-A09 旧备份仍能导入；有 imageSizes 就用，没有就从文件头补，读不到返回 null', () => {
     const declared = parseBackup(
       JSON.stringify({
         app: 'guanyue',
@@ -33,7 +33,7 @@ describe('备份里的图片尺寸', () => {
     const restored = interpretBackup(zip);
     expect(restored.ok).toBe(true);
     if (!restored.ok) return;
-    expect(restored.backup.schemaVersion).toBe(2);
+    expect(restored.backup.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
     expect(restored.backup.entries[0]?.imageSizes).toEqual([{ width: 800, height: 1200 }]);
 
     expect(resolveImageSizes(entry.images, undefined, {})).toEqual([null]);

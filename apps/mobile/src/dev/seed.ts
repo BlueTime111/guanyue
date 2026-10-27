@@ -1,7 +1,7 @@
 import { addCalendarDays, zonedDateTimeToUtc, zonedParts } from '@guanyue/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { countWorks, insertEntry, insertWork, setMeta } from '@/db/repository';
+import { countWorks, insertCategory, insertEntry, insertWork, setCategoryHidden, setMeta } from '@/db/repository';
 import { readPhoneTimeZone } from '@/hooks/usePhoneTimeZone';
 
 /** 截图用的示例数据。已有作品时不重复写入。 */
@@ -54,6 +54,23 @@ export async function seedShowcase(db: SQLiteDatabase): Promise<void> {
     recordedAt: old,
     updatedAt: old + 1000,
   });
+  const boardAt = now - 30_000;
+  await insertCategory(db, { id: 'seed-board', name: '桌游', color: 'teal', icon: 'dice', builtin: false, hidden: false, createdAt: boardAt });
+  await insertCategory(db, { id: 'seed-show', name: '演出', color: 'indigo', icon: 'ticket', builtin: false, hidden: false, createdAt: boardAt + 1 });
+  await insertCategory(db, { id: 'seed-pod', name: '播客', color: 'lake', icon: 'mic', builtin: false, hidden: false, createdAt: boardAt + 2 });
+  const boardWorks = ['卡坦岛', '花砖物语', '灿烂宝石', '七大奇迹', '车站'];
+  for (const [index, title] of boardWorks.entries()) {
+    const createdAt = boardAt + 10 + index;
+    await insertWork(db, { id: `seed-board-${index}`, title, type: 'seed-board', createdAt, updatedAt: createdAt });
+  }
+  await insertEntry(db, {
+    id: 'seed-board-entry',
+    workId: 'seed-board-0',
+    note: '光比画册上亮很多。',
+    recordedAt: todayAt - 60_000,
+    updatedAt: todayAt - 60_000,
+  });
+  await setCategoryHidden(db, 'SERIES', true, now);
   await setMeta(db, 'worksSort', 'recent', now, false);
   await setMeta(db, 'timelineType', 'ALL', now, false);
 }

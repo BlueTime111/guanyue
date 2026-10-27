@@ -1,5 +1,4 @@
 import { countGraphemes } from './grapheme.ts';
-import type { WorkType } from './types.ts';
 
 /**
  * 同名判定，沿用 WatchLog `isSameTitle`：
@@ -39,7 +38,7 @@ export function titleGraphemeCount(input: string): number {
  * 编辑保存：原名只去首尾空白，输入再按保存规则把换行转成空格，然后逐字比较，且类型未变。
  * 只改大小写或中间空白算改了。首尾空白相同则不写，库里的原名保持原样。
  */
-export function isWorkUnchanged(originalTitle: string, originalType: WorkType, nextTitle: string, nextType: WorkType): boolean {
+export function isWorkUnchanged(originalTitle: string, originalType: string, nextTitle: string, nextType: string): boolean {
   return normalizeTitle(nextTitle) === trimTitleEdges(originalTitle) && nextType === originalType;
 }
 

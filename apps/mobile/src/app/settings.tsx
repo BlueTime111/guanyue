@@ -1,6 +1,7 @@
 import {
   BACKUP_SCHEMA_VERSION,
   DEFAULT_SHARE_SLOGAN,
+  builtinCategories,
   exportFileName,
   saveSlogan,
   formatDateTime,
@@ -23,9 +24,10 @@ import { entriesForExport } from '@/backup/sizes';
 import { interpretBackup, packBackupZip, type BackupPackage } from '@/backup/zip';
 import { Icon } from '@/components/Icon';
 import { Dialog, useToast } from '@/components/ui';
-import { bumpImageCacheRevision, countEntries, countWorks, getMeta, listAllImagePaths, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
+import { bumpImageCacheRevision, countEntries, countWorks, getMeta, listAllImagePaths, listCategories, readLibrary, replaceLibrary, setMeta } from '@/db/repository';
 import { clearAllMemoryDrafts } from '@/draft/memory';
 import { clearIncoming, promoteIncoming, readEntryImageFiles, removeImages, stageIncoming } from '@/images/files';
+import { readWorksSession, updateWorksSession } from '@/list/session';
 import { leave, tryEnter } from '@/ui/reentry';
 import { useDataSignal } from '@/db/signal';
 import { nowMs } from '@/lib/id';
@@ -60,6 +62,7 @@ export default function SettingsScreen() {
   const [watchlog, setWatchlog] = useState(false);
   const [licenseOpen, setLicenseOpen] = useState(false);
   const [slogan, setSlogan] = useState(DEFAULT_SHARE_SLOGAN);
+  const [categorySubtitle, setCategorySubtitle] = useState('4 个内置 · 0 个自定义');
   const [sloganOpen, setSloganOpen] = useState(false);
   const [sloganDraft, setSloganDraft] = useState(DEFAULT_SHARE_SLOGAN);
   const sloganOpenRef = useRef(false);
@@ -76,6 +79,8 @@ export default function SettingsScreen() {
     setLastExport(exported ? Number(exported) : null);
     const nextSlogan = await readShareSlogan(db);
     setSlogan(nextSlogan);
+    const categoryRows = await listCategories(db);
+    setCategorySubtitle(`4 个内置 · ${categoryRows.filter((category) => !category.builtin).length} 个自定义`);
     if (!sloganOpenRef.current) setSloganDraft(nextSlogan);
     setAutos(await listAutoBackups(backupDirectory()));
   }, [db]);
@@ -105,7 +110,7 @@ export default function SettingsScreen() {
         return;
       }
       const stamp = nowMs();
-      const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: entriesForExport(library.entries, images), shareSlogan: await readShareSlogan(db) };
+      const file: BackupFile = { app: 'guanyue', schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: stamp, works: library.works, entries: entriesForExport(library.entries, images), categories: await listCategories(db), shareSlogan: await readShareSlogan(db) };
       const json = JSON.stringify(file);
       const filename = exportFileName(stamp, timeZone);
       const accepted = await confirmLargeBackup(estimateBackupBytes(json, images), askLargeExport);
@@ -217,6 +222,7 @@ export default function SettingsScreen() {
           exportedAt: nowMs(),
           works: library.works,
           entries: entriesForExport(library.entries, currentImages),
+          categories: await listCategories(db),
           shareSlogan: await readShareSlogan(db),
         };
         try {
@@ -234,9 +240,18 @@ export default function SettingsScreen() {
       let revised = false;
       try {
         const restoredSlogan = saveSlogan(pending.backup.shareSlogan ?? DEFAULT_SHARE_SLOGAN);
+        const restoredCategories = pending.backup.categories ?? builtinCategories();
         await replaceLibrary(db, pending.backup.works, pending.backup.entries, [
           { key: SHARE_SLOGAN_META_KEY, value: restoredSlogan, updatedAt: nowMs() },
-        ]);
+        ], restoredCategories);
+        const timeline = await getMeta(db, 'timelineType');
+        if (timeline && timeline !== 'ALL' && !restoredCategories.some((category) => category.id === timeline && !category.hidden)) {
+          await setMeta(db, 'timelineType', 'ALL', nowMs(), false);
+        }
+        const sessionType = readWorksSession().type;
+        if (sessionType !== 'ALL' && !restoredCategories.some((category) => category.id === sessionType && !category.hidden)) {
+          updateWorksSession({ type: 'ALL' });
+        }
         publishShareSlogan(restoredSlogan);
         committed = true;
         await promoteIncoming(nextPaths);
@@ -318,6 +333,11 @@ export default function SettingsScreen() {
         <Text style={{ marginTop: 10, color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>恢复会替换现在的全部数据，恢复前会自动备份一份。</Text>
         <Text style={{ color: palette.text3, fontSize: px(12), lineHeight: px(18) }}>备份文件是可读的明文，请妥善保管。</Text>
         <View style={{ marginTop: 16 }}>
+          <Group>
+            <Row icon="categories" title="分类" subtitle={categorySubtitle} onPress={() => router.push('/categories')} />
+          </Group>
+        </View>
+        <View style={{ marginTop: 16 }}>
           <ShareSloganSettings
             saved={slogan}
             open={sloganOpen}
@@ -398,7 +418,7 @@ function Group({ children }: { children: ReactNode }) {
   return <View style={{ marginTop: 14, borderRadius: 14, borderWidth: 1, borderColor: palette.cardLine, backgroundColor: palette.card, overflow: 'hidden' }}>{children}</View>;
 }
 
-function Row({ icon, title, subtitle, onPress }: { icon: 'download' | 'upload'; title: string; subtitle: string; onPress: () => void }) {
+function Row({ icon, title, subtitle, onPress }: { icon: 'download' | 'upload' | 'categories'; title: string; subtitle: string; onPress: () => void }) {
   const { palette } = useTheme();
   const px = usePx();
   return (

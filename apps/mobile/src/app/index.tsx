@@ -1,10 +1,11 @@
-import { WORK_TYPE_LABEL, WORK_TYPES, type WorkType } from '@guanyue/shared';
+import { categoryFilterItems } from '@guanyue/shared';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCategoryCatalog, useCategoryReady } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { EmptyMark, ListWorkRow, SectionLabel } from '@/components/rows';
 import { AnchoredMenu, PrimaryButton, RadioRow, Sheet, useAnchor } from '@/components/ui';
@@ -20,13 +21,10 @@ import { useTheme } from '@/theme/Theme';
 import { usePhoneTime } from '@/time/Timezone';
 import { structuralSize, APP_BAR_BASE } from '@guanyue/shared';
 
-const FILTERS: { id: TypeFilter; label: string }[] = [
-  { id: 'ALL', label: '全部' },
-  ...WORK_TYPES.map((type) => ({ id: type, label: WORK_TYPE_LABEL[type] })),
-];
-
 export default function WorksScreen() {
   const db = useSQLiteContext();
+  const categories = useCategoryCatalog();
+  const catalogReady = useCategoryReady();
   const version = useDataSignal();
   const { palette } = useTheme();
   const { timeZone, now } = usePhoneTime();
@@ -43,6 +41,7 @@ export default function WorksScreen() {
   const [query, setQuery] = useState(() => readWorksSession().query);
   const debounced = useDebouncedValue(query, 200);
   const [type, setType] = useState<TypeFilter>(() => readWorksSession().type);
+  const filters = useMemo(() => categoryFilterItems(categories), [categories]);
   const [sort, setSort] = useState<WorksSort>('recent');
   const [sortOpen, setSortOpen] = useState(false);
   const more = useAnchor();
@@ -73,6 +72,11 @@ export default function WorksScreen() {
   useEffect(() => {
     updateWorksSession({ query, type });
   }, [query, type]);
+
+  useEffect(() => {
+    if (!catalogReady) return;
+    if (type !== 'ALL' && !filters.some((item) => item.id === type)) setType('ALL');
+  }, [catalogReady, filters, type]);
 
   const filtered = useMemo(() => filterWorks(works, debounced, type), [works, debounced, type]);
   const sections = useMemo(() => sectionWorks(filtered, sort, debounced, now, timeZone), [filtered, sort, debounced, now, timeZone]);
@@ -142,12 +146,12 @@ export default function WorksScreen() {
             )}
           </View>
           <View accessibilityRole="radiogroup">
-            <FilterChipRow items={FILTERS} selectedId={type} onSelect={setType} />
+            <FilterChipRow items={filters} selectedId={type} onSelect={setType} />
           </View>
           {noMatch ? (
             <EmptyMark
               title="没有找到作品"
-              body={debounced.trim() ? `没有名称包含「${debounced.trim()}」的作品。` : `「${type === 'ALL' ? '全部' : WORK_TYPE_LABEL[type as WorkType]}」下还没有作品。`}
+              body={debounced.trim() ? `没有名称包含「${debounced.trim()}」的作品。` : `「${filters.find((item) => item.id === type)?.label ?? '全部'}」下还没有作品。`}
               action={
                 <Pressable
                   accessibilityRole="button"

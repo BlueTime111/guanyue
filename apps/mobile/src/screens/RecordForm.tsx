@@ -3,7 +3,6 @@ import {
   POSTMARK_MAX_FONT_MULTIPLIER,
   POSTMARK_MIN_FONT_SCALE,
   POSTMARK_ROTATION_DEG,
-  WORK_TYPE_LABEL,
   formatClock,
   formatDate,
   normalizeNote,
@@ -21,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ADMISSION_CORNER, ADMISSION_DOT_MARGIN, ADMISSION_NOTCH_RADIUS, admissionPerforationXs, sideNotchOutline } from '@/components/ticketOutline';
 
+import { useCategoryPresentation } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { StampLine } from '@/components/Ticket';
 import { unbreakable } from '@/list/miniTail';
@@ -74,6 +74,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill, stageSti
   const keyboardHeight = useKeyboardHeight();
   const keyboard = keyboardHeight > 0;
   const [work, setWork] = useState<Work | null>(null);
+  const shownCategory = useCategoryPresentation(work?.type ?? '');
   const [ready, setReady] = useState(false);
   const [note, setNote] = useState('');
   const [initialNote, setInitialNote] = useState('');
@@ -456,7 +457,7 @@ export function RecordForm({ workId, entryId, debugImages, importStill, stageSti
         </View>
         <AdmissionPerforation color={palette.perf} />
         <View style={{ paddingTop: 14, paddingHorizontal: 18, flexDirection: 'row', gap: 8 }}>
-          <Text style={{ color: work.type === 'MOVIE' ? palette.movie : work.type === 'SERIES' ? palette.series : work.type === 'GAME' ? palette.game : palette.manga, fontSize: px(12), fontWeight: '700' }}>{WORK_TYPE_LABEL[work.type]}</Text>
+          <Text style={{ color: shownCategory.paint.fg, fontSize: px(12), fontWeight: '700' }}>{shownCategory.label}</Text>
           <Text style={{ flex: 1, color: palette.text, fontFamily: serif, fontSize: px(17), lineHeight: px(24), includeFontPadding: false }}>{work.title}</Text>
         </View>
         <View ref={labelRef} collapsable={false} style={{ marginTop: 12, paddingHorizontal: 18, flexDirection: 'row', justifyContent: 'space-between' }}>

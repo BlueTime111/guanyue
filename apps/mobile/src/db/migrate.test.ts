@@ -11,7 +11,7 @@ describe('数据库迁移', () => {
 
     const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[];
     const names = tables.map((row) => row.name);
-    expect(names).toEqual(expect.arrayContaining(['works', 'entries', 'app_meta', 'schema_migrations']));
+    expect(names).toEqual(expect.arrayContaining(['works', 'entries', 'app_meta', 'schema_migrations', 'categories']));
     expect(names).not.toContain('media');
     expect(names).not.toContain('library_item');
     expect(names).not.toContain('progress_log');
@@ -31,7 +31,7 @@ describe('数据库迁移', () => {
     await initDatabase(db);
     await initDatabase(db);
     const row = sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
-    expect(row.count).toBe(4);
+    expect(row.count).toBe(5);
     sqlite.close();
   });
 
@@ -73,7 +73,7 @@ describe('数据库迁移', () => {
     expect(entry.note).toBe('旧记录');
     expect(theme.value).toBe('dark');
     expect(images.count).toBe(0);
-    expect(version.count).toBe(4);
+    expect(version.count).toBe(5);
     sqlite.close();
   });
 
@@ -205,7 +205,7 @@ describe('数据库迁移', () => {
       sqlite.prepare("INSERT INTO works (id, title, type, created_at, updated_at) VALUES ('x', '别的', 'show', 12, 12)").run();
     }).toThrow();
     const versions = sqlite.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as { version: number }[];
-    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4]);
+    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
     sqlite.close();
   });
 });

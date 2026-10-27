@@ -1,4 +1,4 @@
-import { BACKUP_SCHEMA_VERSION } from '@guanyue/shared';
+import { BACKUP_SCHEMA_VERSION, builtinCategories } from '@guanyue/shared';
 
 jest.mock('expo-file-system', () => {
   const store = new Map<string, Uint8Array>();
@@ -97,6 +97,7 @@ describe('备份导出后清空再恢复', () => {
       JSON.stringify({
         app: 'guanyue',
         schemaVersion: BACKUP_SCHEMA_VERSION,
+        categories: builtinCategories(),
         exportedAt: 40,
         works: library.works,
         entries: library.entries,
@@ -113,7 +114,7 @@ describe('备份导出后清空再恢复', () => {
     const parsed = interpretBackup(zip);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.backup.schemaVersion).toBe(2);
+    expect(parsed.backup.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
     const paths = Object.keys(parsed.files);
     await stageIncoming(parsed.files);
     await replaceLibrary(db, parsed.backup.works, parsed.backup.entries);
@@ -156,6 +157,7 @@ describe('备份导出后清空再恢复', () => {
       JSON.stringify({
         app: 'guanyue',
         schemaVersion: BACKUP_SCHEMA_VERSION,
+        categories: builtinCategories(),
         exportedAt: 40,
         works: library.works,
         entries,
@@ -201,6 +203,7 @@ describe('备份导出后清空再恢复', () => {
       JSON.stringify({
         app: 'guanyue',
         schemaVersion: BACKUP_SCHEMA_VERSION,
+        categories: builtinCategories(),
         exportedAt: 40,
         works: library.works,
         entries: library.entries,

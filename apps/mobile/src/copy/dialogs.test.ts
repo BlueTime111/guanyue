@@ -41,11 +41,11 @@ describe('对话框和面板文案', () => {
     expect(names).toContain("gamepad: 'game-controller-outline'");
     const form = readFileSync(join(__dirname, '../screens/WorkForm.tsx'), 'utf8');
     const menu = form.slice(form.indexOf('<AnchoredMenu'), form.indexOf('/>', form.indexOf('<AnchoredMenu')));
-    expect(menu).toContain('icon: workTypeIcon(item)');
-    expect(menu).toContain("iconColor: item === 'GAME' ? palette.game : undefined");
+    expect(menu).toContain('icon: categoryIconName(item.icon)');
+    expect(menu).toContain('iconColor: categoryPaint(palette, scheme, item.color).fg');
     const dialog = form.slice(form.indexOf('title="已有同名作品"') - 80, form.indexOf('title="放弃修改？"'));
-    expect(dialog).toContain('icon={same ? workTypeIcon(same.type) : undefined}');
-    expect(dialog).toContain("iconColor={same?.type === 'GAME' ? palette.game : undefined}");
+    expect(dialog).toContain('icon={sameCategory ? categoryIconName(sameCategory.icon) : undefined}');
+    expect(dialog).toContain('iconColor={sameCategory ? categoryPaint(palette, scheme, sameCategory.color).fg : undefined}');
     const ui = readFileSync(join(__dirname, '../components/ui.tsx'), 'utf8');
     expect(ui).toContain('item.iconColor ?? (item.danger ? palette.danger : item.selected ? palette.accent : palette.text)');
     expect(ui).toContain('const iconFg = iconColor ?? (tone === \'danger\' ? palette.danger : palette.text2)');

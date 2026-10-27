@@ -1,4 +1,4 @@
-import { DEFAULT_SHARE_SLOGAN, WORK_TYPE_LABEL, saveSlogan, type WorkType } from '@guanyue/shared';
+import { DEFAULT_SHARE_SLOGAN, WORK_TYPE_LABEL, isWorkType, saveSlogan } from '@guanyue/shared';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -126,6 +126,7 @@ export function ShareTicket({
   palette,
   title,
   type,
+  typeLabel,
   clock,
   date,
   note,
@@ -141,7 +142,9 @@ export function ShareTicket({
 }: {
   palette: Palette;
   title: string;
-  type: WorkType;
+  type: string;
+  /** 分类名称。不传时，内置类型仍用原来的名字。 */
+  typeLabel?: string;
   clock: string;
   date: string;
   note: string;
@@ -170,7 +173,7 @@ export function ShareTicket({
     imageHeights,
     stubHeight,
   });
-  const typeLabel = WORK_TYPE_LABEL[type];
+  const shownType = typeLabel ?? (isWorkType(type) ? WORK_TYPE_LABEL[type] : type);
   const brandSlogan = saveSlogan(slogan);
   const dateLine = `${date}  ${clock}`;
   const footer = shareFooterLayout(dateLine, brandSlogan);
@@ -205,7 +208,7 @@ export function ShareTicket({
         {title}
       </Text>
       <Text {...locked} style={{ marginTop: SHARE_TYPE_GAP_PX, marginHorizontal: SHARE_MARGIN_PX, height: SHARE_TYPE_LINE_PX, color: palette.accent, fontSize: 40, lineHeight: SHARE_TYPE_LINE_PX, fontWeight: '700', letterSpacing: 6 }}>
-        {typeLabel}
+        {shownType}
       </Text>
       {showNote ? (
         <View style={{ marginTop: SHARE_BODY_GAP_PX, marginHorizontal: SHARE_MARGIN_PX, width: SHARE_IMAGE_WIDTH_PX }}>
@@ -262,7 +265,7 @@ export function ShareTicket({
             setStubHeight((current) => (current === next ? current : next));
           }}
           style={{ position: 'absolute', left: SHARE_MARGIN_PX, right: footer.metaRight, top: SHARE_STUB_META_TOP_PX, color: palette.text2, fontSize: 30, lineHeight: SHARE_STUB_LINE_PX }}>
-          {`${title} · ${typeLabel}`}
+          {`${title} · ${shownType}`}
         </Text>
         <View testID="share-brand" style={{ position: 'absolute', right: SHARE_MARGIN_PX, top: SHARE_BRAND_TOP_PX, height: SHARE_BRAND_BLOCK_PX, maxWidth: footer.brandMaxWidth, justifyContent: 'center', alignItems: 'flex-end' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', maxWidth: footer.brandMaxWidth }}>

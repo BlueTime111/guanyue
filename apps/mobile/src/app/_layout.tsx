@@ -9,6 +9,7 @@ import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { readBootQuery } from '@/lib/bootQuery';
+import { CategoryProvider } from '@/category/provider';
 import { BottomNav } from '@/components/BottomNav';
 import { PrimaryButton, ToastProvider } from '@/components/ui';
 import { initDatabase } from '@/db/migrate';
@@ -166,6 +167,7 @@ export default function RootLayout() {
                   <SQLiteProvider databaseName="guanyue.db" onInit={openDatabase} useSuspense>
                     <ImageSizeBackfill />
                     <AlbumMigrate />
+                    <CategoryProvider>
                     <Ready>
                       <Seed enabled={boot.seed} onImageLoad={hideSplash.onLoad} onImageError={hideSplash.onError}>
                         <ToastProvider>
@@ -173,6 +175,7 @@ export default function RootLayout() {
                         </ToastProvider>
                       </Seed>
                     </Ready>
+                    </CategoryProvider>
                   </SQLiteProvider>
                 </Suspense>
               </DbErrorBoundary>

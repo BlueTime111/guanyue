@@ -62,7 +62,7 @@ test('合法观阅备份可以通过，别的 app 不行', () => {
 });
 
 test('更高的 schema、缺字段、坏类型、超长、换行、重复、坏时间和孤儿记录', () => {
-  const newer = parseBackup(file({ schemaVersion: 3 }));
+  const newer = parseBackup(file({ schemaVersion: 4 }));
   assert.equal(newer.ok, false);
   if (!newer.ok) assert.equal(newer.code, 'newer-schema');
 
@@ -325,17 +325,19 @@ test('同一张图被两条记录引用时整份恢复失败', () => {
   }
 });
 
-test('旧备份没有落款时仍是 schema 2，新字段可有可无', () => {
+test('旧备份没有落款时仍能导入，解析结果升到当前 schema，并补上四个内置分类', () => {
   const oldBackup = parseBackup(file({ schemaVersion: 2 }));
   assert.equal(oldBackup.ok, true);
   if (oldBackup.ok) {
-    assert.equal(oldBackup.backup.schemaVersion, 2);
+    assert.equal(oldBackup.backup.schemaVersion, 3);
     assert.equal(oldBackup.backup.shareSlogan, undefined);
+    assert.equal(oldBackup.backup.categories?.length, 4);
+    assert.equal(oldBackup.backup.categories?.every((category) => category.builtin && !category.hidden), true);
   }
   const withSlogan = parseBackup(file({ schemaVersion: 2, shareSlogan: '  春风又绿  ' }));
   assert.equal(withSlogan.ok, true);
   if (withSlogan.ok) {
-    assert.equal(withSlogan.backup.schemaVersion, 2);
+    assert.equal(withSlogan.backup.schemaVersion, 3);
     assert.equal(withSlogan.backup.shareSlogan, '春风又绿');
   }
   const empty = parseBackup(file({ schemaVersion: 2, shareSlogan: '   ' }));

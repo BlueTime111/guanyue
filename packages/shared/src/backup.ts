@@ -1,10 +1,11 @@
 import type { ImageSize } from './aspect.ts';
+import { builtinCategories, parseBackupCategoryList, type Category } from './category.ts';
 import { countGraphemes } from './grapheme.ts';
 import { shareSloganFromBackup } from './slogan.ts';
-import { isWorkType, type Entry, type Work, type WorkType } from './types.ts';
+import { isWorkType, type Entry, type Work } from './types.ts';
 
-export const BACKUP_SCHEMA_VERSION = 2;
-const ACCEPTED_SCHEMAS = new Set([1, 2]);
+export const BACKUP_SCHEMA_VERSION = 3;
+const ACCEPTED_SCHEMAS = new Set([1, 2, 3]);
 export const AUTO_BACKUP_KEEP = 3;
 
 export interface BackupFile {
@@ -15,9 +16,13 @@ export interface BackupFile {
   entries: Entry[];
   /**
    * 分享落款。缺省表示默认「拾忆」。空字符串表示页脚只有「回首」。
-   * 不升 schema：旧版解析时会丢掉不认识的字段，仍能导入。
+   * schema 2 起就有。旧版解析时会丢掉不认识的字段。
    */
   shareSlogan?: string;
+  /**
+   * schema 3 起带上分类。旧备份没有这个字段时，解析结果补上四个内置分类，全部显示。
+   */
+  categories?: Category[];
 }
 
 export type BackupErrorCode =
@@ -71,13 +76,13 @@ function trimEnds(value: string): string {
   return value.replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
 }
 
-function checkWork(item: unknown, seen: ReadonlySet<string>): { ok: true; work: Work } | BackupFailure {
+function checkWork(item: unknown, seen: ReadonlySet<string>, categoryIds: ReadonlySet<string> | null): { ok: true; work: Work } | BackupFailure {
   if (!isObject(item)) return fail('incomplete');
   const { id, title, type, createdAt, updatedAt } = item;
   if (typeof id !== 'string' || id.length === 0 || typeof title !== 'string' || !('type' in item) || !('createdAt' in item) || !('updatedAt' in item)) {
     return fail('incomplete');
   }
-  if (!isWorkType(type)) return fail('bad-type');
+  if (typeof type !== 'string' || (categoryIds ? !categoryIds.has(type) : !isWorkType(type))) return fail('bad-type');
   const trimmed = trimEnds(title);
   if (trimmed.length === 0 || countGraphemes(trimmed) > 100) return fail('too-long');
   if (/[\r\n]/.test(title)) return fail('bad-title');
@@ -204,10 +209,21 @@ export function parseBackup(raw: string, files?: ReadonlySet<string>): BackupRes
     return fail('incomplete');
   }
 
+  let categories: Category[];
+  if (schema < 3) {
+    categories = builtinCategories();
+  } else {
+    if (!('categories' in parsed)) return fail('incomplete');
+    const checkedCategories = parseBackupCategoryList(parsed.categories);
+    if (!checkedCategories.ok) return fail(checkedCategories.code);
+    categories = checkedCategories.categories;
+  }
+  const categoryIds = schema < 3 ? null : new Set(categories.map((category) => category.id));
+
   const works: Work[] = [];
   const workIds = new Set<string>();
   for (const item of parsed.works) {
-    const checked = checkWork(item, workIds);
+    const checked = checkWork(item, workIds, categoryIds);
     if (!checked.ok) return checked;
     workIds.add(checked.work.id);
     works.push(checked.work);
@@ -232,6 +248,7 @@ export function parseBackup(raw: string, files?: ReadonlySet<string>): BackupRes
       exportedAt: parsed.exportedAt,
       works,
       entries,
+      categories,
       ...(shareSlogan !== undefined ? { shareSlogan } : {}),
     },
   };

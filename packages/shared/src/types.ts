@@ -22,7 +22,8 @@ export function isWorkType(value: unknown): value is WorkType {
 export interface Work {
   id: string;
   title: string;
-  type: WorkType;
+  /** 分类 id。内置是 MANGA / MOVIE / SERIES / GAME，自定义是 uuid。 */
+  type: string;
   createdAt: number;
   updatedAt: number;
 }

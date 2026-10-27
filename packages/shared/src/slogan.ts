@@ -10,8 +10,6 @@ export const DEFAULT_SHARE_SLOGAN = '拾忆';
  */
 export const SHARE_SLOGAN_MAX_WIDTH = 8;
 
-const SHARE_SLOGAN_MAX_HALVES = SHARE_SLOGAN_MAX_WIDTH * 2;
-
 /** 一个字素簇的半格数。字母数字是 1，其余（含汉字、空格、emoji、ZWJ 序列）是 2。 */
 export function sloganGraphemeHalves(grapheme: string): number {
   return /^[A-Za-z0-9]$/.test(grapheme) ? 1 : 2;
@@ -57,12 +55,13 @@ export function sanitizeSloganInput(raw: string): string {
   return out;
 }
 
-function truncateSlogan(value: string): string {
+function truncateSlogan(value: string, maxWidth: number = SHARE_SLOGAN_MAX_WIDTH): string {
+  const limit = maxWidth * 2;
   let halves = 0;
   let out = '';
   for (const grapheme of splitGraphemes(value)) {
     const next = sloganGraphemeHalves(grapheme);
-    if (halves + next > SHARE_SLOGAN_MAX_HALVES) break;
+    if (halves + next > limit) break;
     halves += next;
     out += grapheme;
   }
@@ -94,13 +93,13 @@ function isSingleGraphemeOverflow(previous: string, incoming: string): boolean {
  * 并且已经超宽，或者正在替换已有的字。没超宽的逐字输入不算。
  * 一次粘进很长的一串字母（超过 8 个）按粘贴处理。
  */
-export function sloganInputIsComposing(committed: string, incoming: string): boolean {
+export function sloganInputIsComposing(committed: string, incoming: string, maxWidth: number = SHARE_SLOGAN_MAX_WIDTH): boolean {
   const base = sanitizeSloganInput(committed);
   const cleaned = sanitizeSloganInput(incoming);
   const { removed, added } = graphemeDiff(base, cleaned);
   if (added.length === 0 || added.length > 8) return false;
   if (!added.every((grapheme) => /^[A-Za-z]$/.test(grapheme))) return false;
-  if (sloganWidth(cleaned) > SHARE_SLOGAN_MAX_WIDTH) return true;
+  if (sloganWidth(cleaned) > maxWidth) return true;
   return removed.length > 0;
 }
 
@@ -110,6 +109,8 @@ export interface SloganDraftOptions {
    * 受控 value 一旦比原生缓冲短，搜狗和讯飞会丢掉正在输入的拼音。
    */
   composing?: boolean;
+  /** 显示宽度上限。落款是 8，分类名称是 6。不传仍是 8。 */
+  maxWidth?: number;
 }
 
 /**
@@ -119,19 +120,20 @@ export interface SloganDraftOptions {
  * 一次粘进超长文本时仍从末尾截到 8。没传 previous 的旧调用走粘贴截断。
  */
 export function nextSloganDraft(previous: string, incoming: string, options?: SloganDraftOptions): string {
+  const maxWidth = options?.maxWidth ?? SHARE_SLOGAN_MAX_WIDTH;
   const cleaned = sanitizeSloganInput(incoming);
   if (options?.composing) return cleaned;
-  if (sloganWidth(cleaned) <= SHARE_SLOGAN_MAX_WIDTH) return cleaned;
+  if (sloganWidth(cleaned) <= maxWidth) return cleaned;
   if (isSingleGraphemeOverflow(previous, cleaned)) return previous;
-  return truncateSlogan(cleaned);
+  return truncateSlogan(cleaned, maxWidth);
 }
 
 /**
  * 没有上一份文本时按粘贴截断。保存和备份导入走这里。
  * 换行改成空格，超出 8 的字素整段丢掉，不拆开 emoji。
  */
-export function clampSloganInput(raw: string): string {
-  return truncateSlogan(sanitizeSloganInput(raw));
+export function clampSloganInput(raw: string, maxWidth: number = SHARE_SLOGAN_MAX_WIDTH): string {
+  return truncateSlogan(sanitizeSloganInput(raw), maxWidth);
 }
 
 /** 保存时去掉首尾空白（含全角空格）。空字符串表示页脚只留「回首」。 */

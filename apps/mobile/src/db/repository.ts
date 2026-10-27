@@ -1,4 +1,4 @@
-import { FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH, normalizeNote, normalizeTitle, trimTitleEdges, type Entry, type ImageSize, type Work, type WorkType } from '@guanyue/shared';
+import { FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH, canCreateCategory, canDeleteCategory, canHideCategory, duplicateCategoryName, isBuiltinCategoryId, normalizeNote, normalizeTitle, trimTitleEdges, type Category, type Entry, type ImageSize, type Work } from '@guanyue/shared';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { notifyChanged } from '@/db/signal';
@@ -6,7 +6,7 @@ import { notifyChanged } from '@/db/signal';
 interface WorkRow {
   id: string;
   title: string;
-  type: WorkType;
+  type: string;
   created_at: number;
   updated_at: number;
 }
@@ -236,7 +236,7 @@ export async function listWorkSummaries(db: SQLiteDatabase): Promise<WorkSummary
   }));
 }
 
-export async function updateWork(db: SQLiteDatabase, id: string, title: string, type: WorkType, updatedAt: number): Promise<void> {
+export async function updateWork(db: SQLiteDatabase, id: string, title: string, type: string, updatedAt: number): Promise<void> {
   const current = await getWork(db, id);
   // 原名只去首尾空白，传入的名称再把换行转成空格。中间换行或空格不同就要写入。
   if (current && normalizeTitle(title) === trimTitleEdges(current.title) && current.type === type) return;
@@ -323,17 +323,17 @@ export async function entryExists(db: SQLiteDatabase, id: string): Promise<boole
 
 export interface TimelineItem extends Entry {
   title: string;
-  type: WorkType;
+  type: string;
 }
 
 interface TimelineSql extends EntryRow {
   title: string;
-  type: WorkType;
+  type: string;
 }
 
 export async function queryTimeline(
   db: SQLiteDatabase,
-  options: { type: WorkType | null; cursor: { recordedAt: number; id: string } | null; limit: number },
+  options: { type: string | null; cursor: { recordedAt: number; id: string } | null; limit: number },
 ): Promise<TimelineItem[]> {
   const type = options.type;
   const cursor = options.cursor;
@@ -383,11 +383,13 @@ export async function replaceLibrary(
   works: readonly Work[],
   entries: readonly (Omit<Entry, 'imageSizes'> & { imageSizes?: readonly (ImageSize | null)[] })[],
   meta: readonly { key: string; value: string; updatedAt: number }[] = [],
+  categories?: readonly Category[],
 ): Promise<void> {
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM entry_images');
     await db.runAsync('DELETE FROM entries');
     await db.runAsync('DELETE FROM works');
+    if (categories) await replaceCategories(db, categories);
     for (const work of works) {
       await db.runAsync('INSERT INTO works (id, title, type, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [
         work.id,
@@ -443,4 +445,154 @@ export async function setMeta(db: SQLiteDatabase, key: string, value: string, up
     [key, value, updatedAt],
   );
   if (notify) notifyChanged();
+}
+
+interface CategorySql {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  builtin: number;
+  hidden: number;
+  created_at: number;
+}
+
+function toCategory(row: CategorySql): Category {
+  return {
+    id: row.id,
+    name: row.name,
+    color: row.color,
+    icon: row.icon,
+    builtin: row.builtin === 1,
+    hidden: row.hidden === 1,
+    createdAt: row.created_at,
+  };
+}
+
+export async function listCategories(db: SQLiteDatabase): Promise<Category[]> {
+  const rows = await db.getAllAsync<CategorySql>('SELECT * FROM categories');
+  return rows.map(toCategory);
+}
+
+export async function countWorksByCategory(db: SQLiteDatabase): Promise<Map<string, number>> {
+  const rows = await db.getAllAsync<{ type: string; count: number }>('SELECT type, COUNT(*) AS count FROM works GROUP BY type');
+  return new Map(rows.map((row) => [row.type, row.count]));
+}
+
+async function forgetTimelineFilter(db: SQLiteDatabase, categoryId: string, updatedAt: number): Promise<void> {
+  const current = await getMeta(db, 'timelineType');
+  if (current === categoryId) await setMeta(db, 'timelineType', 'ALL', updatedAt, false);
+}
+
+export async function insertCategory(db: SQLiteDatabase, category: Category): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    const existing = await listCategories(db);
+    if (category.builtin || isBuiltinCategoryId(category.id) || !canCreateCategory(existing) || duplicateCategoryName(existing, category.name)) {
+      throw new Error('category-rejected');
+    }
+    await db.runAsync(
+      'INSERT INTO categories (id, name, color, icon, builtin, hidden, created_at) VALUES (?, ?, ?, ?, 0, 0, ?)',
+      [category.id, category.name, category.color, category.icon, category.createdAt],
+    );
+  });
+  notifyChanged();
+}
+
+export async function updateCategory(db: SQLiteDatabase, id: string, name: string, color: string, icon: string): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    const existing = await listCategories(db);
+    const current = existing.find((category) => category.id === id);
+    if (!current || current.builtin || duplicateCategoryName(existing, name, id)) throw new Error('category-rejected');
+    await db.runAsync('UPDATE categories SET name = ?, color = ?, icon = ? WHERE id = ? AND builtin = 0', [name, color, icon, id]);
+  });
+  notifyChanged();
+}
+
+/** 只隐藏内置分类。会让可选分类变成零个时不写。当前筛选如果是它，回到全部。 */
+export async function setCategoryHidden(db: SQLiteDatabase, id: string, hidden: boolean, updatedAt: number): Promise<boolean> {
+  let changed = false;
+  await db.withTransactionAsync(async () => {
+    const existing = await listCategories(db);
+    const current = existing.find((category) => category.id === id);
+    if (!current?.builtin) return;
+    if (hidden && !canHideCategory(existing, id)) return;
+    if (current.hidden === hidden) return;
+    await db.runAsync('UPDATE categories SET hidden = ? WHERE id = ? AND builtin = 1', [hidden ? 1 : 0, id]);
+    if (hidden) await forgetTimelineFilter(db, id, updatedAt);
+    changed = true;
+  });
+  if (changed) notifyChanged();
+  return changed;
+}
+
+export type DeleteCategoryResult = 'deleted' | 'blocked' | 'last' | 'rejected';
+
+/** 没有作品才删。有作品时什么都不改，交给「全部挪到」。 */
+export async function deleteEmptyCategory(db: SQLiteDatabase, id: string, updatedAt: number): Promise<DeleteCategoryResult> {
+  const box: { result: DeleteCategoryResult } = { result: 'rejected' };
+  await db.withTransactionAsync(async () => {
+    const existing = await listCategories(db);
+    const current = existing.find((category) => category.id === id);
+    if (!current || current.builtin) {
+      box.result = 'rejected';
+      return;
+    }
+    if (!canDeleteCategory(existing, id)) {
+      box.result = 'last';
+      return;
+    }
+    const row = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM works WHERE type = ?', [id]);
+    if ((row?.count ?? 0) > 0) {
+      box.result = 'blocked';
+      return;
+    }
+    await db.runAsync('DELETE FROM categories WHERE id = ? AND builtin = 0', [id]);
+    await forgetTimelineFilter(db, id, updatedAt);
+    box.result = 'deleted';
+  });
+  if (box.result === 'deleted') notifyChanged();
+  return box.result;
+}
+
+export type MoveCategoryResult = 'moved' | 'rejected';
+
+/**
+ * 把作品改到另一个分类，再删掉原分类。同一个事务。
+ * 事务里新写进来的作品也一起挪走。失败则整笔回滚。
+ */
+export async function moveWorksAndDeleteCategory(db: SQLiteDatabase, fromId: string, toId: string, updatedAt: number): Promise<MoveCategoryResult> {
+  const box: { result: MoveCategoryResult } = { result: 'rejected' };
+  await db.withTransactionAsync(async () => {
+    const existing = await listCategories(db);
+    const source = existing.find((category) => category.id === fromId);
+    const target = existing.find((category) => category.id === toId);
+    if (!source || source.builtin || !target || target.hidden || target.id === source.id || !canDeleteCategory(existing, fromId)) {
+      throw new Error('category-rejected');
+    }
+    await db.runAsync('UPDATE works SET type = ?, updated_at = ? WHERE type = ?', [toId, updatedAt, fromId]);
+    const deleted = await db.runAsync('DELETE FROM categories WHERE id = ? AND builtin = 0', [fromId]);
+    if (deleted.changes !== 1) throw new Error('category-rejected');
+    await forgetTimelineFilter(db, fromId, updatedAt);
+    box.result = 'moved';
+  }).catch((error: unknown) => {
+    if (error instanceof Error && error.message === 'category-rejected') return;
+    throw error;
+  });
+  if (box.result === 'moved') notifyChanged();
+  return box.result;
+}
+
+/** 恢复备份时换掉全部分类。自定义可以超过 12 个。调用方要包在和作品同一个事务里。 */
+export async function replaceCategories(db: SQLiteDatabase, categories: readonly Category[]): Promise<void> {
+  await db.runAsync('DELETE FROM categories WHERE builtin = 0');
+  for (const category of categories) {
+    if (category.builtin) {
+      await db.runAsync('UPDATE categories SET hidden = ? WHERE id = ? AND builtin = 1', [category.hidden ? 1 : 0, category.id]);
+      continue;
+    }
+    await db.runAsync(
+      'INSERT INTO categories (id, name, color, icon, builtin, hidden, created_at) VALUES (?, ?, ?, ?, 0, 0, ?)',
+      [category.id, category.name, category.color, category.icon, category.createdAt],
+    );
+  }
 }

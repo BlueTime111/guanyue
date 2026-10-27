@@ -4,6 +4,41 @@ export { ASPECT_MAX, ASPECT_MIN, FALLBACK_IMAGE_HEIGHT, FALLBACK_IMAGE_WIDTH, cl
 export type { Entry, Work, WorkType } from './types.ts';
 export { WORK_TYPE_LABEL, WORK_TYPES, isEntryEdited, isWorkType } from './types.ts';
 
+export type { Category, CategoryBackupIssue, CategoryColorId, CustomCategoryIconId } from './category.ts';
+export {
+  BUILTIN_COLOR_IDS,
+  CATEGORY_COLOR_HEX,
+  CATEGORY_COLOR_IDS,
+  CATEGORY_COLOR_LABEL,
+  CATEGORY_MAX_CUSTOM,
+  CATEGORY_NAME_MAX_WIDTH,
+  CUSTOM_CATEGORY_ICONS,
+  DEFAULT_CATEGORY_COLOR,
+  DEFAULT_CATEGORY_ICON,
+  builtinCategories,
+  canCreateCategory,
+  canDeleteCategory,
+  canHideCategory,
+  categoryFilterItems,
+  categoryNameIsComposing,
+  categoryNameKey,
+  categoryStubLines,
+  customCategoryCount,
+  customIconLabel,
+  defaultCategoryColor,
+  duplicateCategoryName,
+  isBuiltinCategoryId,
+  isCategoryColorId,
+  isCustomCategoryIcon,
+  moveTargetCategories,
+  nextCategoryNameDraft,
+  parseBackupCategoryList,
+  saveCategoryName,
+  selectableCategories,
+  sortCategories,
+  workTypeChoices,
+} from './category.ts';
+
 export { countGraphemes, splitGraphemes } from './grapheme.ts';
 
 export { isSameTitle, isWorkUnchanged, normalizeTitle, titleGraphemeCount, trimTitleEdges, validateTitle } from './title.ts';
