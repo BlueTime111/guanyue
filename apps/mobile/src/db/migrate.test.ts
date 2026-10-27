@@ -279,8 +279,10 @@ describe('数据库迁移', () => {
     const source = readFileSync(join(process.cwd(), 'src/db/migrate.ts'), 'utf8');
     const rebuild = source.slice(source.indexOf('async function rebuildWorksForCategories'), source.indexOf('async function rebuildWorksForGame'));
     const transaction = rebuild.slice(rebuild.indexOf('withTransactionAsync'), rebuild.indexOf('catch (error)'));
-    expect(transaction).toContain('PRAGMA foreign_key_check');
-    expect(transaction.indexOf('PRAGMA foreign_key_check')).toBeLessThan(transaction.indexOf('schema_migrations'));
+    expect(transaction).toContain('PRAGMA foreign_key_check(works)');
+    expect(transaction).toContain('PRAGMA foreign_key_check(entries)');
+    expect(transaction).not.toMatch(/PRAGMA foreign_key_check(?!\()/);
+    expect(transaction.indexOf('PRAGMA foreign_key_check(works)')).toBeLessThan(transaction.indexOf('schema_migrations'));
     const { sqlite, db } = openMemoryDatabase();
     sqlite.exec(`
       CREATE TABLE works (
@@ -300,5 +302,66 @@ describe('数据库迁移', () => {
     expect(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'categories'").get()).toBeUndefined();
     expect(sqlite.prepare('SELECT title, type FROM works WHERE id = ?').get('w1')).toEqual({ title: '不属于', type: 'SHOW' });
     sqlite.close();
+  });
+
+  it('别的表有孤儿行时仍能升到 v5，记录对不上作品则回滚', async () => {
+    const orphan = (sqlite: { exec: (sql: string) => void }) => {
+      sqlite.exec(`
+        CREATE TABLE works (
+          id TEXT PRIMARY KEY NOT NULL,
+          title TEXT NOT NULL,
+          type TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE entries (
+          id TEXT PRIMARY KEY NOT NULL,
+          work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+          note TEXT NOT NULL,
+          recorded_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE entry_images (
+          entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+          position INTEGER NOT NULL,
+          path TEXT NOT NULL,
+          PRIMARY KEY (entry_id, position)
+        );
+        CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+        INSERT INTO schema_migrations (version, applied_at) VALUES (1, 1), (2, 2), (3, 3), (4, 4);
+        INSERT INTO works (id, title, type, created_at, updated_at) VALUES ('w1', '葬送的芙莉莲', 'MANGA', 10, 10);
+      `);
+    };
+    const versionsOf = (sqlite: { prepare: (sql: string) => { all: () => { version: number }[] } }) =>
+      sqlite.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((row) => row.version);
+
+    const kept = openMemoryDatabase();
+    orphan(kept.sqlite);
+    kept.sqlite.exec(`
+      PRAGMA foreign_keys = OFF;
+      INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES ('e1', 'w1', '旧记录', 20, 20);
+      INSERT INTO entry_images (entry_id, position, path) VALUES ('missing', 0, 'images/missing/0.jpg');
+    `);
+    await initDatabase(kept.db);
+    expect(versionsOf(kept.sqlite)).toEqual([1, 2, 3, 4, 5]);
+    kept.sqlite.exec('PRAGMA foreign_keys = ON');
+    expect(kept.sqlite.prepare('PRAGMA foreign_key_check(works)').all()).toEqual([]);
+    expect(kept.sqlite.prepare('PRAGMA foreign_key_check(entries)').all()).toEqual([]);
+    expect(kept.sqlite.prepare('PRAGMA foreign_key_check(entry_images)').all().length).toBeGreaterThan(0);
+    expect(kept.sqlite.prepare('SELECT path FROM entry_images').get()).toEqual({ path: 'images/missing/0.jpg' });
+    expect(kept.sqlite.prepare('SELECT type FROM works WHERE id = ?').get('w1')).toEqual({ type: 'MANGA' });
+    kept.sqlite.close();
+
+    const blocked = openMemoryDatabase();
+    orphan(blocked.sqlite);
+    blocked.sqlite.exec(`
+      PRAGMA foreign_keys = OFF;
+      INSERT INTO entries (id, work_id, note, recorded_at, updated_at) VALUES ('e1', 'gone', '对不上', 20, 20);
+    `);
+    await expect(initDatabase(blocked.db)).rejects.toThrow('数据升级失败，请勿卸载 App，并联系开发者');
+    expect(versionsOf(blocked.sqlite)).toEqual([1, 2, 3, 4]);
+    expect(blocked.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'categories'").get()).toBeUndefined();
+    expect(blocked.sqlite.prepare('SELECT work_id FROM entries WHERE id = ?').get('e1')).toEqual({ work_id: 'gone' });
+    blocked.sqlite.close();
   });
 });
