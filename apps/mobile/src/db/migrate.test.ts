@@ -274,4 +274,31 @@ describe('数据库迁移', () => {
     expect(sqlite.prepare("SELECT note FROM entries WHERE id = 'e1'").get()).toEqual({ note: '旧记录' });
     sqlite.close();
   });
+
+  it('v5 外键检查失败时整笔回滚，不记升级完成', async () => {
+    const source = readFileSync(join(process.cwd(), 'src/db/migrate.ts'), 'utf8');
+    const rebuild = source.slice(source.indexOf('async function rebuildWorksForCategories'), source.indexOf('async function rebuildWorksForGame'));
+    const transaction = rebuild.slice(rebuild.indexOf('withTransactionAsync'), rebuild.indexOf('catch (error)'));
+    expect(transaction).toContain('PRAGMA foreign_key_check');
+    expect(transaction.indexOf('PRAGMA foreign_key_check')).toBeLessThan(transaction.indexOf('schema_migrations'));
+    const { sqlite, db } = openMemoryDatabase();
+    sqlite.exec(`
+      CREATE TABLE works (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL,
+        type TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+      INSERT INTO schema_migrations (version, applied_at) VALUES (1, 1), (2, 2), (3, 3), (4, 4);
+      INSERT INTO works (id, title, type, created_at, updated_at) VALUES ('w1', '不属于', 'SHOW', 10, 10);
+    `);
+    await expect(initDatabase(db)).rejects.toThrow('数据升级失败，请勿卸载 App，并联系开发者');
+    const versions = sqlite.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as { version: number }[];
+    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4]);
+    expect(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'categories'").get()).toBeUndefined();
+    expect(sqlite.prepare('SELECT title, type FROM works WHERE id = ?').get('w1')).toEqual({ title: '不属于', type: 'SHOW' });
+    sqlite.close();
+  });
 });

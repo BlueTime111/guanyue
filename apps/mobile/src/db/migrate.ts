@@ -115,7 +115,7 @@ DROP TABLE works;
 ALTER TABLE works__category RENAME TO works;
 `;
 
-/** 去掉作品类型的枚举 CHECK，改成引用 categories。外键不能在事务里开关。 */
+/** 去掉作品类型的枚举 CHECK，改成引用 categories。外键开关不能放进事务；检查可以，失败就整笔回滚，不记 v5。 */
 async function rebuildWorksForCategories(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = OFF;');
   const appliedAt = nowMs();
@@ -123,11 +123,10 @@ async function rebuildWorksForCategories(db: SQLiteDatabase): Promise<void> {
     await db.withTransactionAsync(async () => {
       await db.execAsync(CATEGORY_SQL);
       await db.execAsync(WORKS_CATEGORY_SQL);
+      const broken = await db.getAllAsync('PRAGMA foreign_key_check');
+      if (broken.length > 0) throw new Error(MIGRATION_FAILED);
       await db.runAsync('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', [5, appliedAt]);
     });
-    await db.execAsync('PRAGMA foreign_keys = ON;');
-    const broken = await db.getAllAsync('PRAGMA foreign_key_check');
-    if (broken.length > 0) throw new Error(MIGRATION_FAILED);
   } catch (error) {
     const wrapped = new Error(MIGRATION_FAILED);
     (wrapped as Error & { cause?: unknown }).cause = error;
