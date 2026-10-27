@@ -43,6 +43,8 @@ test('分类名最多 6 个显示宽度，逐字超宽退回，粘贴截断', ()
   assert.equal(saveCategoryName('  城市徒步  '), '城市徒步');
   assert.equal(saveCategoryName('一二三四五六七'), '一二三四五六');
   assert.equal(categoryNameKey('  ABC '), 'abc');
+  assert.equal(categoryNameKey('ＡＢ'), 'ab');
+  assert.equal(categoryNameKey('\u3000Ａｂ\u3000'), 'ab');
 });
 
 test('重名忽略大小写，隐藏的内置也算，只改大小写可以', () => {
@@ -55,6 +57,9 @@ test('重名忽略大小写，隐藏的内置也算，只改大小写可以', ()
   assert.equal(duplicateCategoryName(renamed, 'ABC', 'c1'), 'abc');
   const hidden = builtinCategories().map((category) => (category.id === 'SERIES' ? { ...category, hidden: true } : category));
   assert.equal(duplicateCategoryName(hidden, '剧集'), '剧集');
+  const latin = [...builtinCategories(), custom({ id: 'ab', name: 'AB' })];
+  assert.equal(duplicateCategoryName(latin, 'ＡＢ'), 'AB');
+  assert.equal(duplicateCategoryName(latin, 'ab'), 'AB');
 });
 
 test('顺序、筛选、挪动目标和默认颜色', () => {
@@ -161,6 +166,18 @@ test('schema 3 带自定义分类，旧备份补内置，不认识的类型整�
     ],
   }));
   assert.equal(hiddenBuiltins.ok, true);
+
+  const widthTwin = parseBackup(JSON.stringify({
+    ...file,
+    works: [],
+    categories: [
+      ...builtinCategories(),
+      custom({ id: 'ab', name: 'AB', createdAt: 9 }),
+      custom({ id: 'full', name: 'ＡＢ', createdAt: 10 }),
+    ],
+  }));
+  assert.equal(widthTwin.ok, false);
+  if (!widthTwin.ok) assert.equal(widthTwin.code, 'duplicate');
 });
 
 test('八种分类颜色在浅色底和深色底上对比度至少 4.5', () => {

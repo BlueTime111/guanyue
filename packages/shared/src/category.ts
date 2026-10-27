@@ -129,11 +129,12 @@ export function saveCategoryName(raw: string): string {
   return trimTitleEdges(clampSloganInput(raw, CATEGORY_NAME_MAX_WIDTH));
 }
 
+/** 比较用。先 NFKC（全角字母数字转半角），再去首尾空白，再忽略大小写。 */
 export function categoryNameKey(name: string): string {
-  return saveCategoryName(name).toLowerCase();
+  return trimTitleEdges(name.normalize('NFKC')).toLowerCase();
 }
 
-/** 重名时返回已有分类的原名。编辑时排除自己。只改大小写不算重名。 */
+/** 重名时返回已有分类的原名。编辑时排除自己。只改大小写、或只改全角半角，不算另一个名字。 */
 export function duplicateCategoryName(categories: readonly Category[], name: string, exceptId?: string): string | null {
   const key = categoryNameKey(name);
   if (!key) return null;
@@ -254,7 +255,7 @@ export function parseBackupCategoryList(value: unknown): { ok: true; categories:
     if (sloganWidth(sanitizeSloganInput(row.name)) > CATEGORY_NAME_MAX_WIDTH || name !== trimTitleEdges(sanitizeSloganInput(row.name))) {
       return { ok: false, code: 'too-long' };
     }
-    const key = name.toLowerCase();
+    const key = categoryNameKey(name);
     if (names.has(key)) return { ok: false, code: 'duplicate' };
     if (row.builtin) {
       if (!isBuiltinCategoryId(row.id)) return { ok: false, code: 'bad-schema' };
