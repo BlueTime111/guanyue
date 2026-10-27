@@ -13,8 +13,8 @@ describe('作品列表本次会话', () => {
 
   it('列表页回到前台时重新读这次会话里的筛选', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/index.tsx'), 'utf8');
-    const at = source.indexOf('useFocusEffect');
+    const at = source.indexOf('useFocusEffect(');
     expect(at).toBeGreaterThan(-1);
-    expect(source.slice(at, at + 280)).toContain('readWorksSession()');
+    expect(source.slice(at, at + 240)).toContain('readWorksSession()');
   });
 });
