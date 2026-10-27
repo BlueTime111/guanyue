@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { categoryIconName, categoryPaint, useCategoryCatalog } from '@/category/catalog';
+import { categoryIconName, categoryPaint, useCategoryCatalog, useCategoryReady } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
 import { Dialog, PrimaryButton, QuietButton, useToast } from '@/components/ui';
 import { countWorksByCategory, deleteEmptyCategory, insertCategory, moveWorksAndDeleteCategory, updateCategory } from '@/db/repository';
@@ -32,6 +32,7 @@ import { APP_BAR_BASE, structuralSize } from '@guanyue/shared';
 export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categoryId?: string }) {
   const db = useSQLiteContext();
   const categories = useCategoryCatalog();
+  const catalogReady = useCategoryReady();
   const current = categories.find((category) => category.id === categoryId);
   const { palette, scheme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -55,6 +56,13 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
   const composing = useRef(false);
   const hydrated = useRef(mode === 'new');
   const colorPicked = useRef(false);
+  const reportedMissing = useRef(false);
+  useEffect(() => {
+    if (mode !== 'edit' || !catalogReady || current || reportedMissing.current) return;
+    reportedMissing.current = true;
+    toast({ tone: 'err', message: '没有这个分类' });
+    router.back();
+  }, [mode, catalogReady, current, toast]);
   useEffect(() => {
     if (hydrated.current || !current) return;
     hydrated.current = true;
@@ -100,6 +108,10 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
       setTouched(true);
       return;
     }
+    if (mode === 'edit' && catalogReady && !current) {
+      toast({ tone: 'err', message: '没有这个分类' });
+      return;
+    }
     setBusy(true);
     try {
       if (mode === 'new') {
@@ -114,7 +126,10 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
         };
         await insertCategory(db, category);
         toast({ tone: 'ok', message: `已添加「${name}」` });
-      } else if (current) {
+      } else if (!current) {
+        toast({ tone: 'err', message: '没有这个分类' });
+        return;
+      } else {
         await updateCategory(db, current.id, name, color, icon);
       }
       router.back();
@@ -130,11 +145,15 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
       toast({ tone: 'err', message: '至少留一个分类' });
       return;
     }
-    const nextCounts = await countWorksByCategory(db);
-    const count = nextCounts.get(current.id) ?? 0;
-    setCounts(nextCounts);
-    setWorkCount(count);
-    setPhase(count > 0 ? 'blocked' : 'confirm');
+    try {
+      const nextCounts = await countWorksByCategory(db);
+      const count = nextCounts.get(current.id) ?? 0;
+      setCounts(nextCounts);
+      setWorkCount(count);
+      setPhase(count > 0 ? 'blocked' : 'confirm');
+    } catch {
+      toast({ tone: 'err', message: '没有删除，请再试一次' });
+    }
   }
 
   async function confirmDelete() {
@@ -157,6 +176,9 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
       }
       toast({ tone: 'err', message: result === 'last' ? '至少留一个分类' : '没有删除，请再试一次' });
       setPhase(null);
+    } catch {
+      toast({ tone: 'err', message: '没有删除，请再试一次' });
+      setPhase(null);
     } finally {
       setBusy(false);
     }
@@ -175,6 +197,9 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
         router.back();
         return;
       }
+      toast({ tone: 'err', message: '没挪成，什么都没改' });
+      setPhase('move');
+    } catch {
       toast({ tone: 'err', message: '没挪成，什么都没改' });
       setPhase('move');
     } finally {
@@ -304,7 +329,7 @@ export function CategoryForm({ mode, categoryId }: { mode: 'new' | 'edit'; categ
             );
           })}
         </View>
-        {mode === 'edit' && current ? (
+        {mode === 'edit' && current && !current.builtin ? (
           <Pressable accessibilityRole="button" accessibilityLabel="删除这个分类" onPress={() => void openDelete()} style={{ marginTop: 14, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <Icon name="trash" size={16} color={palette.danger} />
             <Text style={{ color: palette.danger, fontSize: px(15), fontWeight: '600' }}>删除这个分类</Text>

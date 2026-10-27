@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { categoryIconName, categoryPaint, useCategoryCatalog } from '@/category/catalog';
 import { Icon } from '@/components/Icon';
+import { useToast } from '@/components/ui';
 import { countWorksByCategory, setCategoryHidden } from '@/db/repository';
 import { nowMs } from '@/lib/id';
 import { readWorksSession, updateWorksSession } from '@/list/session';
@@ -23,6 +24,7 @@ export function CategoryManager() {
   const titleType = useType(29, 38);
   const subType = useType(14, 20);
   const px = usePx();
+  const toast = useToast();
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
 
   useEffect(() => {
@@ -41,8 +43,12 @@ export function CategoryManager() {
   const full = !canCreateCategory(categories);
 
   async function toggle(id: string, hidden: boolean) {
-    const changed = await setCategoryHidden(db, id, hidden, nowMs());
-    if (changed && hidden && readWorksSession().type === id) updateWorksSession({ type: 'ALL' });
+    try {
+      const changed = await setCategoryHidden(db, id, hidden, nowMs());
+      if (changed && hidden && readWorksSession().type === id) updateWorksSession({ type: 'ALL' });
+    } catch {
+      toast({ tone: 'err', message: '没有改成，请再试一次' });
+    }
   }
 
   return (
